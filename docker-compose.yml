@@ -38,6 +38,25 @@ services:
     ports:
       - "${API_PORT:-3000}:3000"
 
+
+  # اختياري: HTTPS تلقائي بدومين حقيقي
+  #   docker compose --profile https up -d
+  # محتاج DOMAIN في ملف .env، والدومين يكون موجّه لـ IP السيرفر
+  caddy:
+    image: caddy:2
+    profiles: ["https"]
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      DOMAIN: ${DOMAIN:-localhost}
+    command: caddy reverse-proxy --from ${DOMAIN:-localhost} --to api:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+
 volumes:
   db_data:
   uploads:
+  caddy_data:

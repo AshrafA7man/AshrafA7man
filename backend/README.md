@@ -60,4 +60,4 @@ src/
 prisma/schema.prisma   تصميم قاعدة البيانات
 ```
 
-شرح الـ API بالتفصيل في [`docs/API.md`](../docs/API.md).
+شرح الـ API بالتفصيل في [`docs/API.md`](../docs/API.md)، والرفع على سيرفر في [`docs/DEPLOYMENT.md`](../docs/DEPLOYMENT.md).

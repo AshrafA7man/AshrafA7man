@@ -1,0 +1,66 @@
+name: Build Android APKs
+
+# بيبني تطبيق العميل وتطبيق الفني كملفات APK جاهزة للتسطيب.
+# الملفات بتظهر في صفحة الـ run تحت "Artifacts".
+#
+# الإعدادات (Settings > Secrets and variables > Actions > Variables):
+#   API_URL              عنوان السيرفر، مثلاً https://maintenance.example.com
+#   FIREBASE_API_KEY, FIREBASE_APP_ID_CUSTOMER, FIREBASE_APP_ID_TECHNICIAN,
+#   FIREBASE_SENDER_ID, FIREBASE_PROJECT_ID   (اختياري، لإشعارات Push)
+
+on:
+  push:
+    paths: ["mobile/**", ".github/workflows/android-apk.yml"]
+  workflow_dispatch:
+    inputs:
+      api_url:
+        description: "عنوان السيرفر (اختياري، بيغطي على المتغير API_URL)"
+        required: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: customer_app
+            firebase_app_id_var: FIREBASE_APP_ID_CUSTOMER
+          - app: technician_app
+            firebase_app_id_var: FIREBASE_APP_ID_TECHNICIAN
+    defaults:
+      run:
+        working-directory: mobile/${{ matrix.app }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.50.1"
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - name: Build APK
+        env:
+          API_URL: ${{ inputs.api_url || vars.API_URL || 'http://10.0.2.2:3000' }}
+          FB_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FB_APP_ID: ${{ vars[matrix.firebase_app_id_var] }}
+          FB_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
+          FB_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: |
+          flutter build apk --release \
+            --dart-define=API_URL="$API_URL" \
+            --dart-define=FIREBASE_API_KEY="$FB_API_KEY" \
+            --dart-define=FIREBASE_APP_ID="$FB_APP_ID" \
+            --dart-define=FIREBASE_SENDER_ID="$FB_SENDER_ID" \
+            --dart-define=FIREBASE_PROJECT_ID="$FB_PROJECT_ID"
+          mv build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/${{ matrix.app }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.app }}-apk
+          path: mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/${{ matrix.app }}.apk
+          retention-days: 30
