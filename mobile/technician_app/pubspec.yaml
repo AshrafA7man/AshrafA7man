@@ -1,0 +1,20 @@
+name: technician_app
+description: تطبيق فني الصيانة
+publish_to: none
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.11.1
+  maintenance_core:
+    path: ../maintenance_core
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

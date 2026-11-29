@@ -1,0 +1,95 @@
+import 'package:maintenance_core/maintenance_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'machine_form.dart';
+
+/// تسجيل عميل جديد برقم التليفون مع ماكينة واحدة على الأقل
+class RegisterScreen extends StatefulWidget {
+  const RegisterScreen({super.key});
+  @override
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends State<RegisterScreen> {
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  final _pw = TextEditingController();
+  final _pw2 = TextEditingController();
+  final _company = TextEditingController();
+  final _address = TextEditingController();
+  final _machines = <Json>[];
+  bool _busy = false;
+
+  Future<void> _addMachine() async {
+    final m = await Navigator.push<Json>(context, MaterialPageRoute(builder: (_) => const MachineFormScreen()));
+    if (m != null) setState(() => _machines.add(m));
+  }
+
+  Future<void> _submit() async {
+    String? err;
+    if (_name.text.trim().length < 2) {
+      err = 'اكتب الاسم';
+    } else if (_phone.text.trim().length < 8) {
+      err = 'اكتب رقم التليفون';
+    } else if (_pw.text.length < 6) {
+      err = 'كلمة السر لازم تكون 6 حروف على الأقل';
+    } else if (_pw.text != _pw2.text) {
+      err = 'كلمتين السر مش متطابقين';
+    } else if (_machines.isEmpty) {
+      err = 'لازم تضيف ماكينة أو طابعة واحدة على الأقل';
+    }
+    if (err != null) return showMsg(context, err, error: true);
+
+    setState(() => _busy = true);
+    final ok = await runAction(context, () => Session.instance.register({
+          'name': _name.text.trim(),
+          'phone': _phone.text.trim(),
+          'password': _pw.text,
+          if (_company.text.trim().isNotEmpty) 'companyName': _company.text.trim(),
+          if (_address.text.trim().isNotEmpty) 'address': _address.text.trim(),
+          'machines': _machines,
+        }), success: 'تم إنشاء الحساب');
+    if (mounted) setState(() => _busy = false);
+    if (ok && mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('إنشاء حساب')),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          SectionCard(title: 'بياناتك', children: [
+            TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم *')),
+            const SizedBox(height: 12),
+            TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم التليفون *')),
+            const SizedBox(height: 12),
+            TextField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر *')),
+            const SizedBox(height: 12),
+            TextField(controller: _pw2, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة السر *')),
+            const SizedBox(height: 12),
+            TextField(controller: _company, decoration: const InputDecoration(labelText: 'اسم الشركة (اختياري)')),
+            const SizedBox(height: 12),
+            TextField(controller: _address, decoration: const InputDecoration(labelText: 'العنوان')),
+          ]),
+          const SizedBox(height: 12),
+          SectionCard(title: 'ماكيناتك وطابعاتك', children: [
+            if (_machines.isEmpty)
+              const Padding(
+                padding: EdgeInsets.only(bottom: 8),
+                child: Text('ضيف ماكينة أو طابعة واحدة على الأقل', style: TextStyle(color: Colors.orange)),
+              ),
+            for (final (i, m) in _machines.indexed)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.print),
+                title: Text('${m['brand'] ?? ''} ${m['model']}'),
+                subtitle: Text('${m['serialNumber']} · ${ownershipLabel[m['ownership']]}'),
+                trailing: IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => setState(() => _machines.removeAt(i))),
+              ),
+            OutlinedButton.icon(onPressed: _addMachine, icon: const Icon(Icons.add), label: const Text('إضافة ماكينة')),
+          ]),
+          const SizedBox(height: 20),
+          FilledButton(onPressed: _busy ? null : _submit, child: const Text('إنشاء الحساب')),
+          const SizedBox(height: 24),
+        ]),
+      );
+}

@@ -1,0 +1,92 @@
+import 'dart:async';
+
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
+
+import 'api.dart';
+import 'session.dart';
+
+/// إعدادات Firebase بتتحدد وقت البناء:
+///   --dart-define=FIREBASE_API_KEY=... --dart-define=FIREBASE_APP_ID=...
+///   --dart-define=FIREBASE_SENDER_ID=... --dart-define=FIREBASE_PROJECT_ID=...
+/// (القيم دي موجودة في ملف google-services.json من Firebase Console)
+const _fbApiKey = String.fromEnvironment('FIREBASE_API_KEY');
+const _fbAppId = String.fromEnvironment('FIREBASE_APP_ID');
+const _fbSenderId = String.fromEnvironment('FIREBASE_SENDER_ID');
+const _fbProjectId = String.fromEnvironment('FIREBASE_PROJECT_ID');
+
+/// إشعارات Push عن طريق Firebase. لو التطبيق اتبنى من غير إعدادات Firebase،
+/// الـ Push مش هيشتغل والتطبيق بيكمل عادي (الإشعارات بتظهر جوه التطبيق).
+class Push {
+  Push._();
+  static final Push instance = Push._();
+
+  bool available = false;
+  String? _token;
+
+  /// بيتنادى لما المستخدم يضغط على إشعار (type, id)
+  void Function(Map<String, dynamic> data)? onOpen;
+
+  /// بيتنادى لما يوصل إشعار والتطبيق مفتوح
+  void Function(String title, String body, Map<String, dynamic> data)? onForeground;
+
+  Future<void> init() async {
+    if (_fbApiKey.isEmpty || _fbAppId.isEmpty || _fbSenderId.isEmpty || _fbProjectId.isEmpty) {
+      debugPrint('إعدادات Firebase غير موجودة: Push غير مفعّل');
+      return;
+    }
+    try {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(apiKey: _fbApiKey, appId: _fbAppId, messagingSenderId: _fbSenderId, projectId: _fbProjectId),
+      );
+      available = true;
+    } catch (e) {
+      debugPrint('Firebase غير مفعّل: $e');
+      return;
+    }
+    FirebaseMessaging.onMessage.listen((m) {
+      onForeground?.call(m.notification?.title ?? '', m.notification?.body ?? '', m.data);
+    });
+    FirebaseMessaging.onMessageOpenedApp.listen((m) => onOpen?.call(m.data));
+    // ملحوظة: بنستخدم توكن التسجيل الكلاسيكي (getToken/onTokenRefresh) لأنه اللي
+    // الـ Backend بيبعت عليه عن طريق firebase-admin. الطريقة الجديدة (register/onRegistered)
+    // بترجع Installation ID ومحتاجة طريقة إرسال مختلفة على السيرفر.
+    // ignore: deprecated_member_use
+    FirebaseMessaging.instance.onTokenRefresh.listen((t) {
+      if (Session.instance.loggedIn) _register(t);
+    });
+    Session.instance.onLogout = unregister;
+  }
+
+  /// بعد تسجيل الدخول: طلب الإذن وتسجيل توكن الجهاز على السيرفر
+  Future<void> registerDevice() async {
+    if (!available) return;
+    try {
+      await FirebaseMessaging.instance.requestPermission();
+      // ignore: deprecated_member_use
+      final t = await FirebaseMessaging.instance.getToken();
+      if (t != null) await _register(t);
+      final initial = await FirebaseMessaging.instance.getInitialMessage();
+      if (initial != null) onOpen?.call(initial.data);
+    } catch (e) {
+      debugPrint('تعذّر تسجيل الإشعارات: $e');
+    }
+  }
+
+  Future<void> _register(String t) async {
+    _token = t;
+    try {
+      await Api.instance.post('/notifications/device-token', {'token': t});
+    } catch (_) {}
+  }
+
+  Future<void> unregister() async {
+    final t = _token;
+    if (t == null) return;
+    try {
+      await Api.instance.delete('/notifications/device-token/${Uri.encodeComponent(t)}');
+    } catch (_) {}
+    _token = null;
+  }
+}

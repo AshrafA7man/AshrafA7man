@@ -1,0 +1,86 @@
+import 'package:maintenance_core/maintenance_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// نموذج إضافة ماكينة (أثناء التسجيل أو بعده). بيرجع بيانات الماكينة.
+class MachineFormScreen extends StatefulWidget {
+  const MachineFormScreen({super.key, this.submitLabel = 'إضافة'});
+  final String submitLabel;
+  @override
+  State<MachineFormScreen> createState() => _MachineFormScreenState();
+}
+
+class _MachineFormScreenState extends State<MachineFormScreen> {
+  final _brand = TextEditingController();
+  final _model = TextEditingController();
+  final _serial = TextEditingController();
+  final _location = TextEditingController();
+  final _counter = TextEditingController();
+  String _ownership = 'OWNED';
+  String? _testSheet;
+
+  static const _hints = {
+    'OWNED': 'ماكينتك الخاصة (اشتريتها من مكان تاني). الصيانة والحبر بمقابل.',
+    'WARRANTY': 'اشتريتها مننا ولسه في الضمان. الإدارة هتراجع البيانات وتفعّلها.',
+    'RENTAL': 'ماكينة مؤجرة مننا. الإدارة هتراجع البيانات وتفعّلها.',
+  };
+
+  void _submit() {
+    if (_model.text.trim().isEmpty || _serial.text.trim().length < 3) {
+      return showMsg(context, 'اكتب الموديل ورقم الشاسيه', error: true);
+    }
+    if (_ownership != 'OWNED' && _testSheet == null) {
+      return showMsg(context, 'صوّر ورقة التست عشان الإدارة تراجع الماكينة', error: true);
+    }
+    final counter = int.tryParse(_counter.text.trim());
+    Navigator.pop<Json>(context, {
+      if (_brand.text.trim().isNotEmpty) 'brand': _brand.text.trim(),
+      'model': _model.text.trim(),
+      'serialNumber': _serial.text.trim(),
+      'ownership': _ownership,
+      if (_location.text.trim().isNotEmpty) 'location': _location.text.trim(),
+      'testSheetUrl': ?_testSheet,
+      'counter': ?counter,
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('إضافة ماكينة / طابعة')),
+        body: ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('نوع الماكينة', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'OWNED', label: Text('ملكي')),
+              ButtonSegment(value: 'WARRANTY', label: Text('ضمان')),
+              ButtonSegment(value: 'RENTAL', label: Text('إيجار')),
+            ],
+            selected: {_ownership},
+            onSelectionChanged: (s) => setState(() => _ownership = s.first),
+          ),
+          const SizedBox(height: 6),
+          Text(_hints[_ownership]!, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
+          const SizedBox(height: 16),
+          TextField(controller: _brand, decoration: const InputDecoration(labelText: 'الماركة (Canon, Ricoh, HP...)')),
+          const SizedBox(height: 12),
+          TextField(controller: _model, decoration: const InputDecoration(labelText: 'الموديل *')),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _serial,
+            textDirection: TextDirection.ltr,
+            textCapitalization: TextCapitalization.characters,
+            decoration: const InputDecoration(labelText: 'رقم الشاسيه (Serial) *'),
+          ),
+          const SizedBox(height: 12),
+          TextField(controller: _location, decoration: const InputDecoration(labelText: 'مكان الماكينة (اختياري)')),
+          const SizedBox(height: 16),
+          Text('ورقة التست ${_ownership == 'OWNED' ? '(اختياري)' : '*'}', style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          ImagePickField(label: 'تصوير ورقة التست', value: _testSheet, onChanged: (v) => setState(() => _testSheet = v)),
+          const SizedBox(height: 12),
+          TextField(controller: _counter, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'رقم العداد من ورقة التست')),
+          const SizedBox(height: 24),
+          FilledButton(onPressed: _submit, child: Text(widget.submitLabel)),
+        ]),
+      );
+}

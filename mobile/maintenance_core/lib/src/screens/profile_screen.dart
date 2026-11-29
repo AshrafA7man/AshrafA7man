@@ -1,0 +1,99 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../api.dart';
+import '../session.dart';
+import '../widgets.dart';
+import 'change_password_screen.dart';
+import 'server_settings_screen.dart';
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key, this.extra = const []});
+  final List<Widget> extra;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Session.instance,
+      builder: (context, _) {
+        final u = Session.instance.user ?? {};
+        return Scaffold(
+          appBar: AppBar(title: const Text('حسابي')),
+          body: ListView(padding: const EdgeInsets.all(16), children: [
+            SectionCard(children: [
+              Row(children: [
+                CircleAvatar(radius: 28, child: Text(u.str('name').isEmpty ? '?' : u.str('name').substring(0, 1), style: const TextStyle(fontSize: 22))),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(u.str('name'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    if (u.str('phone').isNotEmpty) Text(u.str('phone'), textDirection: TextDirection.ltr),
+                    if (u.str('email').isNotEmpty) Text(u.str('email'), textDirection: TextDirection.ltr),
+                  ]),
+                ),
+              ]),
+              if (u.str('companyName').isNotEmpty) InfoRow('الشركة', u.str('companyName')),
+              if (u.str('address').isNotEmpty) InfoRow('العنوان', u.str('address')),
+            ]),
+            const SizedBox(height: 12),
+            ...extra,
+            Card(
+              child: Column(children: [
+                if (Session.instance.role == 'CUSTOMER')
+                  ListTile(leading: const Icon(Icons.edit), title: const Text('تعديل بياناتي'), onTap: () => _editProfile(context, u)),
+                ListTile(
+                  leading: const Icon(Icons.lock_reset),
+                  title: const Text('تغيير كلمة السر'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen())),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.dns_outlined),
+                  title: const Text('إعدادات السيرفر'),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ServerSettingsScreen())),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.logout, color: Colors.red),
+                  title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.red)),
+                  onTap: () async {
+                    if (await confirmDialog(context, 'تسجيل الخروج', 'متأكد إنك عايز تخرج؟', confirm: 'خروج')) {
+                      await Session.instance.logout();
+                    }
+                  },
+                ),
+              ]),
+            ),
+          ]),
+        );
+      },
+    );
+  }
+
+  Future<void> _editProfile(BuildContext context, Json u) async {
+    final name = TextEditingController(text: u.str('name'));
+    final company = TextEditingController(text: u.str('companyName'));
+    final address = TextEditingController(text: u.str('address'));
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل بياناتي'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
+            const SizedBox(height: 10),
+            TextField(controller: company, decoration: const InputDecoration(labelText: 'الشركة')),
+            const SizedBox(height: 10),
+            TextField(controller: address, decoration: const InputDecoration(labelText: 'العنوان')),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await runAction(context, () async {
+      await Api.instance.patch('/auth/me', {'name': name.text.trim(), 'companyName': company.text.trim(), 'address': address.text.trim()});
+      await Session.instance.refresh();
+    }, success: 'تم الحفظ');
+  }
+}

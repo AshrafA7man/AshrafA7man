@@ -1,0 +1,191 @@
+import 'package:maintenance_core/maintenance_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+class _Line {
+  _Line({this.itemId, required this.description, required this.price, this.covered = false, this.available});
+  final int? itemId;
+  String description;
+  double price;
+  int qty = 1;
+  bool covered;
+  final int? available; // المتاح في العهدة (لبنود الأصناف)
+  double get total => covered ? 0 : price * qty;
+}
+
+/// فاتورة الفني: الأصناف بتتخصم من عهدته تلقائياً
+class NewInvoiceScreen extends StatefulWidget {
+  const NewInvoiceScreen({super.key, required this.ticket});
+  final Json ticket;
+  @override
+  State<NewInvoiceScreen> createState() => _NewInvoiceScreenState();
+}
+
+class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
+  final _lines = <_Line>[];
+  final _discount = TextEditingController(text: '0');
+  final _notes = TextEditingController();
+  bool _collect = true;
+  bool _busy = false;
+  late final bool _covered;
+  late Future<List<Json>> _custody;
+
+  @override
+  void initState() {
+    super.initState();
+    final m = widget.ticket.obj('machine') ?? {};
+    _covered = widget.ticket['underWarranty'] == true || m['ownership'] == 'RENTAL';
+    _custody = Api.instance.get('/custody/me').then(asList);
+  }
+
+  double get _subtotal => _lines.fold(0, (s, l) => s + l.total);
+  double get _total => (_subtotal - (double.tryParse(_discount.text) ?? 0)).clamp(0, double.infinity);
+
+  Future<void> _addItem(List<Json> custody) async {
+    final available = custody.where((b) => !_lines.any((l) => l.itemId == b.intOf('itemId'))).toList();
+    if (available.isEmpty) return showMsg(context, 'مفيش أصناف تانية في عهدتك', error: true);
+    final b = await showModalBottomSheet<Json>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => ListView(shrinkWrap: true, children: [
+        const Padding(padding: EdgeInsets.all(12), child: Text('اختار صنف من عهدتك', style: TextStyle(fontWeight: FontWeight.bold))),
+        for (final b in available)
+          ListTile(
+            title: Text(b.obj('item')!.str('name')),
+            subtitle: Text('متاح ${b['qty']} ${b.obj('item')!.str('unit')} · ${money(b.obj('item')!['price'])}'),
+            onTap: () => Navigator.pop(ctx, b),
+          ),
+      ]),
+    );
+    if (b == null) return;
+    final item = b.obj('item')!;
+    setState(() => _lines.add(_Line(itemId: item.intOf('id'), description: item.str('name'), price: item.numOf('price'), covered: _covered, available: b.intOf('qty'))));
+  }
+
+  Future<void> _addService() async {
+    final desc = TextEditingController(text: 'مصنعية');
+    final price = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('بند خدمة'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          TextField(controller: desc, decoration: const InputDecoration(labelText: 'الوصف (مصنعية / زيارة ...)')),
+          const SizedBox(height: 10),
+          TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'السعر')),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('إضافة')),
+        ],
+      ),
+    );
+    final p = double.tryParse(price.text);
+    if (ok != true || desc.text.trim().isEmpty || p == null) return;
+    setState(() => _lines.add(_Line(description: desc.text.trim(), price: p, covered: _covered)));
+  }
+
+  Future<void> _save() async {
+    if (_lines.isEmpty) return showMsg(context, 'ضيف بند واحد على الأقل', error: true);
+    if (!await confirmDialog(context, 'حفظ الفاتورة', 'الإجمالي ${money(_total)}.\nالأصناف هتتخصم من عهدتك.${_collect && _total > 0 ? '\nالمبلغ هيتسجل عليك كتحصيل نقدي.' : ''}')) return;
+    if (!mounted) return;
+    setState(() => _busy = true);
+    final ok = await runAction(context, () => Api.instance.post('/invoices/service', {
+          'ticketId': widget.ticket['id'],
+          'lines': [
+            for (final l in _lines)
+              {
+                if (l.itemId != null) 'itemId': l.itemId,
+                'description': l.description,
+                'qty': l.qty,
+                if (l.itemId == null) 'unitPrice': l.price,
+                'covered': l.covered,
+              },
+          ],
+          'discount': double.tryParse(_discount.text) ?? 0,
+          if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
+          'collectNow': _collect,
+        }), success: 'تم حفظ الفاتورة');
+    if (mounted) setState(() => _busy = false);
+    if (ok && mounted) Navigator.pop(context, true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text('فاتورة على بلاغ #${widget.ticket['id']}')),
+      body: FutureBuilder<List<Json>>(
+        future: _custody,
+        builder: (context, snap) {
+          if (!snap.hasData) {
+            return snap.hasError ? Center(child: Text(snap.error.toString())) : const Center(child: CircularProgressIndicator());
+          }
+          return ListView(padding: const EdgeInsets.all(12), children: [
+            if (_covered)
+              Card(
+                color: Colors.blue.shade50,
+                child: const ListTile(leading: Icon(Icons.verified, color: Colors.blue), title: Text('الماكينة مشمولة: البنود بدون مقابل افتراضياً')),
+              ),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: OutlinedButton.icon(onPressed: () => _addItem(snap.data!), icon: const Icon(Icons.inventory_2), label: const Text('صنف من العهدة'))),
+              const SizedBox(width: 8),
+              Expanded(child: OutlinedButton.icon(onPressed: _addService, icon: const Icon(Icons.handyman), label: const Text('بند خدمة'))),
+            ]),
+            const SizedBox(height: 12),
+            for (final (i, l) in _lines.indexed) ...[
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Column(children: [
+                    Row(children: [
+                      Icon(l.itemId != null ? Icons.inventory_2 : Icons.handyman, size: 18, color: Colors.grey),
+                      const SizedBox(width: 6),
+                      Expanded(child: Text(l.description, style: const TextStyle(fontWeight: FontWeight.w600))),
+                      IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => setState(() => _lines.removeAt(i))),
+                    ]),
+                    Row(children: [
+                      IconButton.outlined(icon: const Icon(Icons.remove), onPressed: l.qty > 1 ? () => setState(() => l.qty--) : null),
+                      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('${l.qty}', style: const TextStyle(fontSize: 18))),
+                      IconButton.outlined(icon: const Icon(Icons.add), onPressed: l.available == null || l.qty < l.available! ? () => setState(() => l.qty++) : null),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('× ${money(l.price)}', style: const TextStyle(color: Colors.grey))),
+                      Text(money(l.total), style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ]),
+                    if (_covered)
+                      CheckboxListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        value: l.covered,
+                        onChanged: (v) => setState(() => l.covered = v ?? false),
+                        title: const Text('مشمول (بدون مقابل)'),
+                      ),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 8),
+            TextField(controller: _discount, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'خصم')),
+            const SizedBox(height: 10),
+            TextField(controller: _notes, decoration: const InputDecoration(labelText: 'ملاحظات')),
+            const SizedBox(height: 10),
+            SwitchListTile(
+              value: _collect,
+              onChanged: (v) => setState(() => _collect = v),
+              title: const Text('حصّلت المبلغ كاش من العميل'),
+              subtitle: const Text('لو لأ، الفاتورة هتفضل غير مدفوعة'),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              child: ListTile(title: const Text('الإجمالي'), trailing: Text(money(_total), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(onPressed: _busy || _lines.isEmpty ? null : _save, child: const Text('حفظ الفاتورة')),
+            const SizedBox(height: 24),
+          ]);
+        },
+      ),
+    );
+  }
+}

@@ -1,0 +1,137 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
+
+typedef Json = Map<String, dynamic>;
+
+class ApiException implements Exception {
+  ApiException(this.status, this.message);
+  final int status;
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// الاتصال بالسيرفر. العنوان الافتراضي بيتحدد وقت البناء:
+///   flutter build apk --dart-define=API_URL=https://example.com
+/// ويقدر المستخدم يغيّره من شاشة "إعدادات السيرفر".
+class Api {
+  Api._();
+  static final Api instance = Api._();
+
+  static const _defaultUrl = String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:3000');
+  static const _urlKey = 'server_url';
+  static const _tokenKey = 'auth_token';
+
+  late SharedPreferences _prefs;
+  String baseUrl = _defaultUrl;
+  String? token;
+
+  /// بيتنادى لما السيرفر يرفض التوكن (انتهى أو الحساب اتوقف)
+  final _unauthorized = StreamController<void>.broadcast();
+  Stream<void> get onUnauthorized => _unauthorized.stream;
+
+  Future<void> init() async {
+    _prefs = await SharedPreferences.getInstance();
+    baseUrl = _prefs.getString(_urlKey) ?? _defaultUrl;
+    token = _prefs.getString(_tokenKey);
+  }
+
+  String get defaultUrl => _defaultUrl;
+
+  Future<void> setBaseUrl(String url) async {
+    baseUrl = url.trim().replaceAll(RegExp(r'/+$'), '');
+    await _prefs.setString(_urlKey, baseUrl);
+  }
+
+  Future<void> setToken(String? t) async {
+    token = t;
+    if (t == null) {
+      await _prefs.remove(_tokenKey);
+    } else {
+      await _prefs.setString(_tokenKey, t);
+    }
+  }
+
+  /// رابط كامل لصورة مرفوعة
+  String fileUrl(String? path) {
+    if (path == null || path.isEmpty) return '';
+    return path.startsWith('http') ? path : '$baseUrl$path';
+  }
+
+  Uri _uri(String path, [Map<String, dynamic>? query]) {
+    final q = <String, String>{};
+    query?.forEach((k, v) {
+      if (v != null && v.toString().isNotEmpty) q[k] = v.toString();
+    });
+    return Uri.parse('$baseUrl/api$path').replace(queryParameters: q.isEmpty ? null : q);
+  }
+
+  Map<String, String> get _headers => {
+        'Content-Type': 'application/json',
+        if (token != null) 'Authorization': 'Bearer $token',
+      };
+
+  Future<dynamic> get(String path, [Map<String, dynamic>? query]) =>
+      _send(() => http.get(_uri(path, query), headers: _headers));
+
+  Future<dynamic> post(String path, [Object? body]) =>
+      _send(() => http.post(_uri(path), headers: _headers, body: jsonEncode(body ?? {})));
+
+  Future<dynamic> patch(String path, [Object? body]) =>
+      _send(() => http.patch(_uri(path), headers: _headers, body: jsonEncode(body ?? {})));
+
+  Future<dynamic> delete(String path) => _send(() => http.delete(_uri(path), headers: _headers));
+
+  /// رفع صورة وبيرجع مسارها على السيرفر
+  Future<String> upload(File file) async {
+    final req = http.MultipartRequest('POST', _uri('/uploads'));
+    final ext = file.path.split('.').last.toLowerCase();
+    final mime = ext == 'png' ? 'png' : ext == 'webp' ? 'webp' : 'jpeg';
+    req.files.add(await http.MultipartFile.fromPath('file', file.path,
+        filename: 'image.${mime == 'jpeg' ? 'jpg' : mime}', contentType: http.MediaType('image', mime)));
+    final res = await _send(() async => http.Response.fromStream(await req.send()));
+    return (res as Json)['url'] as String;
+  }
+
+  Future<dynamic> _send(Future<http.Response> Function() fn) async {
+    http.Response res;
+    try {
+      res = await fn().timeout(const Duration(seconds: 30));
+    } on TimeoutException {
+      throw ApiException(0, 'السيرفر مش بيرد، حاول تاني');
+    } on SocketException {
+      throw ApiException(0, 'مفيش اتصال بالسيرفر، اتأكد من الإنترنت');
+    } on http.ClientException {
+      throw ApiException(0, 'تعذّر الاتصال بالسيرفر');
+    }
+    dynamic data;
+    if (res.body.isNotEmpty) {
+      try {
+        data = jsonDecode(utf8.decode(res.bodyBytes));
+      } catch (_) {
+        data = null;
+      }
+    }
+    if (res.statusCode == 401 && token != null) _unauthorized.add(null);
+    if (res.statusCode >= 400) {
+      final msg = data is Map ? data['message'] : null;
+      throw ApiException(res.statusCode, msg is List ? msg.first.toString() : (msg?.toString() ?? 'حدث خطأ غير متوقع'));
+    }
+    return data;
+  }
+}
+
+/// اختصارات لقراءة البيانات من JSON
+extension JsonX on Json {
+  String str(String k) => this[k]?.toString() ?? '';
+  int intOf(String k) => (this[k] as num?)?.toInt() ?? 0;
+  double numOf(String k) => double.tryParse(this[k]?.toString() ?? '') ?? 0;
+  Json? obj(String k) => this[k] is Map ? Map<String, dynamic>.from(this[k] as Map) : null;
+  List<Json> list(String k) => ((this[k] as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
+}
+
+List<Json> asList(dynamic v) => ((v as List?) ?? const []).map((e) => Map<String, dynamic>.from(e as Map)).toList();
