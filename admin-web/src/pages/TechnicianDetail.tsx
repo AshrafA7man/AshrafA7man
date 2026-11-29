@@ -1,0 +1,122 @@
+import { useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import CustodyModal from '../components/CustodyModal';
+import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, Pagination } from '../components/ui';
+import { api } from '../lib/api';
+import { dateTime, money, num } from '../lib/format';
+import { useAction, useApi } from '../lib/hooks';
+import { cashTypeLabel, custodyTypeLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
+import type { CustodyBalance, Paged, Ticket, User } from '../lib/types';
+import { ResetPasswordModal } from './Customers';
+import { HandoverModal } from './Cash';
+import { TechnicianFormModal } from './Technicians';
+
+export default function TechnicianDetail() {
+  const { id } = useParams();
+  const [mPage, setMPage] = useState(1);
+  const { data: t, isLoading } = useApi<User & { custody: CustodyBalance[]; cashBalance: number; openTickets: number }>(`/technicians/${id}`);
+  const { data: tickets } = useApi<Paged<Ticket>>('/tickets', { technicianId: id, scope: 'open', pageSize: 50 });
+  const { data: movements } = useApi<Paged<any>>('/custody/movements', { technicianId: id, page: mPage, pageSize: 15 });
+  const { data: cash } = useApi<Paged<any>>(`/cash/technicians/${id}`, { pageSize: 10 });
+  const [modal, setModal] = useState<'issue' | 'return' | 'edit' | 'password' | 'handover' | null>(null);
+  const toggle = useAction((active: boolean) => api(`/technicians/${id}`, { method: 'PATCH', body: { active } }), 'تم التحديث');
+
+  if (isLoading || !t) return <Loading />;
+  const custodyValue = t.custody.reduce((s, c) => s + c.qty * Number(c.item.price), 0);
+
+  return (
+    <>
+      <PageHeader
+        title={<span className="flex items-center gap-2">{t.name} {!t.active && <Badge>موقوف</Badge>}</span>}
+        subtitle={<span dir="ltr">{t.email}</span>}
+        actions={
+          <>
+            <Button onClick={() => setModal('issue')}>صرف عهدة</Button>
+            <Button variant="secondary" onClick={() => setModal('return')} disabled={!t.custody.length}>مرتجع</Button>
+            <Button variant="secondary" onClick={() => setModal('handover')} disabled={t.cashBalance <= 0}>استلام نقدية</Button>
+            <Button variant="secondary" onClick={() => setModal('edit')}>تعديل</Button>
+            <Button variant="secondary" onClick={() => setModal('password')}>كلمة السر</Button>
+            <Button variant="ghost" onClick={() => toggle.mutate(!t.active)}>{t.active ? 'إيقاف الحساب' : 'تفعيل'}</Button>
+          </>
+        }
+      />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="ملخص">
+          <InfoRow label="التليفون"><span dir="ltr">{t.phone || '—'}</span></InfoRow>
+          <InfoRow label="بلاغات مفتوحة">{t.openTickets}</InfoRow>
+          <InfoRow label="النقدية معه">{money(t.cashBalance)}</InfoRow>
+          <InfoRow label="قيمة العهدة">{money(custodyValue)}</InfoRow>
+        </Card>
+        <Card title="العهدة الحالية" className="lg:col-span-2">
+          {!t.custody.length ? <Empty>العهدة فاضية</Empty> : (
+            <table className="table-base">
+              <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr></thead>
+              <tbody>
+                {t.custody.map((c) => (
+                  <tr key={c.itemId}><td>{c.item.name}</td><td>{num(c.qty)} {c.item.unit}</td><td>{money(c.item.price)}</td><td>{money(c.qty * Number(c.item.price))}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        <Card title="البلاغات المفتوحة" className="lg:col-span-3">
+          {!tickets?.items.length ? <Empty /> : (
+            <table className="table-base">
+              <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الحالة</th></tr></thead>
+              <tbody>
+                {tickets.items.map((tk) => (
+                  <tr key={tk.id}>
+                    <td><Link className="font-semibold text-brand-600" to={`/tickets/${tk.id}`}>#{tk.id}</Link></td>
+                    <td>{ticketTypeLabel[tk.type]}</td><td>{tk.customer.name}</td><td>{tk.machine.model}</td>
+                    <td><Badge tone={ticketStatusTone[tk.status]}>{ticketStatusLabel[tk.status]}</Badge></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Card>
+        <Card title="حركات العهدة" className="lg:col-span-2">
+          {!movements?.items.length ? <Empty /> : (
+            <>
+              <table className="table-base">
+                <thead><tr><th>النوع</th><th>الصنف</th><th>الكمية</th><th>بواسطة</th><th>التاريخ</th><th>ملاحظة</th></tr></thead>
+                <tbody>
+                  {movements.items.map((m) => (
+                    <tr key={m.id}>
+                      <td><Badge tone={m.type === 'ISSUE' || m.type === 'REVERSE' ? 'green' : m.type === 'CONSUME' ? 'blue' : 'gray'}>{custodyTypeLabel[m.type]}</Badge></td>
+                      <td>{m.item.name}</td>
+                      <td>{m.type === 'ISSUE' || m.type === 'REVERSE' ? '+' : '−'}{m.qty}</td>
+                      <td>{m.createdBy.name}</td>
+                      <td className="text-xs text-slate-500">{dateTime(m.createdAt)}</td>
+                      <td className="text-xs">{m.invoice ? <Link className="text-brand-600" to={`/invoices/${m.invoice.id}`}>{m.note}</Link> : m.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <Pagination page={movements.page} pages={movements.pages} onChange={setMPage} />
+            </>
+          )}
+        </Card>
+        <Card title="آخر حركات النقدية">
+          {!cash?.items.length ? <Empty /> : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {cash.items.map((c) => (
+                <li key={c.id} className="py-2">
+                  <div className="flex justify-between">
+                    <span>{cashTypeLabel[c.type]}</span>
+                    <span className={c.type === 'COLLECT' ? 'text-emerald-600' : 'text-red-600'}>{c.type === 'COLLECT' ? '+' : '−'}{money(c.amount)}</span>
+                  </div>
+                  <div className="text-xs text-slate-400">{dateTime(c.createdAt)} {c.invoice && `· فاتورة #${c.invoice.id}`}</div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      </div>
+      <CustodyModal open={modal === 'issue' || modal === 'return'} mode={modal === 'return' ? 'return' : 'issue'} onClose={() => setModal(null)} technicianId={t.id} />
+      <TechnicianFormModal open={modal === 'edit'} onClose={() => setModal(null)} tech={t} />
+      <ResetPasswordModal open={modal === 'password'} onClose={() => setModal(null)} path={`/technicians/${t.id}/reset-password`} />
+      <HandoverModal open={modal === 'handover'} onClose={() => setModal(null)} technicianId={t.id} balance={t.cashBalance} />
+    </>
+  );
+}

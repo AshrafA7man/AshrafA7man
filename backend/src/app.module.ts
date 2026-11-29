@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { existsSync } from 'fs';
 import { resolve } from 'path';
 import { AuthModule } from './auth/auth.module';
 import { CashModule } from './cash/cash.module';
@@ -18,6 +19,12 @@ import { TicketsModule } from './tickets/tickets.module';
 import { uploadDir, UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
 
+/** لوحة الإدارة المبنية (admin-web/dist) بتتخدم من نفس السيرفر لو موجودة */
+const adminDir = resolve(process.env.ADMIN_WEB_DIR || '../admin-web/dist');
+const adminStatic = existsSync(resolve(adminDir, 'index.html'))
+  ? [ServeStaticModule.forRoot({ rootPath: adminDir, exclude: ['/api/(.*)', '/uploads/(.*)'] })]
+  : [];
+
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
@@ -26,6 +33,7 @@ import { UsersModule } from './users/users.module';
       serveRoot: '/uploads',
       serveStaticOptions: { index: false, fallthrough: false },
     }),
+    ...adminStatic,
     PrismaModule,
     NotificationsModule,
     AuthModule,

@@ -1,0 +1,126 @@
+import { useEffect, useState } from 'react';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { api } from '../lib/api';
+import { money, num } from '../lib/format';
+import { useAction, useApi } from '../lib/hooks';
+import { itemKindLabel } from '../lib/labels';
+import type { Item, ItemKind } from '../lib/types';
+
+export default function Items() {
+  const [search, setSearch] = useState('');
+  const [kind, setKind] = useState('');
+  const [showInactive, setShowInactive] = useState(false);
+  const { data, isLoading } = useApi<Item[]>('/items', { search, kind, includeInactive: showInactive ? 'true' : undefined });
+  const [editing, setEditing] = useState<Item | 'new' | null>(null);
+  const [stock, setStock] = useState<Item | null>(null);
+
+  return (
+    <>
+      <PageHeader title="المخزن" subtitle="قطع الغيار والحبر" actions={<Button onClick={() => setEditing('new')}>+ صنف جديد</Button>} />
+      <Card>
+        <div className="mb-4 flex flex-wrap gap-2">
+          <input className="input max-w-xs" placeholder="بحث بالاسم أو الكود" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <select className="input max-w-[10rem]" value={kind} onChange={(e) => setKind(e.target.value)}>
+            <option value="">كل الأنواع</option>
+            {(Object.keys(itemKindLabel) as ItemKind[]).map((k) => <option key={k} value={k}>{itemKindLabel[k]}</option>)}
+          </select>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> عرض الموقوفة</label>
+        </div>
+        {isLoading ? <Loading /> : !data?.length ? <Empty /> : (
+          <div className="overflow-x-auto">
+            <table className="table-base">
+              <thead><tr><th>الصنف</th><th>الكود</th><th>النوع</th><th>السعر</th><th>في المخزن</th><th>في عهدة الفنيين</th><th /></tr></thead>
+              <tbody>
+                {data.map((i) => (
+                  <tr key={i.id} className={i.active ? '' : 'opacity-50'}>
+                    <td className="font-medium">{i.name}</td>
+                    <td dir="ltr" className="text-right text-xs">{i.sku}</td>
+                    <td>{itemKindLabel[i.kind]}</td>
+                    <td>{money(i.price)}</td>
+                    <td><Badge tone={i.warehouseQty === 0 ? 'red' : i.warehouseQty <= 5 ? 'amber' : 'green'}>{num(i.warehouseQty)} {i.unit}</Badge></td>
+                    <td>{num(i.inCustodyQty)}</td>
+                    <td className="whitespace-nowrap">
+                      <Button size="sm" variant="secondary" onClick={() => setStock(i)}>رصيد</Button>{' '}
+                      <Button size="sm" variant="ghost" onClick={() => setEditing(i)}>تعديل</Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Card>
+      <ItemModal open={!!editing} onClose={() => setEditing(null)} item={editing === 'new' ? undefined : editing ?? undefined} />
+      <StockModal item={stock} onClose={() => setStock(null)} />
+    </>
+  );
+}
+
+function ItemModal({ open, onClose, item }: { open: boolean; onClose: () => void; item?: Item }) {
+  const [f, setF] = useState({ name: '', sku: '', kind: 'PART' as ItemKind, unit: 'قطعة', price: '', warehouseQty: '0', active: true });
+  useEffect(() => {
+    if (open) setF({
+      name: item?.name ?? '', sku: item?.sku ?? '', kind: item?.kind ?? 'PART', unit: item?.unit ?? 'قطعة',
+      price: item ? String(Number(item.price)) : '', warehouseQty: '0', active: item?.active ?? true,
+    });
+  }, [open, item]);
+  const save = useAction(
+    (body: any) => (item ? api(`/items/${item.id}`, { method: 'PATCH', body }) : api('/items', { body })),
+    'تم الحفظ',
+  );
+  return (
+    <Modal open={open} onClose={onClose} title={item ? 'تعديل صنف' : 'صنف جديد'}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        const body: any = { name: f.name, sku: f.sku || undefined, kind: f.kind, unit: f.unit, price: Number(f.price) };
+        if (item) body.active = f.active; else body.warehouseQty = Number(f.warehouseQty);
+        save.mutate(body, { onSuccess: onClose });
+      }}>
+        <Field label="الاسم *"><input className="input" required value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="الكود"><input className="input" dir="ltr" value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} /></Field>
+          <Field label="النوع">
+            <select className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as ItemKind })}>
+              {(Object.keys(itemKindLabel) as ItemKind[]).map((k) => <option key={k} value={k}>{itemKindLabel[k]}</option>)}
+            </select>
+          </Field>
+          <Field label="الوحدة"><input className="input" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
+          <Field label="سعر البيع *"><input className="input" type="number" min={0} step="0.01" required value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+          {!item && <Field label="الكمية الافتتاحية"><input className="input" type="number" min={0} value={f.warehouseQty} onChange={(e) => setF({ ...f, warehouseQty: e.target.value })} /></Field>}
+        </div>
+        {item && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> الصنف نشط</label>}
+        <ErrorBox error={save.error} />
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
+          <Button type="submit" loading={save.isPending}>حفظ</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+function StockModal({ item, onClose }: { item: Item | null; onClose: () => void }) {
+  const [mode, setMode] = useState<'add' | 'sub'>('add');
+  const [qty, setQty] = useState('');
+  useEffect(() => { setQty(''); setMode('add'); }, [item]);
+  const adjust = useAction((body: object) => api(`/items/${item!.id}/stock`, { body }), 'تم تحديث الرصيد');
+  return (
+    <Modal open={!!item} onClose={onClose} title={`تعديل رصيد: ${item?.name ?? ''}`}>
+      <form className="space-y-3" onSubmit={(e) => {
+        e.preventDefault();
+        adjust.mutate({ delta: (mode === 'add' ? 1 : -1) * Number(qty) }, { onSuccess: onClose });
+      }}>
+        <div className="text-sm text-slate-500">الرصيد الحالي: <b>{num(item?.warehouseQty)}</b></div>
+        <div className="flex gap-2">
+          <Button type="button" variant={mode === 'add' ? 'success' : 'secondary'} onClick={() => setMode('add')}>إضافة (توريد)</Button>
+          <Button type="button" variant={mode === 'sub' ? 'danger' : 'secondary'} onClick={() => setMode('sub')}>خصم (تالف / تسوية)</Button>
+        </div>
+        <Field label="الكمية"><input className="input" type="number" min={1} required value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
+          <Button type="submit" loading={adjust.isPending}>حفظ</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
