@@ -1,0 +1,348 @@
+// قاعدة بيانات نظام صيانة وتأجير الطابعات وماكينات التصوير
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TECHNICIAN
+  CUSTOMER
+}
+
+/// نوع علاقة العميل بالماكينة
+enum MachineOwnership {
+  OWNED    // ملك العميل (اشتراها من برة) - صيانة بفلوس
+  WARRANTY // اشتراها من الشركة وفي الضمان
+  RENTAL   // إيجار
+}
+
+enum MachineStatus {
+  PENDING  // قيد مراجعة المدير (ضمان أو إيجار)
+  ACTIVE
+  REJECTED
+  INACTIVE
+}
+
+enum TicketType {
+  MAINTENANCE // صيانة
+  INK         // حبر
+}
+
+enum TicketStatus {
+  NEW         // جديد - لم يتم التعيين
+  ASSIGNED    // تم التعيين لفني
+  IN_PROGRESS // جاري العمل
+  DONE        // الفني أنهى العمل - في انتظار تأكيد العميل
+  CLOSED      // مغلق (العميل أكد أو المدير أغلق يدوياً)
+  CANCELLED   // ملغي
+}
+
+enum ItemKind {
+  PART  // قطعة غيار
+  INK   // حبر
+  OTHER
+}
+
+enum CustodyMovementType {
+  ISSUE   // صرف من المخزن لعهدة الفني
+  RETURN  // مرتجع من العهدة للمخزن
+  CONSUME // خصم بسبب بند في فاتورة
+  REVERSE // إرجاع للعهدة بسبب إلغاء فاتورة
+}
+
+enum InvoiceType {
+  SERVICE // صيانة أو حبر (يعملها الفني)
+  RENTAL  // إيجار (يعملها المدير)
+}
+
+enum InvoiceStatus {
+  UNPAID
+  PAID
+  CANCELLED
+}
+
+enum CashMovementType {
+  COLLECT  // الفني حصّل من العميل
+  HANDOVER // الفني سلّم للإدارة
+  REVERSE  // إلغاء تحصيل بسبب إلغاء فاتورة
+}
+
+model User {
+  id                 Int      @id @default(autoincrement())
+  role               Role
+  name               String
+  email              String?  @unique
+  phone              String?  @unique
+  passwordHash       String
+  mustChangePassword Boolean  @default(false)
+  active             Boolean  @default(true)
+  address            String?
+  companyName        String?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  machines          Machine[]          @relation("CustomerMachines")
+  customerTickets   Ticket[]           @relation("CustomerTickets")
+  technicianTickets Ticket[]           @relation("TechnicianTickets")
+  createdTickets    Ticket[]           @relation("CreatedTickets")
+  ticketEvents      TicketEvent[]
+  meterReadings     MeterReading[]
+  custodyBalances   CustodyBalance[]
+  custodyMovements  CustodyMovement[]  @relation("TechnicianCustody")
+  createdCustody    CustodyMovement[]  @relation("CustodyCreatedBy")
+  customerInvoices  Invoice[]          @relation("CustomerInvoices")
+  technicianInvoices Invoice[]         @relation("TechnicianInvoices")
+  createdInvoices   Invoice[]          @relation("InvoiceCreatedBy")
+  cashMovements     CashMovement[]     @relation("TechnicianCash")
+  createdCash       CashMovement[]     @relation("CashCreatedBy")
+  notifications     Notification[]
+  deviceTokens      DeviceToken[]
+}
+
+model Machine {
+  id             Int              @id @default(autoincrement())
+  customerId     Int
+  customer       User             @relation("CustomerMachines", fields: [customerId], references: [id])
+  brand          String?
+  model          String
+  serialNumber   String           @unique // رقم الشاسيه
+  ownership      MachineOwnership
+  status         MachineStatus    @default(PENDING)
+  rejectReason   String?
+  warrantyStart  DateTime?
+  warrantyEnd    DateTime?
+  location       String?
+  notes          String?
+  testSheetUrl   String? // صورة ورقة التست عند التسجيل
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  contract       RentalContract?
+  tickets        Ticket[]
+  meterReadings  MeterReading[]
+  invoices       Invoice[]
+}
+
+/// عقد إيجار: مبلغ ثابت يغطي عدد نسخ أساسي + سعر لكل نسخة زيادة
+model RentalContract {
+  id             Int       @id @default(autoincrement())
+  machineId      Int       @unique
+  machine        Machine   @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  baseFee        Decimal   @db.Decimal(12, 2)
+  baseCopies     Int
+  extraCopyPrice Decimal   @db.Decimal(12, 4)
+  initialCounter Int       @default(0)
+  startDate      DateTime
+  endDate        DateTime?
+  active         Boolean   @default(true)
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+}
+
+/// قراءة عداد (ورقة التست)
+model MeterReading {
+  id           Int      @id @default(autoincrement())
+  machineId    Int
+  machine      Machine  @relation(fields: [machineId], references: [id], onDelete: Cascade)
+  counter      Int
+  imageUrl     String?
+  notes        String?
+  uploadedById Int
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  ticketId     Int?
+  ticket       Ticket?  @relation(fields: [ticketId], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([machineId, createdAt])
+}
+
+model Ticket {
+  id           Int          @id @default(autoincrement())
+  type         TicketType
+  status       TicketStatus @default(NEW)
+  machineId    Int
+  machine      Machine      @relation(fields: [machineId], references: [id])
+  customerId   Int
+  customer     User         @relation("CustomerTickets", fields: [customerId], references: [id])
+  createdById  Int
+  createdBy    User         @relation("CreatedTickets", fields: [createdById], references: [id])
+  technicianId Int?
+  technician   User?        @relation("TechnicianTickets", fields: [technicianId], references: [id])
+  description  String
+  images       String[]     @default([])
+  testSheetUrl String?
+  closeReason  String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  assignedAt   DateTime?
+  completedAt  DateTime?
+  closedAt     DateTime?
+
+  events        TicketEvent[]
+  meterReadings MeterReading[]
+  invoices      Invoice[]
+
+  @@index([status])
+  @@index([technicianId, status])
+  @@index([customerId])
+}
+
+model TicketEvent {
+  id         Int           @id @default(autoincrement())
+  ticketId   Int
+  ticket     Ticket        @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  actorId    Int
+  actor      User          @relation(fields: [actorId], references: [id])
+  fromStatus TicketStatus?
+  toStatus   TicketStatus?
+  note       String?
+  createdAt  DateTime      @default(now())
+}
+
+/// صنف في المخزن (قطعة غيار / حبر)
+model Item {
+  id           Int      @id @default(autoincrement())
+  name         String
+  sku          String?  @unique
+  kind         ItemKind @default(PART)
+  unit         String   @default("قطعة")
+  price        Decimal  @db.Decimal(12, 2)
+  warehouseQty Int      @default(0)
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  custodyBalances  CustodyBalance[]
+  custodyMovements CustodyMovement[]
+  invoiceLines     InvoiceLine[]
+}
+
+/// رصيد عهدة الفني من كل صنف
+model CustodyBalance {
+  technicianId Int
+  technician   User @relation(fields: [technicianId], references: [id])
+  itemId       Int
+  item         Item @relation(fields: [itemId], references: [id])
+  qty          Int  @default(0)
+
+  @@id([technicianId, itemId])
+}
+
+model CustodyMovement {
+  id           Int                 @id @default(autoincrement())
+  technicianId Int
+  technician   User                @relation("TechnicianCustody", fields: [technicianId], references: [id])
+  itemId       Int
+  item         Item                @relation(fields: [itemId], references: [id])
+  type         CustodyMovementType
+  qty          Int // دائماً موجب، والنوع بيحدد الاتجاه
+  invoiceId    Int?
+  invoice      Invoice?            @relation(fields: [invoiceId], references: [id])
+  note         String?
+  createdById  Int
+  createdBy    User                @relation("CustodyCreatedBy", fields: [createdById], references: [id])
+  createdAt    DateTime            @default(now())
+
+  @@index([technicianId, createdAt])
+}
+
+model Invoice {
+  id           Int           @id @default(autoincrement())
+  type         InvoiceType
+  status       InvoiceStatus @default(UNPAID)
+  customerId   Int
+  customer     User          @relation("CustomerInvoices", fields: [customerId], references: [id])
+  machineId    Int?
+  machine      Machine?      @relation(fields: [machineId], references: [id])
+  ticketId     Int?
+  ticket       Ticket?       @relation(fields: [ticketId], references: [id])
+  technicianId Int?
+  technician   User?         @relation("TechnicianInvoices", fields: [technicianId], references: [id])
+  createdById  Int
+  createdBy    User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  subtotal     Decimal       @db.Decimal(12, 2)
+  discount     Decimal       @default(0) @db.Decimal(12, 2)
+  total        Decimal       @db.Decimal(12, 2)
+  notes        String?
+
+  // بيانات فاتورة الإيجار
+  periodStart     DateTime?
+  periodEnd       DateTime?
+  previousCounter Int?
+  currentCounter  Int?
+  copies          Int?
+  baseCopies      Int?
+  extraCopies     Int?
+  baseFee         Decimal? @db.Decimal(12, 2)
+  extraCopyPrice  Decimal? @db.Decimal(12, 4)
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  paidAt      DateTime?
+  cancelledAt DateTime?
+
+  lines            InvoiceLine[]
+  custodyMovements CustodyMovement[]
+  cashMovements    CashMovement[]
+
+  @@index([customerId])
+  @@index([technicianId])
+}
+
+model InvoiceLine {
+  id          Int     @id @default(autoincrement())
+  invoiceId   Int
+  invoice     Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+  itemId      Int? // لو فاضي يبقى بند خدمة (مصنعية / زيارة)
+  item        Item?   @relation(fields: [itemId], references: [id])
+  description String
+  qty         Int
+  unitPrice   Decimal @db.Decimal(12, 2)
+  covered     Boolean @default(false) // مشمول بالضمان / العقد = بدون مقابل
+  total       Decimal @db.Decimal(12, 2)
+}
+
+/// العهدة النقدية للفني
+model CashMovement {
+  id           Int              @id @default(autoincrement())
+  technicianId Int
+  technician   User             @relation("TechnicianCash", fields: [technicianId], references: [id])
+  type         CashMovementType
+  amount       Decimal          @db.Decimal(12, 2) // دائماً موجب
+  invoiceId    Int?
+  invoice      Invoice?         @relation(fields: [invoiceId], references: [id])
+  note         String?
+  createdById  Int
+  createdBy    User             @relation("CashCreatedBy", fields: [createdById], references: [id])
+  createdAt    DateTime         @default(now())
+
+  @@index([technicianId, createdAt])
+}
+
+model Notification {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  data      Json?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read])
+}
+
+model DeviceToken {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  token     String   @unique
+  createdAt DateTime @default(now())
+}

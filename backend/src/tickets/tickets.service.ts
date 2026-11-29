@@ -1,0 +1,350 @@
+import {
+  BadRequestException, ForbiddenException, Injectable, NotFoundException,
+} from '@nestjs/common';
+import { MachineStatus, Prisma, Role, Ticket, TicketStatus, TicketType } from '@prisma/client';
+import { AuthUser } from '../common/auth.decorators';
+import { pageArgs, paged } from '../common/pagination';
+import { briefUserSelect } from '../common/user-select';
+import { isUnderWarranty, normalizeSerial } from '../machines/machine.helpers';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { AssignDto, CreateTicketDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
+
+export const OPEN_STATUSES: TicketStatus[] = [
+  TicketStatus.NEW, TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS, TicketStatus.DONE,
+];
+
+const TYPE_AR: Record<TicketType, string> = { MAINTENANCE: 'صيانة', INK: 'حبر' };
+
+const ticketInclude = {
+  machine: { include: { contract: true } },
+  customer: { select: { ...briefUserSelect, address: true, companyName: true } },
+  technician: { select: briefUserSelect },
+  createdBy: { select: { id: true, name: true, role: true } },
+} satisfies Prisma.TicketInclude;
+
+@Injectable()
+export class TicketsService {
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
+
+  private label(t: Pick<Ticket, 'id' | 'type'>) {
+    return `بلاغ ${TYPE_AR[t.type]} #${t.id}`;
+  }
+
+  private scopeWhere(user: AuthUser): Prisma.TicketWhereInput {
+    if (user.role === Role.CUSTOMER) return { customerId: user.id };
+    if (user.role === Role.TECHNICIAN) return { technicianId: user.id };
+    return {};
+  }
+
+  async list(user: AuthUser, q: TicketQuery) {
+    const { skip, take, page, pageSize } = pageArgs(q);
+    const where: Prisma.TicketWhereInput = { ...this.scopeWhere(user) };
+    if (q.status) where.status = q.status;
+    else if (q.scope === 'open') where.status = { in: OPEN_STATUSES };
+    else if (q.scope === 'closed') where.status = { in: [TicketStatus.CLOSED, TicketStatus.CANCELLED] };
+    if (q.type) where.type = q.type;
+    if (user.role === Role.ADMIN) {
+      if (q.technicianId) where.technicianId = q.technicianId;
+      if (q.customerId) where.customerId = q.customerId;
+    }
+    if (q.machineId) where.machineId = q.machineId;
+    if (q.search) {
+      const s = q.search.trim();
+      const or: Prisma.TicketWhereInput[] = [
+        { machine: { serialNumber: { contains: s, mode: 'insensitive' } } },
+        { customer: { name: { contains: s, mode: 'insensitive' } } },
+        { customer: { phone: { contains: s } } },
+        { description: { contains: s, mode: 'insensitive' } },
+      ];
+      if (/^\d+$/.test(s)) or.push({ id: Number(s) });
+      where.OR = or;
+    }
+    const [items, total] = await Promise.all([
+      this.prisma.ticket.findMany({ where, include: ticketInclude, orderBy: { updatedAt: 'desc' }, skip, take }),
+      this.prisma.ticket.count({ where }),
+    ]);
+    return paged(items, total, page, pageSize);
+  }
+
+  async get(user: AuthUser, id: number) {
+    const t = await this.prisma.ticket.findUnique({
+      where: { id },
+      include: {
+        ...ticketInclude,
+        events: { orderBy: { createdAt: 'asc' }, include: { actor: { select: { id: true, name: true, role: true } } } },
+        invoices: { include: { lines: true }, orderBy: { createdAt: 'desc' } },
+        meterReadings: { orderBy: { createdAt: 'desc' } },
+      },
+    });
+    if (!t) throw new NotFoundException('البلاغ غير موجود');
+    if (user.role === Role.CUSTOMER && t.customerId !== user.id) throw new ForbiddenException();
+    if (user.role === Role.TECHNICIAN && t.technicianId !== user.id) throw new ForbiddenException('البلاغ مش متعيّن لك');
+    return { ...t, underWarranty: isUnderWarranty(t.machine) };
+  }
+
+  private async load(id: number) {
+    const t = await this.prisma.ticket.findUnique({ where: { id }, include: { machine: true } });
+    if (!t) throw new NotFoundException('البلاغ غير موجود');
+    return t;
+  }
+
+  private async assertTechnician(id: number) {
+    const tech = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN } });
+    if (!tech) throw new BadRequestException('الفني غير موجود');
+    if (!tech.active) throw new BadRequestException('حساب الفني موقوف');
+    return tech;
+  }
+
+  /** تغيير الحالة + تسجيل الحدث في سجل البلاغ */
+  private async transition(
+    ticket: Ticket,
+    actor: AuthUser,
+    to: TicketStatus | null,
+    note: string | undefined,
+    extra: Prisma.TicketUncheckedUpdateInput = {},
+  ) {
+    const [updated] = await this.prisma.$transaction([
+      this.prisma.ticket.update({
+        where: { id: ticket.id },
+        data: { ...(to ? { status: to } : {}), ...extra },
+        include: ticketInclude,
+      }),
+      this.prisma.ticketEvent.create({
+        data: { ticketId: ticket.id, actorId: actor.id, fromStatus: ticket.status, toStatus: to ?? ticket.status, note },
+      }),
+    ]);
+    return updated;
+  }
+
+  async create(user: AuthUser, dto: CreateTicketDto) {
+    let machine;
+    if (dto.machineId) machine = await this.prisma.machine.findUnique({ where: { id: dto.machineId } });
+    else if (dto.serialNumber) {
+      machine = await this.prisma.machine.findUnique({ where: { serialNumber: normalizeSerial(dto.serialNumber) } });
+    } else throw new BadRequestException('حدد الماكينة أو رقم الشاسيه');
+    if (!machine) throw new NotFoundException('الماكينة غير موجودة');
+
+    if (user.role === Role.CUSTOMER) {
+      if (machine.customerId !== user.id) throw new ForbiddenException('الماكينة دي مش مسجلة باسمك');
+      if (machine.status !== MachineStatus.ACTIVE) {
+        throw new BadRequestException('الماكينة لسه مش مفعّلة، استنى موافقة الإدارة');
+      }
+      const open = await this.prisma.ticket.findFirst({
+        where: { machineId: machine.id, type: dto.type, status: { in: OPEN_STATUSES } },
+      });
+      if (open) throw new BadRequestException(`في ${this.label(open)} مفتوح بالفعل على الماكينة دي`);
+    } else if (machine.status === MachineStatus.REJECTED || machine.status === MachineStatus.INACTIVE) {
+      throw new BadRequestException('الماكينة غير مفعّلة');
+    }
+
+    let technicianId: number | null = null;
+    if (user.role === Role.TECHNICIAN) technicianId = user.id;
+    else if (user.role === Role.ADMIN && dto.technicianId) technicianId = (await this.assertTechnician(dto.technicianId)).id;
+    const status = technicianId ? TicketStatus.ASSIGNED : TicketStatus.NEW;
+
+    const ticket = await this.prisma.$transaction(async (tx) => {
+      const t = await tx.ticket.create({
+        data: {
+          type: dto.type,
+          status,
+          machineId: machine.id,
+          customerId: machine.customerId,
+          createdById: user.id,
+          technicianId,
+          assignedAt: technicianId ? new Date() : null,
+          description: dto.description.trim(),
+          images: dto.images ?? [],
+          testSheetUrl: dto.testSheetUrl,
+        },
+      });
+      await tx.ticketEvent.create({
+        data: { ticketId: t.id, actorId: user.id, toStatus: status, note: 'تم إنشاء البلاغ' },
+      });
+      if (dto.counter !== undefined) {
+        await tx.meterReading.create({
+          data: { machineId: machine.id, counter: dto.counter, imageUrl: dto.testSheetUrl, uploadedById: user.id, ticketId: t.id },
+        });
+      }
+      return t;
+    });
+
+    const data = { type: 'ticket', id: String(ticket.id) };
+    if (user.role !== Role.ADMIN) {
+      await this.notifications.notifyAdmins({
+        title: `${this.label(ticket)} جديد`,
+        body: `${machine.model} (${machine.serialNumber}): ${ticket.description}`.slice(0, 200),
+        data,
+      });
+    }
+    if (user.role !== Role.CUSTOMER) {
+      await this.notifications.notifyUsers([machine.customerId], {
+        title: `تم فتح ${this.label(ticket)}`,
+        body: `على ماكينة ${machine.model} (${machine.serialNumber})`,
+        data,
+      });
+    }
+    if (technicianId && user.role === Role.ADMIN) {
+      await this.notifications.notifyUsers([technicianId], {
+        title: `تم تعيين ${this.label(ticket)} لك`,
+        body: `${machine.model} (${machine.serialNumber}): ${ticket.description}`.slice(0, 200),
+        data,
+      });
+    }
+    return this.get(user, ticket.id);
+  }
+
+  async update(user: AuthUser, id: number, dto: UpdateTicketDto) {
+    const t = await this.load(id);
+    return this.transition(t, user, null, 'تعديل بيانات البلاغ', dto);
+  }
+
+  /** المدير يعيّن أو يغيّر الفني */
+  async assign(user: AuthUser, id: number, dto: AssignDto) {
+    const t = await this.load(id);
+    if (!OPEN_STATUSES.includes(t.status)) throw new BadRequestException('البلاغ مغلق');
+    const tech = await this.assertTechnician(dto.technicianId);
+    const previous = t.technicianId;
+    const to = t.status === TicketStatus.NEW ? TicketStatus.ASSIGNED : t.status;
+    const updated = await this.transition(t, user, to, dto.note ?? `تم التعيين للفني ${tech.name}`, {
+      technicianId: tech.id,
+      assignedAt: new Date(),
+    });
+    const data = { type: 'ticket', id: String(id) };
+    await this.notifications.notifyUsers([tech.id], {
+      title: `تم تعيين ${this.label(t)} لك`,
+      body: `${t.machine.model} (${t.machine.serialNumber}): ${t.description}`.slice(0, 200),
+      data,
+    });
+    if (previous && previous !== tech.id) {
+      await this.notifications.notifyUsers([previous], {
+        title: `تم سحب ${this.label(t)}`,
+        body: 'البلاغ اتحوّل لفني تاني',
+        data,
+      });
+    }
+    await this.notifications.notifyUsers([t.customerId], {
+      title: `تم تحديد فني لـ ${this.label(t)}`,
+      body: `الفني ${tech.name} هيتواصل معاك`,
+      data,
+    });
+    return updated;
+  }
+
+  private assertOwnTechnician(user: AuthUser, t: Ticket) {
+    if (t.technicianId !== user.id) throw new ForbiddenException('البلاغ مش متعيّن لك');
+  }
+
+  async start(user: AuthUser, id: number, note?: string) {
+    const t = await this.load(id);
+    this.assertOwnTechnician(user, t);
+    if (t.status !== TicketStatus.ASSIGNED) throw new BadRequestException('لا يمكن بدء العمل في هذه الحالة');
+    const updated = await this.transition(t, user, TicketStatus.IN_PROGRESS, note ?? 'بدء العمل');
+    await this.notifications.notifyUsers([t.customerId], {
+      title: `جاري العمل على ${this.label(t)}`,
+      body: `الفني ${user.name} بدأ الشغل`,
+      data: { type: 'ticket', id: String(id) },
+    });
+    return updated;
+  }
+
+  /** الفني ينهي العمل - البلاغ مش هيتقفل غير بتأكيد العميل أو المدير */
+  async complete(user: AuthUser, id: number, note?: string) {
+    const t = await this.load(id);
+    this.assertOwnTechnician(user, t);
+    if (t.status !== TicketStatus.IN_PROGRESS && t.status !== TicketStatus.ASSIGNED) {
+      throw new BadRequestException('لا يمكن إنهاء العمل في هذه الحالة');
+    }
+    const updated = await this.transition(t, user, TicketStatus.DONE, note ?? 'تم التنفيذ', { completedAt: new Date() });
+    const data = { type: 'ticket', id: String(id) };
+    await this.notifications.notifyUsers([t.customerId], {
+      title: `تم تنفيذ ${this.label(t)}`,
+      body: 'من فضلك أكّد إتمام الطلب من التطبيق، أو بلّغنا لو المشكلة لسه موجودة',
+      data,
+    });
+    await this.notifications.notifyAdmins({
+      title: `الفني أنهى ${this.label(t)}`,
+      body: `${user.name} - في انتظار تأكيد العميل`,
+      data,
+    });
+    return updated;
+  }
+
+  /** العميل يؤكد الإتمام فيتقفل البلاغ */
+  async confirm(user: AuthUser, id: number, note?: string) {
+    const t = await this.load(id);
+    if (t.customerId !== user.id) throw new ForbiddenException();
+    if (t.status !== TicketStatus.DONE) throw new BadRequestException('الفني لسه منهاش الطلب');
+    const updated = await this.transition(t, user, TicketStatus.CLOSED, note ?? 'العميل أكّد الإتمام', { closedAt: new Date() });
+    const data = { type: 'ticket', id: String(id) };
+    if (t.technicianId) {
+      await this.notifications.notifyUsers([t.technicianId], { title: `العميل أكّد إتمام ${this.label(t)}`, body: 'تم إغلاق البلاغ', data });
+    }
+    await this.notifications.notifyAdmins({ title: `تم إغلاق ${this.label(t)}`, body: 'العميل أكّد الإتمام', data });
+    return updated;
+  }
+
+  /** العميل يرفض: المشكلة لسه موجودة، البلاغ يرجع للفني */
+  async reopen(user: AuthUser, id: number, reason: string) {
+    const t = await this.load(id);
+    if (t.customerId !== user.id) throw new ForbiddenException();
+    if (t.status !== TicketStatus.DONE) throw new BadRequestException('لا يمكن إعادة فتح البلاغ في هذه الحالة');
+    const updated = await this.transition(t, user, TicketStatus.IN_PROGRESS, `العميل: لم يتم الإصلاح - ${reason}`, { completedAt: null });
+    const data = { type: 'ticket', id: String(id) };
+    if (t.technicianId) {
+      await this.notifications.notifyUsers([t.technicianId], { title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
+    }
+    await this.notifications.notifyAdmins({ title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
+    return updated;
+  }
+
+  /** المدير يقفل البلاغ يدوياً */
+  async close(user: AuthUser, id: number, reason: string) {
+    const t = await this.load(id);
+    if (!OPEN_STATUSES.includes(t.status)) throw new BadRequestException('البلاغ مغلق بالفعل');
+    const updated = await this.transition(t, user, TicketStatus.CLOSED, `إغلاق يدوي من الإدارة: ${reason}`, {
+      closedAt: new Date(),
+      closeReason: reason,
+    });
+    const data = { type: 'ticket', id: String(id) };
+    await this.notifications.notifyUsers([t.customerId, ...(t.technicianId ? [t.technicianId] : [])], {
+      title: `تم إغلاق ${this.label(t)}`,
+      body: reason,
+      data,
+    });
+    return updated;
+  }
+
+  /** إلغاء: المدير في أي وقت، والعميل لو البلاغ لسه جديد */
+  async cancel(user: AuthUser, id: number, reason: string) {
+    const t = await this.load(id);
+    if (user.role === Role.CUSTOMER) {
+      if (t.customerId !== user.id) throw new ForbiddenException();
+      if (t.status !== TicketStatus.NEW) throw new BadRequestException('لا يمكن الإلغاء بعد تعيين فني، تواصل مع الإدارة');
+    } else if (!OPEN_STATUSES.includes(t.status)) {
+      throw new BadRequestException('البلاغ مغلق بالفعل');
+    }
+    const updated = await this.transition(t, user, TicketStatus.CANCELLED, `إلغاء: ${reason}`, {
+      closedAt: new Date(),
+      closeReason: reason,
+    });
+    const data = { type: 'ticket', id: String(id) };
+    if (user.role === Role.CUSTOMER) {
+      await this.notifications.notifyAdmins({ title: `العميل ألغى ${this.label(t)}`, body: reason, data });
+    } else {
+      await this.notifications.notifyUsers([t.customerId, ...(t.technicianId ? [t.technicianId] : [])], {
+        title: `تم إلغاء ${this.label(t)}`,
+        body: reason,
+        data,
+      });
+    }
+    return updated;
+  }
+
+  /** ملاحظة على البلاغ بدون تغيير الحالة */
+  async addNote(user: AuthUser, id: number, note: string) {
+    await this.get(user, id); // التحقق من الصلاحية
+    const t = await this.load(id);
+    return this.transition(t, user, null, note);
+  }
+}

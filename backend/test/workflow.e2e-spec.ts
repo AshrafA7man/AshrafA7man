@@ -1,0 +1,271 @@
+/**
+ * اختبار متكامل لدورة العمل الكاملة على قاعدة بيانات حقيقية:
+ * تسجيل عميل ← موافقة الماكينة ← بلاغ ← تعيين ← فاتورة تخصم من العهدة
+ * ← تأكيد العميل ← فاتورة إيجار ← إلغاء فاتورة ← تسليم النقدية
+ */
+import { BadRequestException, INestApplication, ValidationPipe } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import { PrismaClient, Role } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+import request from 'supertest';
+import { AppModule } from '../src/app.module';
+import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter';
+
+const prisma = new PrismaClient();
+
+describe('دورة العمل الكاملة', () => {
+  let app: INestApplication;
+  let http: ReturnType<typeof request>;
+  let adminToken: string;
+  let customerToken: string;
+  let techToken: string;
+  let techId: number;
+  let ownedMachineId: number;
+  let rentalMachineId: number;
+  let itemId: number;
+  let ticketId: number;
+  let serviceInvoiceId: number;
+
+  const auth = (t: string) => ({ Authorization: `Bearer ${t}` });
+
+  beforeAll(async () => {
+    await prisma.$executeRawUnsafe(`
+      TRUNCATE "Notification","DeviceToken","CashMovement","CustodyMovement","InvoiceLine","Invoice",
+      "CustodyBalance","Item","TicketEvent","MeterReading","Ticket","RentalContract","Machine","User"
+      RESTART IDENTITY CASCADE`);
+    await prisma.user.create({
+      data: { role: Role.ADMIN, name: 'مدير', email: 'admin@test.com', passwordHash: await bcrypt.hash('admin123', 10) },
+    });
+
+    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = mod.createNestApplication();
+    app.setGlobalPrefix('api');
+    app.useGlobalFilters(new PrismaExceptionFilter());
+    app.useGlobalPipes(new ValidationPipe({
+      whitelist: true, transform: true,
+      exceptionFactory: (e) => new BadRequestException(Object.values(e[0]?.constraints ?? { x: 'invalid' })[0]),
+    }));
+    await app.init();
+    http = request(app.getHttpServer());
+  });
+
+  afterAll(async () => {
+    await app.close();
+    await prisma.$disconnect();
+  });
+
+  it('المدير يسجل دخول بالإيميل', async () => {
+    const res = await http.post('/api/auth/login').send({ identifier: 'admin@test.com', password: 'admin123' }).expect(201);
+    adminToken = res.body.token;
+    expect(res.body.user.role).toBe('ADMIN');
+    expect(res.body.user.passwordHash).toBeUndefined();
+  });
+
+  it('التسجيل بدون ماكينات مرفوض', async () => {
+    await http.post('/api/auth/register')
+      .send({ name: 'عميل', phone: '01200000000', password: '123456', machines: [] })
+      .expect(400);
+  });
+
+  it('العميل يسجّل برقم التليفون مع ماكينتين', async () => {
+    const res = await http.post('/api/auth/register').send({
+      name: 'شركة الأمل', phone: '0120 000 0000', password: '123456', address: 'الجيزة',
+      machines: [
+        { model: 'HP M402', serialNumber: 'hp-001', ownership: 'OWNED' },
+        { model: 'Ricoh MP2014', serialNumber: 'rc-002', ownership: 'RENTAL', testSheetUrl: '/uploads/x.jpg', counter: 5000 },
+      ],
+    }).expect(201);
+    customerToken = res.body.token;
+    const machines = await http.get('/api/machines').set(auth(customerToken)).expect(200);
+    expect(machines.body.total).toBe(2);
+    const owned = machines.body.items.find((m: any) => m.ownership === 'OWNED');
+    const rental = machines.body.items.find((m: any) => m.ownership === 'RENTAL');
+    expect(owned.status).toBe('ACTIVE');
+    expect(owned.serialNumber).toBe('HP-001');
+    expect(rental.status).toBe('PENDING');
+    ownedMachineId = owned.id;
+    rentalMachineId = rental.id;
+  });
+
+  it('رقم تليفون أو شاسيه مكرر مرفوض', async () => {
+    await http.post('/api/auth/register')
+      .send({ name: 'عميل مكرر', phone: '01200000000', password: '123456', machines: [{ model: 'a', serialNumber: 'zzz-1', ownership: 'OWNED' }] })
+      .expect(409);
+    await http.post('/api/auth/register')
+      .send({ name: 'عميل مكرر', phone: '01299999999', password: '123456', machines: [{ model: 'a', serialNumber: 'HP-001', ownership: 'OWNED' }] })
+      .expect(409);
+  });
+
+  it('العميل يدخل برقم التليفون', async () => {
+    const res = await http.post('/api/auth/login').send({ identifier: '01200000000', password: '123456' }).expect(201);
+    expect(res.body.user.role).toBe('CUSTOMER');
+  });
+
+  it('مينفعش يطلب صيانة على ماكينة قيد المراجعة', async () => {
+    await http.post('/api/tickets').set(auth(customerToken))
+      .send({ type: 'MAINTENANCE', machineId: rentalMachineId, description: 'عطل' })
+      .expect(400);
+  });
+
+  it('المدير يوافق على ماكينة الإيجار مع بيانات العقد', async () => {
+    await http.post(`/api/machines/${rentalMachineId}/approve`).set(auth(adminToken)).send({}).expect(400);
+    const res = await http.post(`/api/machines/${rentalMachineId}/approve`).set(auth(adminToken)).send({
+      contract: { baseFee: 1000, baseCopies: 1000, extraCopyPrice: 1.5, initialCounter: 5000, startDate: '2026-01-01' },
+    }).expect(201);
+    expect(res.body.status).toBe('ACTIVE');
+    expect(res.body.contract.baseCopies).toBe(1000);
+  });
+
+  it('المدير ينشئ حساب الفني والفني يدخل بالإيميل', async () => {
+    const res = await http.post('/api/technicians').set(auth(adminToken))
+      .send({ name: 'أحمد', email: 'Tech@Test.com', password: 'temp123' }).expect(201);
+    techId = res.body.id;
+    expect(res.body.mustChangePassword).toBe(true);
+    const login = await http.post('/api/auth/login').send({ identifier: 'tech@test.com', password: 'temp123' }).expect(201);
+    techToken = login.body.token;
+    await http.post('/api/auth/change-password').set(auth(techToken))
+      .send({ currentPassword: 'temp123', newPassword: 'newpass1' }).expect(201);
+    const me = await http.get('/api/auth/me').set(auth(techToken)).expect(200);
+    expect(me.body.mustChangePassword).toBe(false);
+  });
+
+  it('الصلاحيات: العميل والفني ممنوعين من شاشات الإدارة', async () => {
+    await http.get('/api/technicians').set(auth(customerToken)).expect(403);
+    await http.post('/api/custody/issue').set(auth(techToken)).send({ technicianId: techId, lines: [{ itemId: 1, qty: 1 }] }).expect(403);
+    await http.get('/api/tickets').expect(401);
+  });
+
+  it('صرف عهدة للفني ينقص المخزن', async () => {
+    const item = await http.post('/api/items').set(auth(adminToken))
+      .send({ name: 'درام', price: 500, warehouseQty: 10 }).expect(201);
+    itemId = item.body.id;
+    await http.post('/api/custody/issue').set(auth(adminToken))
+      .send({ technicianId: techId, lines: [{ itemId, qty: 20 }] }).expect(400);
+    await http.post('/api/custody/issue').set(auth(adminToken))
+      .send({ technicianId: techId, lines: [{ itemId, qty: 5 }] }).expect(201);
+    const mine = await http.get('/api/custody/me').set(auth(techToken)).expect(200);
+    expect(mine.body[0].qty).toBe(5);
+    expect((await prisma.item.findUnique({ where: { id: itemId } }))!.warehouseQty).toBe(5);
+  });
+
+  it('العميل يفتح بلاغ والمدير يعيّن الفني', async () => {
+    const t = await http.post('/api/tickets').set(auth(customerToken))
+      .send({ type: 'MAINTENANCE', machineId: ownedMachineId, description: 'الورق بيقف جوه' }).expect(201);
+    ticketId = t.body.id;
+    expect(t.body.status).toBe('NEW');
+    // بلاغ مكرر من نفس النوع على نفس الماكينة مرفوض
+    await http.post('/api/tickets').set(auth(customerToken))
+      .send({ type: 'MAINTENANCE', machineId: ownedMachineId, description: 'تاني' }).expect(400);
+    // الفني ميشوفش البلاغ قبل التعيين
+    await http.get(`/api/tickets/${ticketId}`).set(auth(techToken)).expect(403);
+    const a = await http.post(`/api/tickets/${ticketId}/assign`).set(auth(adminToken)).send({ technicianId: techId }).expect(201);
+    expect(a.body.status).toBe('ASSIGNED');
+    const notes = await prisma.notification.findMany({ where: { userId: techId } });
+    expect(notes.some((n) => n.title.includes(`#${ticketId}`))).toBe(true);
+  });
+
+  it('الفاتورة اللي بنودها أكتر من العهدة مترفوضة ومفيش أي تغيير', async () => {
+    await http.post(`/api/tickets/${ticketId}/start`).set(auth(techToken)).send({}).expect(201);
+    await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId, lines: [{ itemId, qty: 6 }] }).expect(400);
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(5);
+    expect(await prisma.invoice.count()).toBe(0);
+  });
+
+  it('فاتورة الفني تخصم من العهدة وتسجّل التحصيل', async () => {
+    const res = await http.post('/api/invoices/service').set(auth(techToken)).send({
+      ticketId,
+      lines: [
+        { itemId, qty: 2, unitPrice: 1, covered: true }, // الفني ميقدرش يغيّر السعر أو يخليها مجانية على ماكينة ملك
+        { description: 'مصنعية', qty: 1, unitPrice: 200 },
+      ],
+      discount: 50,
+      collectNow: true,
+    }).expect(201);
+    serviceInvoiceId = res.body.id;
+    expect(Number(res.body.subtotal)).toBe(1200);
+    expect(Number(res.body.total)).toBe(1150);
+    expect(res.body.status).toBe('PAID');
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(3);
+    const cash = await http.get('/api/cash/me').set(auth(techToken)).expect(200);
+    expect(Number(cash.body.balance)).toBe(1150);
+  });
+
+  it('البلاغ ميتقفلش غير بتأكيد العميل', async () => {
+    await http.post(`/api/tickets/${ticketId}/confirm`).set(auth(customerToken)).send({}).expect(400);
+    await http.post(`/api/tickets/${ticketId}/complete`).set(auth(techToken)).send({}).expect(201);
+    const reopened = await http.post(`/api/tickets/${ticketId}/reopen`).set(auth(customerToken))
+      .send({ reason: 'لسه بيقف' }).expect(201);
+    expect(reopened.body.status).toBe('IN_PROGRESS');
+    await http.post(`/api/tickets/${ticketId}/complete`).set(auth(techToken)).send({}).expect(201);
+    const closed = await http.post(`/api/tickets/${ticketId}/confirm`).set(auth(customerToken)).send({}).expect(201);
+    expect(closed.body.status).toBe('CLOSED');
+    const detail = await http.get(`/api/tickets/${ticketId}`).set(auth(customerToken)).expect(200);
+    expect(detail.body.events.length).toBeGreaterThanOrEqual(7);
+  });
+
+  it('فاتورة الإيجار: المبلغ الثابت + النسخ الزيادة', async () => {
+    await http.post(`/api/machines/${rentalMachineId}/readings`).set(auth(customerToken))
+      .send({ counter: 4000 }).expect(400); // أقل من آخر قراءة
+    await http.post(`/api/machines/${rentalMachineId}/readings`).set(auth(customerToken))
+      .send({ counter: 6200, imageUrl: '/uploads/test.jpg' }).expect(201);
+    const preview = await http.get(`/api/invoices/rental-preview?machineId=${rentalMachineId}`).set(auth(adminToken)).expect(200);
+    expect(preview.body.previousCounter).toBe(5000);
+    expect(preview.body.currentCounter).toBe(6200);
+    expect(preview.body.calculation.extraCopies).toBe(200);
+    expect(Number(preview.body.calculation.total)).toBe(1300);
+
+    const inv = await http.post('/api/invoices/rental').set(auth(adminToken)).send({
+      machineId: rentalMachineId, previousCounter: 5000, currentCounter: 6200,
+      periodStart: '2026-01-01', periodEnd: '2026-01-31',
+    }).expect(201);
+    expect(Number(inv.body.total)).toBe(1300);
+    expect(inv.body.lines).toHaveLength(2);
+    // الفاتورة الجاية بتبدأ من العداد ده
+    const next = await http.get(`/api/invoices/rental-preview?machineId=${rentalMachineId}`).set(auth(adminToken)).expect(200);
+    expect(next.body.previousCounter).toBe(6200);
+    // العميل يشوف فواتيره
+    const mine = await http.get('/api/invoices').set(auth(customerToken)).expect(200);
+    expect(mine.body.total).toBe(2);
+  });
+
+  it('إلغاء الفاتورة يرجّع الأصناف للعهدة ويلغي التحصيل', async () => {
+    await http.post(`/api/invoices/${serviceInvoiceId}/cancel`).set(auth(adminToken)).send({ reason: 'خطأ' }).expect(201);
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(5);
+    const cash = await http.get('/api/cash/me').set(auth(techToken)).expect(200);
+    expect(Number(cash.body.balance)).toBe(0);
+    await http.post(`/api/invoices/${serviceInvoiceId}/cancel`).set(auth(adminToken)).send({ reason: 'تاني' }).expect(400);
+  });
+
+  it('تسليم النقدية مينفعش يكون أكبر من الرصيد', async () => {
+    const t = await http.post('/api/tickets').set(auth(techToken))
+      .send({ type: 'INK', serialNumber: 'hp-001', description: 'طلب حبر' }).expect(201);
+    expect(t.body.status).toBe('ASSIGNED');
+    expect(t.body.technician.id).toBe(techId);
+    await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }], collectNow: true }).expect(201);
+    await http.post('/api/cash/handover').set(auth(adminToken)).send({ technicianId: techId, amount: 600 }).expect(400);
+    const ok = await http.post('/api/cash/handover').set(auth(adminToken)).send({ technicianId: techId, amount: 500 }).expect(201);
+    expect(Number(ok.body.balance)).toBe(0);
+    // المدير يقفل البلاغ يدوياً
+    const closed = await http.post(`/api/tickets/${t.body.id}/close`).set(auth(adminToken)).send({ reason: 'تم التسليم' }).expect(201);
+    expect(closed.body.status).toBe('CLOSED');
+  });
+
+  it('مرتجع العهدة للمخزن', async () => {
+    await http.post('/api/custody/return').set(auth(adminToken))
+      .send({ technicianId: techId, lines: [{ itemId, qty: 4 }] }).expect(201);
+    expect((await prisma.item.findUnique({ where: { id: itemId } }))!.warehouseQty).toBe(9);
+    const movements = await http.get('/api/custody/movements').set(auth(techToken)).expect(200);
+    expect(movements.body.items.map((m: any) => m.type)).toEqual(
+      expect.arrayContaining(['ISSUE', 'CONSUME', 'REVERSE', 'RETURN']),
+    );
+  });
+
+  it('لوحة التحكم', async () => {
+    const res = await http.get('/api/dashboard').set(auth(adminToken)).expect(200);
+    expect(res.body.customers).toBe(1);
+    expect(res.body.technicians).toBe(1);
+    expect(res.body.cashWithTechnicians).toBe(0);
+  });
+});

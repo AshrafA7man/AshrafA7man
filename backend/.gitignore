@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+uploads/
+*.tsbuildinfo
+firebase-service-account*.json
+coverage/
+dist-seed/

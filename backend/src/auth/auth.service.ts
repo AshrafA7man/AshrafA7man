@@ -1,0 +1,127 @@
+import {
+  BadRequestException, ConflictException, Injectable, UnauthorizedException,
+} from '@nestjs/common';
+import { JwtService } from '@nestjs/jwt';
+import { MachineOwnership, Role, User } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+import { normalizePhone, PHONE_REGEX } from '../common/phone';
+import { publicUserSelect } from '../common/user-select';
+import { initialStatus, normalizeSerial } from '../machines/machine.helpers';
+import { NotificationsService } from '../notifications/notifications.service';
+import { PrismaService } from '../prisma/prisma.service';
+import { ChangePasswordDto, LoginDto, RegisterCustomerDto, UpdateProfileDto } from './auth.dto';
+
+export const hashPassword = (p: string) => bcrypt.hash(p, 10);
+
+@Injectable()
+export class AuthService {
+  constructor(
+    private prisma: PrismaService,
+    private jwt: JwtService,
+    private notifications: NotificationsService,
+  ) {}
+
+  private token(user: Pick<User, 'id' | 'role' | 'name'>) {
+    return this.jwt.sign({ sub: user.id, role: user.role, name: user.name });
+  }
+
+  async login(dto: LoginDto) {
+    const id = dto.identifier.trim();
+    const user = id.includes('@')
+      ? await this.prisma.user.findUnique({ where: { email: id.toLowerCase() } })
+      : await this.prisma.user.findUnique({ where: { phone: normalizePhone(id) } });
+    if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+      throw new UnauthorizedException('بيانات الدخول غير صحيحة');
+    }
+    if (!user.active) throw new UnauthorizedException('الحساب موقوف، تواصل مع الإدارة');
+    const profile = await this.me(user.id);
+    return { token: this.token(user), user: profile };
+  }
+
+  /** تسجيل عميل جديد برقم التليفون مع ماكينة واحدة على الأقل */
+  async registerCustomer(dto: RegisterCustomerDto) {
+    const phone = normalizePhone(dto.phone);
+    if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون غير صحيح');
+    if (await this.prisma.user.findUnique({ where: { phone } })) {
+      throw new ConflictException('رقم التليفون مسجل بالفعل');
+    }
+
+    const serials = dto.machines.map((m) => normalizeSerial(m.serialNumber));
+    if (new Set(serials).size !== serials.length) {
+      throw new BadRequestException('في رقم شاسيه مكرر في الماكينات');
+    }
+    const existing = await this.prisma.machine.findMany({
+      where: { serialNumber: { in: serials } },
+      select: { serialNumber: true },
+    });
+    if (existing.length) {
+      throw new ConflictException(`رقم الشاسيه مسجل بالفعل: ${existing.map((e) => e.serialNumber).join('، ')}`);
+    }
+
+    const passwordHash = await hashPassword(dto.password);
+    const user = await this.prisma.$transaction(async (tx) => {
+      const u = await tx.user.create({
+        data: {
+          role: Role.CUSTOMER,
+          name: dto.name.trim(),
+          phone,
+          passwordHash,
+          address: dto.address,
+          companyName: dto.companyName,
+        },
+      });
+      for (const [i, m] of dto.machines.entries()) {
+        const machine = await tx.machine.create({
+          data: {
+            customerId: u.id,
+            brand: m.brand,
+            model: m.model.trim(),
+            serialNumber: serials[i],
+            ownership: m.ownership,
+            status: initialStatus(m.ownership),
+            location: m.location,
+            notes: m.notes,
+            testSheetUrl: m.testSheetUrl,
+          },
+        });
+        if (m.counter !== undefined) {
+          await tx.meterReading.create({
+            data: { machineId: machine.id, counter: m.counter, imageUrl: m.testSheetUrl, uploadedById: u.id, notes: 'قراءة التسجيل' },
+          });
+        }
+      }
+      return u;
+    });
+
+    const pending = dto.machines.filter((m) => m.ownership !== MachineOwnership.OWNED).length;
+    await this.notifications.notifyAdmins({
+      title: 'عميل جديد',
+      body: pending
+        ? `${user.name} سجّل وعنده ${pending} ماكينة في انتظار الموافقة`
+        : `${user.name} سجّل في التطبيق`,
+      data: { type: 'customer', id: String(user.id) },
+    });
+
+    return { token: this.token(user), user: await this.me(user.id) };
+  }
+
+  me(userId: number) {
+    return this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: publicUserSelect });
+  }
+
+  async changePassword(userId: number, dto: ChangePasswordDto) {
+    const user = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
+    if (!(await bcrypt.compare(dto.currentPassword, user.passwordHash))) {
+      throw new BadRequestException('كلمة السر الحالية غير صحيحة');
+    }
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash: await hashPassword(dto.newPassword), mustChangePassword: false },
+    });
+    return { ok: true };
+  }
+
+  updateProfile(userId: number, dto: UpdateProfileDto) {
+    return this.prisma.user.update({ where: { id: userId }, data: dto, select: publicUserSelect });
+  }
+}
