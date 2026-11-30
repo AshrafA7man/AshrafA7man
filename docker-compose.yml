@@ -29,6 +29,7 @@ services:
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-30d}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@example.com}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?لازم تحدد ADMIN_PASSWORD في ملف .env}
+      SEED_DEMO: ${SEED_DEMO:-false}
       UPLOAD_DIR: /data/uploads
       FIREBASE_SERVICE_ACCOUNT_PATH: ${FIREBASE_SERVICE_ACCOUNT_PATH:-}
       PORT: 3000
