@@ -172,34 +172,51 @@ describe('دورة العمل الكاملة', () => {
     expect(await prisma.invoice.count()).toBe(0);
   });
 
-  it('فاتورة الفني تخصم من العهدة وتسجّل التحصيل', async () => {
-    const res = await http.post('/api/invoices/service').set(auth(techToken)).send({
-      ticketId,
-      lines: [
-        { itemId, qty: 2, unitPrice: 1, covered: true }, // الفني ميقدرش يغيّر السعر أو يخليها مجانية على ماكينة ملك
-        { description: 'مصنعية', qty: 1, unitPrice: 200 },
-      ],
-      discount: 50,
-      collectNow: true,
-    }).expect(201);
-    serviceInvoiceId = res.body.id;
-    expect(Number(res.body.subtotal)).toBe(1200);
-    expect(Number(res.body.total)).toBe(1150);
-    expect(res.body.status).toBe('PAID');
-    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(3);
-    const cash = await http.get('/api/cash/me').set(auth(techToken)).expect(200);
-    expect(Number(cash.body.balance)).toBe(1150);
+  it('الفني ميقدرش ينهي العمل من غير فاتورة', async () => {
+    await http.post(`/api/tickets/${ticketId}/complete`).set(auth(techToken)).send({}).expect(400);
   });
 
-  it('البلاغ ميتقفلش غير بتأكيد العميل', async () => {
+  it('فاتورة الفني تخصم من العهدة، والتحصيل مش قبل موافقة العميل', async () => {
+    const lines = [
+      { itemId, qty: 2, unitPrice: 1, covered: true }, // الفني ميقدرش يغيّر السعر أو يخليها مجانية على ماكينة ملك
+      { description: 'مصنعية', qty: 1, unitPrice: 200 },
+    ];
+    await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId, lines, discount: 50, collectNow: true }).expect(400);
+    const first = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId, lines, discount: 50 }).expect(201);
+    expect(Number(first.body.subtotal)).toBe(1200);
+    expect(Number(first.body.total)).toBe(1150);
+    expect(first.body.status).toBe('UNPAID');
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(3);
+    await http.post(`/api/invoices/${first.body.id}/pay`).set(auth(techToken)).send({}).expect(400);
+
+    // الفني يلغي فاتورته قبل موافقة العميل ويعمل واحدة جديدة
+    await http.post(`/api/invoices/${first.body.id}/cancel`).set(auth(techToken)).send({ reason: 'تعديل' }).expect(201);
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(5);
+    const res = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId, lines, discount: 50 }).expect(201);
+    serviceInvoiceId = res.body.id;
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(3);
+  });
+
+  it('العميل يضغط "إتمام وموافقة" فيتقفل البلاغ وتتعتمد الفاتورة', async () => {
     await http.post(`/api/tickets/${ticketId}/confirm`).set(auth(customerToken)).send({}).expect(400);
     await http.post(`/api/tickets/${ticketId}/complete`).set(auth(techToken)).send({}).expect(201);
+    const note = await prisma.notification.findFirst({ where: { title: { contains: 'تم تنفيذ' } }, orderBy: { id: 'desc' } });
+    expect(note!.body).toContain('1,150');
     const reopened = await http.post(`/api/tickets/${ticketId}/reopen`).set(auth(customerToken))
       .send({ reason: 'لسه بيقف' }).expect(201);
     expect(reopened.body.status).toBe('IN_PROGRESS');
     await http.post(`/api/tickets/${ticketId}/complete`).set(auth(techToken)).send({}).expect(201);
     const closed = await http.post(`/api/tickets/${ticketId}/confirm`).set(auth(customerToken)).send({}).expect(201);
     expect(closed.body.status).toBe('CLOSED');
+    const inv = await http.get(`/api/invoices/${serviceInvoiceId}`).set(auth(customerToken)).expect(200);
+    expect(inv.body.customerApprovedAt).toBeTruthy();
+    // بعد الموافقة الفني ميقدرش يلغيها، بس يقدر يحصّلها
+    await http.post(`/api/invoices/${serviceInvoiceId}/cancel`).set(auth(techToken)).send({ reason: 'x y' }).expect(400);
+    const paid = await http.post(`/api/invoices/${serviceInvoiceId}/pay`).set(auth(techToken)).send({}).expect(201);
+    expect(paid.body.status).toBe('PAID');
+    const cash = await http.get('/api/cash/me').set(auth(techToken)).expect(200);
+    expect(Number(cash.body.balance)).toBe(1150);
     const detail = await http.get(`/api/tickets/${ticketId}`).set(auth(customerToken)).expect(200);
     expect(detail.body.events.length).toBeGreaterThanOrEqual(7);
   });
@@ -226,7 +243,7 @@ describe('دورة العمل الكاملة', () => {
     expect(next.body.previousCounter).toBe(6200);
     // العميل يشوف فواتيره
     const mine = await http.get('/api/invoices').set(auth(customerToken)).expect(200);
-    expect(mine.body.total).toBe(2);
+    expect(mine.body.total).toBe(3); // فاتورة الصيانة + الفاتورة اللي الفني لغاها + الإيجار
   });
 
   it('إلغاء الفاتورة يرجّع الأصناف للعهدة ويلغي التحصيل', async () => {
@@ -242,13 +259,20 @@ describe('دورة العمل الكاملة', () => {
       .send({ type: 'INK', serialNumber: 'hp-001', description: 'طلب حبر' }).expect(201);
     expect(t.body.status).toBe('ASSIGNED');
     expect(t.body.technician.id).toBe(techId);
-    await http.post('/api/invoices/service').set(auth(techToken))
-      .send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }], collectNow: true }).expect(201);
+    const inv = await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
+    await http.post(`/api/tickets/${t.body.id}/complete`).set(auth(techToken)).send({}).expect(201);
+    await http.post(`/api/tickets/${t.body.id}/confirm`).set(auth(customerToken)).send({}).expect(201);
+    await http.post(`/api/invoices/${inv.body.id}/pay`).set(auth(techToken)).send({}).expect(201);
     await http.post('/api/cash/handover').set(auth(adminToken)).send({ technicianId: techId, amount: 600 }).expect(400);
     const ok = await http.post('/api/cash/handover').set(auth(adminToken)).send({ technicianId: techId, amount: 500 }).expect(201);
     expect(Number(ok.body.balance)).toBe(0);
-    // المدير يقفل البلاغ يدوياً
-    const closed = await http.post(`/api/tickets/${t.body.id}/close`).set(auth(adminToken)).send({ reason: 'تم التسليم' }).expect(201);
+  });
+
+  it('المدير يقفل البلاغ يدوياً', async () => {
+    const t = await http.post('/api/tickets').set(auth(adminToken))
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'زيارة', technicianId: techId }).expect(201);
+    const closed = await http.post(`/api/tickets/${t.body.id}/close`).set(auth(adminToken)).send({ reason: 'تم بالتليفون' }).expect(201);
     expect(closed.body.status).toBe('CLOSED');
   });
 

@@ -6,7 +6,7 @@ export const machineStatusLabel: Record<MachineStatus, string> = {
 };
 export const ticketTypeLabel: Record<TicketType, string> = { MAINTENANCE: 'صيانة', INK: 'حبر' };
 export const ticketStatusLabel: Record<TicketStatus, string> = {
-  NEW: 'جديد', ASSIGNED: 'تم التعيين', IN_PROGRESS: 'جاري العمل', DONE: 'بانتظار تأكيد العميل', CLOSED: 'مغلق', CANCELLED: 'ملغي',
+  NEW: 'جديد', ASSIGNED: 'تم التعيين', IN_PROGRESS: 'جاري العمل', DONE: 'بانتظار موافقة العميل', CLOSED: 'مغلق', CANCELLED: 'ملغي',
 };
 export const invoiceStatusLabel: Record<InvoiceStatus, string> = { UNPAID: 'غير مدفوعة', PAID: 'مدفوعة', CANCELLED: 'ملغية' };
 export const invoiceTypeLabel: Record<InvoiceType, string> = { SERVICE: 'صيانة / حبر', RENTAL: 'إيجار' };

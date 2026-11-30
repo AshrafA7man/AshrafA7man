@@ -52,7 +52,7 @@ export interface InvoiceLine {
 }
 export interface Invoice {
   id: number; type: InvoiceType; status: InvoiceStatus; subtotal: string; discount: string; total: string;
-  notes?: string | null; createdAt: string; paidAt?: string | null; cancelledAt?: string | null;
+  notes?: string | null; createdAt: string; paidAt?: string | null; cancelledAt?: string | null; customerApprovedAt?: string | null;
   customer: Brief & { address?: string | null; companyName?: string | null };
   technician?: Brief | null; createdBy?: { id: number; name: string };
   machine?: { id: number; model: string; brand?: string | null; serialNumber: string; ownership: Ownership } | null;

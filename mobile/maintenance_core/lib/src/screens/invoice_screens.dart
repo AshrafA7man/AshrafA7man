@@ -89,6 +89,8 @@ class InvoiceDetailScreen extends StatelessWidget {
                   if (inv.obj('ticket') != null) InfoRow('البلاغ', '#${inv.obj('ticket')!['id']}'),
                   if (inv.obj('technician') != null) InfoRow('الفني', inv.obj('technician')!.str('name')),
                   InfoRow('التاريخ', dateTimeFmt(inv['createdAt'])),
+                  if (inv['type'] == 'SERVICE' && inv['status'] != 'CANCELLED')
+                    InfoRow('موافقة العميل', inv['customerApprovedAt'] != null ? 'تمت ${dateTimeFmt(inv['customerApprovedAt'])}' : 'في الانتظار'),
                   if (rental) ...[
                     InfoRow('الفترة', '${dateFmt(inv['periodStart'])} - ${dateFmt(inv['periodEnd'])}'),
                     InfoRow('العداد', '${numFmt(inv['previousCounter'])} ← ${numFmt(inv['currentCounter'])}'),
@@ -126,7 +128,31 @@ class InvoiceDetailScreen extends StatelessWidget {
                 const SizedBox(height: 10),
                 SectionCard(title: 'ملاحظات', children: [Text(inv.str('notes'))]),
               ],
-              if (canCollect && inv['status'] == 'UNPAID') ...[
+              if (canCollect && inv['status'] == 'UNPAID' && inv['customerApprovedAt'] == null && inv['type'] == 'SERVICE') ...[
+                const SizedBox(height: 16),
+                Card(
+                  color: Colors.orange.shade50,
+                  child: const ListTile(
+                    leading: Icon(Icons.hourglass_top, color: Colors.orange),
+                    title: Text('في انتظار موافقة العميل'),
+                    subtitle: Text('تقدر تسجّل التحصيل بعد ما العميل يضغط "إتمام وموافقة" من تطبيقه.'),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.edit_note, color: Colors.red),
+                  label: const Text('إلغاء الفاتورة لتعديلها'),
+                  onPressed: () async {
+                    final reason = await askText(context, title: 'إلغاء الفاتورة', label: 'السبب', confirm: 'إلغاء الفاتورة');
+                    if (reason == null || !context.mounted) return;
+                    if (await runAction(context, () => Api.instance.post('/invoices/$id/cancel', {'reason': reason}),
+                        success: 'تم الإلغاء والأصناف رجعت لعهدتك. اعمل فاتورة جديدة من صفحة البلاغ')) {
+                      reload();
+                    }
+                  },
+                ),
+              ],
+              if (canCollect && inv['status'] == 'UNPAID' && (inv['customerApprovedAt'] != null || inv['type'] != 'SERVICE')) ...[
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   icon: const Icon(Icons.payments),

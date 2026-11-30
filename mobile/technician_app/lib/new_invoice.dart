@@ -14,8 +14,11 @@ class _Line {
 
 /// فاتورة الفني: الأصناف بتتخصم من عهدته تلقائياً
 class NewInvoiceScreen extends StatefulWidget {
-  const NewInvoiceScreen({super.key, required this.ticket});
+  const NewInvoiceScreen({super.key, required this.ticket, this.completeAfter = false});
   final Json ticket;
+
+  /// بعد حفظ الفاتورة: إنهاء العمل وإرسالها للعميل
+  final bool completeAfter;
   @override
   State<NewInvoiceScreen> createState() => _NewInvoiceScreenState();
 }
@@ -24,7 +27,6 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
   final _lines = <_Line>[];
   final _discount = TextEditingController(text: '0');
   final _notes = TextEditingController();
-  bool _collect = true;
   bool _busy = false;
   late final bool _covered;
   late Future<List<Json>> _custody;
@@ -86,7 +88,14 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
 
   Future<void> _save() async {
     if (_lines.isEmpty) return showMsg(context, 'ضيف بند واحد على الأقل', error: true);
-    if (!await confirmDialog(context, 'حفظ الفاتورة', 'الإجمالي ${money(_total)}.\nالأصناف هتتخصم من عهدتك.${_collect && _total > 0 ? '\nالمبلغ هيتسجل عليك كتحصيل نقدي.' : ''}')) return;
+    final send = widget.completeAfter;
+    if (!await confirmDialog(
+      context,
+      send ? 'إنهاء العمل وإرسال الفاتورة' : 'حفظ الفاتورة',
+      'الإجمالي ${money(_total)}.\nالأصناف هتتخصم من عهدتك.${send ? '\nالفاتورة هتتبعت للعميل عشان يوافق عليها.' : ''}',
+    )) {
+      return;
+    }
     if (!mounted) return;
     setState(() => _busy = true);
     final ok = await runAction(context, () => Api.instance.post('/invoices/service', {
@@ -103,8 +112,9 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
           ],
           'discount': double.tryParse(_discount.text) ?? 0,
           if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-          'collectNow': _collect,
-        }), success: 'تم حفظ الفاتورة');
+        }).then((_) async {
+          if (send) await Api.instance.post('/tickets/${widget.ticket['id']}/complete', {});
+        }), success: send ? 'تم إرسال الفاتورة للعميل' : 'تم حفظ الفاتورة');
     if (mounted) setState(() => _busy = false);
     if (ok && mounted) Navigator.pop(context, true);
   }
@@ -169,19 +179,17 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
             const SizedBox(height: 10),
             TextField(controller: _notes, decoration: const InputDecoration(labelText: 'ملاحظات')),
             const SizedBox(height: 10),
-            SwitchListTile(
-              value: _collect,
-              onChanged: (v) => setState(() => _collect = v),
-              title: const Text('حصّلت المبلغ كاش من العميل'),
-              subtitle: const Text('لو لأ، الفاتورة هتفضل غير مدفوعة'),
-            ),
+            Text('التحصيل الكاش بيتسجل بعد ما العميل يوافق على الفاتورة من تطبيقه.', style: TextStyle(color: Colors.grey.shade600, fontSize: 12)),
             const SizedBox(height: 8),
             Card(
               color: Theme.of(context).colorScheme.primaryContainer,
               child: ListTile(title: const Text('الإجمالي'), trailing: Text(money(_total), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
             ),
             const SizedBox(height: 16),
-            FilledButton(onPressed: _busy || _lines.isEmpty ? null : _save, child: const Text('حفظ الفاتورة')),
+            FilledButton(
+              onPressed: _busy || _lines.isEmpty ? null : _save,
+              child: Text(widget.completeAfter ? 'حفظ وإرسال للعميل' : 'حفظ الفاتورة'),
+            ),
             const SizedBox(height: 24),
           ]);
         },

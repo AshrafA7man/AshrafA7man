@@ -7,7 +7,7 @@ const ticketStatusLabel = {
   'NEW': 'جديد',
   'ASSIGNED': 'تم تحديد فني',
   'IN_PROGRESS': 'جاري العمل',
-  'DONE': 'بانتظار تأكيد العميل',
+  'DONE': 'بانتظار موافقة العميل',
   'CLOSED': 'مغلق',
   'CANCELLED': 'ملغي',
 };

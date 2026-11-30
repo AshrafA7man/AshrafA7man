@@ -128,18 +128,26 @@ class _Actions extends StatelessWidget {
         const SizedBox(height: 8),
         FilledButton.icon(
           style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700),
-          icon: const Icon(Icons.check_circle),
-          label: const Text('تم التنفيذ'),
+          icon: const Icon(Icons.send),
+          label: const Text('إنهاء العمل وإرسال الفاتورة'),
           onPressed: () async {
-            if (!await confirmDialog(context, 'تم التنفيذ', 'هيتبعت للعميل يأكد إتمام الطلب. البلاغ مش هيتقفل غير بعد تأكيده.')) return;
-            await onAction('complete', success: 'تم، في انتظار تأكيد العميل');
+            final hasInvoice = ticket.list('invoices').any((i) => i['status'] != 'CANCELLED');
+            if (!hasInvoice) {
+              // مفيش فاتورة: نعملها الأول، وبعد الحفظ البلاغ بيخلص تلقائياً
+              final done = await Navigator.push<bool>(context, MaterialPageRoute(builder: (_) => NewInvoiceScreen(ticket: ticket, completeAfter: true)));
+              if (done == true) reload();
+              return;
+            }
+            if (!context.mounted) return;
+            if (!await confirmDialog(context, 'إنهاء العمل', 'الفاتورة هتتبعت للعميل، والطلب هيتقفل لما يضغط "إتمام وموافقة".')) return;
+            await onAction('complete', success: 'تم إرسال الفاتورة للعميل');
           },
         ),
       ],
       if (status == 'DONE')
         const Padding(
           padding: EdgeInsets.only(bottom: 8),
-          child: Text('في انتظار تأكيد العميل. لو العميل قال إن المشكلة لسه موجودة، البلاغ هيرجعلك.', style: TextStyle(color: Colors.orange)),
+          child: Text('الفاتورة اتبعتت للعميل وفي انتظار ضغطه على "إتمام وموافقة". لو اعترض، البلاغ هيرجعلك.', style: TextStyle(color: Colors.orange)),
         ),
       const SizedBox(height: 8),
       Row(children: [

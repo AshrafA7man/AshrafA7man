@@ -1,7 +1,7 @@
 import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
-import { MachineStatus, Prisma, Role, Ticket, TicketStatus, TicketType } from '@prisma/client';
+import { InvoiceStatus, InvoiceType, MachineStatus, Prisma, Role, Ticket, TicketStatus, TicketType } from '@prisma/client';
 import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
@@ -255,11 +255,20 @@ export class TicketsService {
     if (t.status !== TicketStatus.IN_PROGRESS && t.status !== TicketStatus.ASSIGNED) {
       throw new BadRequestException('لا يمكن إنهاء العمل في هذه الحالة');
     }
-    const updated = await this.transition(t, user, TicketStatus.DONE, note ?? 'تم التنفيذ', { completedAt: new Date() });
+    // الفني لازم يبعت فاتورة للعميل قبل إنهاء العمل (حتى لو بصفر للضمان)
+    const invoices = await this.prisma.invoice.findMany({
+      where: { ticketId: id, type: InvoiceType.SERVICE, status: { not: InvoiceStatus.CANCELLED } },
+      select: { id: true, total: true },
+    });
+    if (invoices.length === 0) {
+      throw new BadRequestException('اعمل الفاتورة الأول عشان تتبعت للعميل مع إنهاء العمل');
+    }
+    const total = invoices.reduce((s, i) => s + Number(i.total), 0);
+    const updated = await this.transition(t, user, TicketStatus.DONE, note ?? 'تم التنفيذ وإرسال الفاتورة للعميل', { completedAt: new Date() });
     const data = { type: 'ticket', id: String(id) };
     await this.notifications.notifyUsers([t.customerId], {
       title: `تم تنفيذ ${this.label(t)}`,
-      body: 'من فضلك أكّد إتمام الطلب من التطبيق، أو بلّغنا لو المشكلة لسه موجودة',
+      body: `الفاتورة: ${total.toLocaleString('en-US')} ج.م. راجعها واضغط "إتمام وموافقة"، أو بلّغنا لو عندك اعتراض`,
       data,
     });
     await this.notifications.notifyAdmins({
@@ -275,12 +284,27 @@ export class TicketsService {
     const t = await this.load(id);
     if (t.customerId !== user.id) throw new ForbiddenException();
     if (t.status !== TicketStatus.DONE) throw new BadRequestException('الفني لسه منهاش الطلب');
-    const updated = await this.transition(t, user, TicketStatus.CLOSED, note ?? 'العميل أكّد الإتمام', { closedAt: new Date() });
+    // الموافقة على الإتمام = موافقة على فواتير البلاغ
+    const now = new Date();
+    await this.prisma.invoice.updateMany({
+      where: { ticketId: id, status: { not: InvoiceStatus.CANCELLED }, customerApprovedAt: null },
+      data: { customerApprovedAt: now },
+    });
+    const unpaid = await this.prisma.invoice.aggregate({
+      where: { ticketId: id, status: InvoiceStatus.UNPAID },
+      _sum: { total: true },
+    });
+    const due = Number(unpaid._sum.total ?? 0);
+    const updated = await this.transition(t, user, TicketStatus.CLOSED, note ?? 'العميل أكّد الإتمام ووافق على الفاتورة', { closedAt: now });
     const data = { type: 'ticket', id: String(id) };
     if (t.technicianId) {
-      await this.notifications.notifyUsers([t.technicianId], { title: `العميل أكّد إتمام ${this.label(t)}`, body: 'تم إغلاق البلاغ', data });
+      await this.notifications.notifyUsers([t.technicianId], {
+        title: `العميل وافق على ${this.label(t)}`,
+        body: due > 0 ? `حصّل ${due.toLocaleString('en-US')} ج.م وسجّل التحصيل من التطبيق` : 'تم إغلاق البلاغ',
+        data,
+      });
     }
-    await this.notifications.notifyAdmins({ title: `تم إغلاق ${this.label(t)}`, body: 'العميل أكّد الإتمام', data });
+    await this.notifications.notifyAdmins({ title: `تم إغلاق ${this.label(t)}`, body: 'العميل أكّد الإتمام ووافق على الفاتورة', data });
     return updated;
   }
 
@@ -289,7 +313,7 @@ export class TicketsService {
     const t = await this.load(id);
     if (t.customerId !== user.id) throw new ForbiddenException();
     if (t.status !== TicketStatus.DONE) throw new BadRequestException('لا يمكن إعادة فتح البلاغ في هذه الحالة');
-    const updated = await this.transition(t, user, TicketStatus.IN_PROGRESS, `العميل: لم يتم الإصلاح - ${reason}`, { completedAt: null });
+    const updated = await this.transition(t, user, TicketStatus.IN_PROGRESS, `اعتراض العميل: ${reason}`, { completedAt: null });
     const data = { type: 'ticket', id: String(id) };
     if (t.technicianId) {
       await this.notifications.notifyUsers([t.technicianId], { title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });

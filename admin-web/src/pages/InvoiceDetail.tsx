@@ -71,6 +71,11 @@ export default function InvoiceDetail() {
           <div className="flex justify-between"><span>الإجمالي قبل الخصم</span><span>{money(inv.subtotal)}</span></div>
           {Number(inv.discount) > 0 && <div className="flex justify-between"><span>الخصم</span><span>− {money(inv.discount)}</span></div>}
           <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold"><span>الإجمالي</span><span>{money(inv.total)}</span></div>
+          {inv.type === 'SERVICE' && inv.status !== 'CANCELLED' && (
+            <div className={`text-xs ${inv.customerApprovedAt ? 'text-emerald-600' : 'text-amber-600'}`}>
+              {inv.customerApprovedAt ? `وافق العميل ${dateTime(inv.customerApprovedAt)}` : 'في انتظار موافقة العميل'}
+            </div>
+          )}
           {inv.paidAt && <div className="text-xs text-emerald-600">تم الدفع {dateTime(inv.paidAt)}</div>}
         </div>
         {inv.notes && <div className="mt-4 whitespace-pre-wrap rounded bg-slate-50 p-3 text-sm">{inv.notes}</div>}

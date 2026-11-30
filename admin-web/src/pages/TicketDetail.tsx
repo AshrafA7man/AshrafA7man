@@ -40,7 +40,7 @@ export default function TicketDetail() {
 
       {t.status === 'DONE' && (
         <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-          الفني أنهى العمل والبلاغ في انتظار تأكيد العميل. تقدر تقفله يدوياً لو العميل مأكّدش.
+          الفني أنهى العمل وبعت الفاتورة، والبلاغ في انتظار ضغط العميل على "إتمام وموافقة". تقدر تقفله يدوياً لو العميل مأكّدش.
         </div>
       )}
 
@@ -63,13 +63,14 @@ export default function TicketDetail() {
           <Card title="الفواتير">
             {!t.invoices?.length ? <Empty>لا توجد فواتير على البلاغ</Empty> : (
               <table className="table-base">
-                <thead><tr><th>#</th><th>الإجمالي</th><th>الحالة</th><th>التاريخ</th></tr></thead>
+                <thead><tr><th>#</th><th>الإجمالي</th><th>الحالة</th><th>موافقة العميل</th><th>التاريخ</th></tr></thead>
                 <tbody>
                   {t.invoices.map((inv) => (
                     <tr key={inv.id}>
                       <td><Link to={`/invoices/${inv.id}`} className="font-semibold text-brand-600">#{inv.id}</Link></td>
                       <td>{money(inv.total)}</td>
                       <td><Badge tone={invoiceStatusTone[inv.status]}>{invoiceStatusLabel[inv.status]}</Badge></td>
+                      <td>{inv.status === 'CANCELLED' ? '—' : inv.customerApprovedAt ? <Badge tone="green">وافق</Badge> : <Badge tone="amber">في الانتظار</Badge>}</td>
                       <td className="text-xs text-slate-500">{dateTime(inv.createdAt)}</td>
                     </tr>
                   ))}

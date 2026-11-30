@@ -26,7 +26,7 @@ class InvoicesController {
   @Roles(Role.TECHNICIAN, Role.ADMIN) @Post(':id/pay')
   pay(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: PayDto) { return this.invoices.pay(u, id, dto); }
 
-  @Roles(Role.ADMIN) @Post(':id/cancel')
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/cancel')
   cancel(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: CancelDto) { return this.invoices.cancel(u, id, dto.reason); }
 }
 

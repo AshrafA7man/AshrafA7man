@@ -48,34 +48,17 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
               ],
               if (status == 'DONE') ...[
                 const SizedBox(height: 10),
-                Card(
-                  color: Colors.orange.shade50,
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Text('الفني بلّغ إنه خلّص الشغل. هل تم حل المشكلة؟', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 12),
-                      FilledButton.icon(
-                        style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700),
-                        icon: const Icon(Icons.check_circle),
-                        label: const Text('تأكيد الإتمام'),
-                        onPressed: () async {
-                          if (await confirmDialog(context, 'تأكيد الإتمام', 'هيتقفل الطلب. متأكد إن كل حاجة تمام؟')) {
-                            await _post('confirm', {}, 'شكراً لك، تم إغلاق الطلب');
-                          }
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      OutlinedButton.icon(
-                        icon: const Icon(Icons.report_problem, color: Colors.red),
-                        label: const Text('المشكلة لسه موجودة'),
-                        onPressed: () async {
-                          final reason = await askText(context, title: 'إيه المشكلة؟', label: 'اوصف المشكلة', confirm: 'إرسال');
-                          if (reason != null) await _post('reopen', {'reason': reason}, 'تم إبلاغ الفني والإدارة');
-                        },
-                      ),
-                    ]),
-                  ),
+                _ApprovalCard(
+                  invoices: invoices.where((i) => i['status'] != 'CANCELLED').toList(),
+                  onApprove: () async {
+                    if (await confirmDialog(context, 'إتمام وموافقة', 'بتأكد إن الشغل خلص وإنك موافق على الفاتورة. الطلب هيتقفل.', confirm: 'موافق')) {
+                      await _post('confirm', {}, 'شكراً لك، تم إغلاق الطلب');
+                    }
+                  },
+                  onObject: () async {
+                    final reason = await askText(context, title: 'عندك اعتراض؟', label: 'اكتب المشكلة (في الشغل أو في الفاتورة)', confirm: 'إرسال');
+                    if (reason != null) await _post('reopen', {'reason': reason}, 'تم إبلاغ الفني والإدارة');
+                  },
                 ),
               ],
               if (status == 'NEW') ...[
@@ -89,7 +72,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                   },
                 ),
               ],
-              if (invoices.isNotEmpty) ...[
+              if (invoices.isNotEmpty && status != 'DONE') ...[
                 const SizedBox(height: 10),
                 for (final inv in invoices) ...[
                   InvoiceTile(inv, onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => InvoiceDetailScreen(id: inv.intOf('id'))))),
@@ -102,4 +85,62 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
           },
         ),
       );
+}
+
+/// الفاتورة اللي الفني بعتها مع زرار "إتمام وموافقة"
+class _ApprovalCard extends StatelessWidget {
+  const _ApprovalCard({required this.invoices, required this.onApprove, required this.onObject});
+  final List<Json> invoices;
+  final VoidCallback onApprove;
+  final VoidCallback onObject;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = invoices.fold<double>(0, (s, i) => s + i.numOf('total'));
+    return Card(
+      color: Colors.orange.shade50,
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('الفني خلّص الشغل وبعتلك الفاتورة', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+          const SizedBox(height: 10),
+          for (final inv in invoices) ...[
+            for (final l in inv.list('lines'))
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 3),
+                child: Row(children: [
+                  Expanded(child: Text('${l.str('description')} × ${numFmt(l['qty'])}${l['covered'] == true ? ' (مشمول)' : ''}')),
+                  Text(money(l['total'])),
+                ]),
+              ),
+            if (inv.numOf('discount') > 0)
+              Row(children: [const Expanded(child: Text('خصم')), Text('- ${money(inv['discount'])}')]),
+          ],
+          const Divider(),
+          Row(children: [
+            const Expanded(child: Text('الإجمالي', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17))),
+            Text(money(total), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          ]),
+          if (total > 0)
+            const Padding(
+              padding: EdgeInsets.only(top: 4),
+              child: Text('الدفع كاش للفني', style: TextStyle(color: Colors.grey, fontSize: 12)),
+            ),
+          const SizedBox(height: 14),
+          FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: Colors.green.shade700),
+            icon: const Icon(Icons.check_circle),
+            label: const Text('إتمام وموافقة'),
+            onPressed: onApprove,
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.report_problem, color: Colors.red),
+            label: const Text('عندي اعتراض'),
+            onPressed: onObject,
+          ),
+        ]),
+      ),
+    );
+  }
 }

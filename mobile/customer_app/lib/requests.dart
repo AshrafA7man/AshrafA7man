@@ -54,7 +54,7 @@ class _List extends StatelessWidget {
                   subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${m.str('model')} · ${dateFmt(t['createdAt'])}'),
                     if (t.obj('technician') != null) Text('الفني: ${t.obj('technician')!.str('name')}'),
-                    if (needsAction) const Text('الفني خلّص، أكّد الإتمام من فضلك', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+                    if (needsAction) const Text('الفني بعت الفاتورة، اضغط إتمام وموافقة', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
                   ]),
                   trailing: StatusChip(ticketStatusLabel[t['status']] ?? '', ticketStatusColor[t['status']] ?? Colors.grey),
                   onTap: () async {

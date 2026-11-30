@@ -109,7 +109,11 @@ export class InvoicesService {
 
     const totals = invoiceTotals(lines, dto.discount ?? 0);
     const free = totals.total.isZero();
-    const collect = !free && !!dto.collectNow && !!technicianId;
+    // الفني بيحصّل بعد ما العميل يوافق على الفاتورة من التطبيق
+    if (!isAdmin && dto.collectNow && !free) {
+      throw new BadRequestException('التحصيل بيتسجل بعد موافقة العميل على الفاتورة');
+    }
+    const collect = isAdmin && !free && !!dto.collectNow && !!technicianId;
     const status = free || collect ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
 
     const invoice = await this.prisma.$transaction(async (tx) => {
@@ -158,11 +162,14 @@ export class InvoicesService {
       return inv;
     });
 
-    await this.notifications.notifyUsers([ticket.customerId], {
-      title: `فاتورة جديدة #${invoice.id}`,
-      body: free ? 'فاتورة مشمولة بالضمان / العقد بدون مقابل' : `الإجمالي ${money(totals.total)}${collect ? ' - تم التحصيل' : ''}`,
-      data: { type: 'invoice', id: String(invoice.id) },
-    });
+    // فاتورة الفني بتوصل للعميل مع إشعار "تم التنفيذ". فاتورة المدير بتتبعت على طول.
+    if (isAdmin) {
+      await this.notifications.notifyUsers([ticket.customerId], {
+        title: `فاتورة جديدة #${invoice.id}`,
+        body: free ? 'فاتورة مشمولة بالضمان / العقد بدون مقابل' : `الإجمالي ${money(totals.total)}${collect ? ' - تم التحصيل' : ''}`,
+        data: { type: 'invoice', id: String(invoice.id) },
+      });
+    }
     return this.get({ ...user, role: Role.ADMIN }, invoice.id);
   }
 
@@ -278,6 +285,9 @@ export class InvoicesService {
     let collectorId: number | null = null;
     if (user.role === Role.TECHNICIAN) {
       if (inv.technicianId !== user.id) throw new ForbiddenException();
+      if (inv.type === InvoiceType.SERVICE && !inv.customerApprovedAt) {
+        throw new BadRequestException('العميل لسه موافقش على الفاتورة من التطبيق');
+      }
       collectorId = user.id;
     } else if (dto.collectedByTechnicianId) {
       const tech = await this.prisma.user.findFirst({ where: { id: dto.collectedByTechnicianId, role: Role.TECHNICIAN } });
@@ -311,6 +321,13 @@ export class InvoicesService {
     const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { lines: true, cashMovements: true } });
     if (!inv) throw new NotFoundException('الفاتورة غير موجودة');
     if (inv.status === InvoiceStatus.CANCELLED) throw new BadRequestException('الفاتورة ملغية بالفعل');
+    // الفني يقدر يلغي فاتورته عشان يعدّلها، طالما العميل موافقش عليها ومتحصّلتش
+    if (user.role === Role.TECHNICIAN) {
+      if (inv.technicianId !== user.id) throw new ForbiddenException();
+      if (inv.customerApprovedAt || inv.status !== InvoiceStatus.UNPAID) {
+        throw new BadRequestException('مينفعش تلغي فاتورة العميل وافق عليها أو اتحصّلت، تواصل مع الإدارة');
+      }
+    }
 
     await this.prisma.$transaction(async (tx) => {
       const res = await tx.invoice.updateMany({

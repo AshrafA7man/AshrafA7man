@@ -287,6 +287,8 @@ model Invoice {
   updatedAt   DateTime  @updatedAt
   paidAt      DateTime?
   cancelledAt DateTime?
+  /// العميل ضغط "إتمام وموافقة" على البلاغ فوافق على الفاتورة
+  customerApprovedAt DateTime?
 
   lines            InvoiceLine[]
   custodyMovements CustodyMovement[]

@@ -56,9 +56,9 @@
 | POST | `/tickets` | الكل | `{ type: MAINTENANCE\|INK, machineId \| serialNumber, description, images?, testSheetUrl?, counter?, technicianId? }`. لو الفني هو اللي عمله، بيتعيّن له تلقائياً |
 | POST | `/tickets/:id/assign` | A | `{ technicianId }`، وبيبعت إشعار للفني والعميل |
 | POST | `/tickets/:id/start` | T | بدء العمل |
-| POST | `/tickets/:id/complete` | T | تم التنفيذ، والبلاغ يستنى تأكيد العميل |
-| POST | `/tickets/:id/confirm` | C | العميل يأكد الإتمام فيتقفل البلاغ |
-| POST | `/tickets/:id/reopen` | C | `{ reason }`: المشكلة لسه موجودة، فيرجع للفني |
+| POST | `/tickets/:id/complete` | T | إنهاء العمل وإرسال الفاتورة للعميل. لازم يكون فيه فاتورة غير ملغية على البلاغ |
+| POST | `/tickets/:id/confirm` | C | "إتمام وموافقة": البلاغ يتقفل وكل فواتيره تتعلّم `customerApprovedAt` |
+| POST | `/tickets/:id/reopen` | C | `{ reason }`: اعتراض على الشغل أو الفاتورة، فيرجع للفني |
 | POST | `/tickets/:id/close` | A | إغلاق يدوي `{ reason }` |
 | POST | `/tickets/:id/cancel` | A, C | `{ reason }`. العميل يقدر يلغي بس لو البلاغ لسه `NEW` |
 | POST | `/tickets/:id/notes` | الكل | ملاحظة `{ reason }` |
@@ -83,15 +83,15 @@
 | POST | `/invoices/service` | T, A | فاتورة صيانة / حبر (التفاصيل تحت) |
 | GET | `/invoices/rental-preview?machineId=` | A | حساب مقترح لفاتورة الإيجار من آخر قراءة |
 | POST | `/invoices/rental` | A | `{ machineId, previousCounter, currentCounter, periodStart, periodEnd, baseFee?, baseCopies?, extraCopyPrice?, extraLines?, discount?, notes? }` |
-| POST | `/invoices/:id/pay` | T, A | تسجيل الدفع. لو الفني هو اللي سجّله، المبلغ بيتسجل في عهدته النقدية |
-| POST | `/invoices/:id/cancel` | A | `{ reason }`: الأصناف ترجع لعهدة الفني والتحصيل يتلغي |
+| POST | `/invoices/:id/pay` | T, A | تسجيل الدفع. الفني يقدر يسجّله بس بعد موافقة العميل، والمبلغ بيتسجل في عهدته النقدية |
+| POST | `/invoices/:id/cancel` | A, T | `{ reason }`: الأصناف ترجع لعهدة الفني والتحصيل يتلغي. الفني يقدر يلغي فاتورته بس لو العميل لسه موافقش عليها ومتحصّلتش |
 
 **فاتورة الصيانة:** `{ ticketId, lines: [...], discount?, notes?, collectNow? }`
 - بند صنف `{ itemId, qty }`: بيتخصم من عهدة الفني، وسعره سعر الصنف (المدير بس يقدر يغيّر السعر)
 - بند خدمة `{ description, qty, unitPrice }`: مصنعية أو زيارة
 - `covered`: البند مشمول بالضمان أو العقد، وده بيخلي سعره صفر. لو مش محدد، بيتحدد على حسب الماكينة (ضمان ساري أو إيجار). الفني ميقدرش يخلي بند مجاني على ماكينة مش مشمولة
 - لو الكمية في العهدة مش كفاية، الفاتورة كلها بتترفض ومفيش أي حاجة بتتغير
-- `collectNow: true`: الفني حصّل المبلغ كاش، فالفاتورة بتبقى مدفوعة وبيتسجل المبلغ عليه
+- `collectNow: true` (للمدير بس): المبلغ اتحصّل كاش عن طريق الفني المتعيّن، فالفاتورة بتبقى مدفوعة وبيتسجل المبلغ عليه. الفني بيسجّل التحصيل بعد موافقة العميل من `/invoices/:id/pay`
 - فاتورة إجماليها صفر بتتعلّم مدفوعة تلقائياً
 
 **حساب الإيجار:** النسخ = العداد الحالي − العداد السابق. الإجمالي = المبلغ الثابت + (النسخ الزيادة عن الأساسي × سعر النسخة الزيادة)
