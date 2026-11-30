@@ -61,9 +61,11 @@ docker compose exec db pg_dump -U maintenance maintenance > backup-$(date +%F).s
 | قاعدة البيانات | [Neon](https://neon.tech): اعمل مشروع وخد الـ Connection string |
 | السيرفر + لوحة الإدارة | [Render](https://render.com): New → Web Service → من الريبو → Docker |
 
-إعدادات Render:
-- Dockerfile Path: `backend/Dockerfile`، و Docker Build Context: `.`
-- Environment: `DATABASE_URL` (من Neon)، و`JWT_SECRET`، و`ADMIN_EMAIL`، و`ADMIN_PASSWORD`
+الريبو فيه ملف `render.yaml` جاهز، فمن Render اختار **New → Blueprint** واختار الريبو، والإعدادات هتتملي لوحدها. هيطلب منك بس:
+- `DATABASE_URL`: رابط Neon. انسخه **وزرار Connection pooling مقفول** (الرابط اللي مفيهوش `-pooler`).
+- `ADMIN_EMAIL` و `ADMIN_PASSWORD`: حساب المدير.
+
+`SEED_DEMO=true` بيضيف بيانات تجريبية (فني `tech@example.com` وعميل `01100000000`، وكلمة السر `123456`). اقفله (`false`) قبل الاستخدام الفعلي.
 
 عيوب الطريقة المجانية:
 - السيرفر بينام بعد 15 دقيقة من غير استخدام، وأول طلب بعدها بياخد حوالي دقيقة

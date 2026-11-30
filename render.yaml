@@ -1,0 +1,28 @@
+# إعدادات الرفع على Render (New > Blueprint)
+# السيرفر + لوحة الإدارة في خدمة واحدة، وقاعدة البيانات على Neon
+services:
+  - type: web
+    name: maintenance-system
+    runtime: docker
+    plan: free
+    region: frankfurt
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      # رابط قاعدة البيانات من Neon (هيتطلب منك وقت الإنشاء)
+      - key: DATABASE_URL
+        sync: false
+      # إيميل وكلمة سر حساب المدير الأول (هيتطلبوا منك وقت الإنشاء)
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # مفتاح التوكن: Render بيعمله عشوائي تلقائياً
+      - key: JWT_SECRET
+        generateValue: true
+      - key: JWT_EXPIRES_IN
+        value: 30d
+      # بيانات تجريبية (فني وعميل وأصناف) للتجربة. خليها false في الاستخدام الفعلي
+      - key: SEED_DEMO
+        value: "true"
