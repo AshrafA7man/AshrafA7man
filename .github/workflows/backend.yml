@@ -85,3 +85,37 @@ jobs:
             org.opencontainers.image.description=نظام صيانة وتأجير الطابعات (السيرفر + لوحة الإدارة)
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # تجربة النسخة المنشورة فعلياً: تشغيلها مع قاعدة بيانات والتأكد إن السيرفر ولوحة الإدارة بيردّوا
+  image-smoke-test:
+    needs: [image]
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: maintenance
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    steps:
+      - name: Run published image
+        run: |
+          docker run -d --name app --network host \
+            -e DATABASE_URL=postgresql://postgres:postgres@localhost:5432/maintenance?schema=public \
+            -e JWT_SECRET=smoke-test -e ADMIN_EMAIL=admin@example.com -e ADMIN_PASSWORD=Admin12345 \
+            -e SEED_DEMO=true -e PORT=3000 \
+            ghcr.io/ashrafa7man/maintenance-system:${{ github.sha }}
+      - name: Check API, login and admin panel
+        run: |
+          for i in $(seq 1 60); do curl -sf http://localhost:3000/api/health && break; sleep 2; done
+          curl -sf http://localhost:3000/api/health
+          curl -sf -X POST http://localhost:3000/api/auth/login -H 'Content-Type: application/json' \
+            -d '{"identifier":"tech@example.com","password":"123456"}' | grep -q token
+          curl -sf http://localhost:3000/ | grep -q '<div id="root">'
+          curl -sf http://localhost:3000/tickets | grep -q '<div id="root">'
+          echo "image OK"
+      - name: Logs on failure
+        if: failure()
+        run: docker logs app
