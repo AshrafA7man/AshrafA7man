@@ -1,0 +1,78 @@
+# تشغيل السيستم من النسخة الجاهزة على GitHub مع تحديث تلقائي.
+# محتاج في نفس المجلد ملف .env (انسخه من .env.example وعدّل القيم)، وبعدين:
+#   docker compose up -d
+# رابط الدخول من الموبايل:  docker compose logs tunnel
+name: maintenance
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: maintenance
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?اكتب POSTGRES_PASSWORD في ملف .env}
+      POSTGRES_DB: maintenance
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U maintenance"]
+      interval: 5s
+      retries: 10
+
+  # السيرفر + لوحة الإدارة (نسخة جاهزة بيبنيها GitHub مع كل تعديل)
+  api:
+    image: ghcr.io/ashrafa7man/maintenance-system:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://maintenance:${POSTGRES_PASSWORD}@db:5432/maintenance?schema=public
+      JWT_SECRET: ${JWT_SECRET:?اكتب JWT_SECRET في ملف .env}
+      JWT_EXPIRES_IN: 30d
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?اكتب ADMIN_EMAIL في ملف .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?اكتب ADMIN_PASSWORD في ملف .env}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      UPLOAD_DIR: /data/uploads
+      FIREBASE_SERVICE_ACCOUNT_PATH: ${FIREBASE_SERVICE_ACCOUNT_PATH:-}
+      PORT: 3000
+    volumes:
+      - uploads:/data/uploads
+    ports:
+      - "3000:3000"
+
+  # التحديث التلقائي: كل 5 دقائق بيشوف لو فيه نسخة جديدة، ولو فيه بيعيد تشغيل السيرفر بيها
+  updater:
+    image: docker:27-cli
+    restart: unless-stopped
+    depends_on: [api]
+    working_dir: /stack
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/stack
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        echo "التحديث التلقائي شغال (كل 5 دقائق)"
+        while true; do
+          sleep 300
+          old=$$(docker image inspect --format '{{.Id}}' ghcr.io/ashrafa7man/maintenance-system:latest 2>/dev/null)
+          docker compose pull -q api
+          new=$$(docker image inspect --format '{{.Id}}' ghcr.io/ashrafa7man/maintenance-system:latest 2>/dev/null)
+          if [ -n "$$new" ] && [ "$$old" != "$$new" ]; then
+            echo "$$(date) نسخة جديدة، جاري التحديث..."
+            docker compose up -d --no-deps api && echo "$$(date) تم التحديث"
+          fi
+        done
+
+  # رابط https مجاني من Cloudflare عشان الموبايلات توصل من أي مكان
+  # الرابط بيظهر في: docker compose logs tunnel (وبيتغير لو الخدمة اتقفلت واتفتحت)
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on: [api]
+    command: tunnel --no-autoupdate --url http://api:3000
+
+volumes:
+  db_data:
+  uploads:

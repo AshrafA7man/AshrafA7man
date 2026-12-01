@@ -5,6 +5,7 @@ on:
     paths: ["backend/**", "admin-web/**", ".github/workflows/backend.yml"]
   pull_request:
     paths: ["backend/**", "admin-web/**"]
+  workflow_dispatch:
 
 jobs:
   test:
@@ -51,3 +52,36 @@ jobs:
           cache-dependency-path: admin-web/package-lock.json
       - run: npm ci
       - run: npm run build
+
+  # بعد نجاح الاختبارات: بناء نسخة Docker جاهزة ورفعها على مخزن GitHub
+  # الأجهزة اللي شغّالة بـ deploy/docker-compose.yml بتتحدّث منها تلقائياً
+  image:
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [test, admin-web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: backend/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/ashrafa7man/maintenance-system:latest
+            ghcr.io/ashrafa7man/maintenance-system:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.description=نظام صيانة وتأجير الطابعات (السيرفر + لوحة الإدارة)
+          cache-from: type=gha
+          cache-to: type=gha,mode=max

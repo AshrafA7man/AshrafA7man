@@ -1,6 +1,6 @@
 # بيتبني من المجلد الرئيسي للمشروع (عشان يضم لوحة الإدارة):
 #   docker build -f backend/Dockerfile .
-FROM node:22-slim AS admin
+FROM --platform=$BUILDPLATFORM node:22-slim AS admin
 WORKDIR /admin
 COPY admin-web/package*.json ./
 RUN npm ci
