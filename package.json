@@ -1,0 +1,12 @@
+{
+  "name": "maintenance-system",
+  "private": true,
+  "description": "تشغيل السيستم كتطبيق Node.js واحد (السيرفر + لوحة الإدارة) على منصات زي Cloudways Velocity",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "cd admin-web && npm ci --include=dev && npm run build && cd ../backend && npm ci --include=dev && npx prisma generate && npm run build",
+    "start": "cd backend && npx prisma migrate deploy && node dist-seed/seed.js && node dist/main.js"
+  }
+}
