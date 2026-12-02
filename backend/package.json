@@ -13,7 +13,8 @@
     "seed": "ts-node prisma/seed.ts",
     "test": "jest",
     "test:e2e": "jest --config test/jest-e2e.json --runInBand",
-    "seed:prod": "node dist-seed/seed.js"
+    "seed:prod": "node dist-seed/seed.js",
+    "vercel-build": "prisma generate && DATABASE_URL=${DATABASE_URL_UNPOOLED:-$DATABASE_URL} prisma migrate deploy && npm run build && DATABASE_URL=${DATABASE_URL_UNPOOLED:-$DATABASE_URL} node dist-seed/seed.js"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"
@@ -40,6 +41,7 @@
     "@nestjs/platform-express": "^10.4.22",
     "@nestjs/serve-static": "^4.0.2",
     "@prisma/client": "^5.22.0",
+    "@vercel/blob": "^2.9.0",
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
