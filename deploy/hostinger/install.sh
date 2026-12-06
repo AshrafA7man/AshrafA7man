@@ -83,10 +83,26 @@ elif echo "$listeners" | grep -q '"nginx"'; then
   sed -i '/^COMPOSE_PROFILES=/d' .env
   docker compose pull
   docker compose up -d
-  conf=/etc/nginx/sites-available/wecan.conf
-  [ -d /etc/nginx/sites-available ] || conf=/etc/nginx/conf.d/wecan.conf
+  # نعرف nginx بيقرا الإعدادات من أنهي مجلد فعلاً (مش كل السيرفرات زي بعض)
+  includes="$(nginx -T 2>/dev/null | grep -oE '^\s*include\s+[^;]+' | awk '{print $2}' | grep -vE 'mime|modules|snippets|fastcgi|proxy_params|uwsgi|scgi|letsencrypt' || true)"
+  inc="$(echo "$includes" | grep -m1 'sites-enabled' || true)"
+  [ -n "$inc" ] || inc="$(echo "$includes" | grep -m1 'conf\.d' || true)"
+  [ -n "$inc" ] || inc="$(echo "$includes" | grep -m1 '\*' || true)"
+  if [ -z "$inc" ]; then
+    echo "⚠️ مش لاقي مكان إعدادات nginx. ابعت ناتج الأمر ده:  nginx -T | grep include"
+    exit 1
+  fi
+  incdir="$(dirname "$inc")"
+  case "$inc" in *.conf) conf="${incdir}/wecan.conf" ;; *) conf="${incdir}/wecan.conf" ;; esac
+  mkdir -p "$incdir"
+  # لو كان فيه ملف قديم مننا في مكان تاني، نشيله
+  for old in /etc/nginx/sites-available/wecan.conf /etc/nginx/sites-enabled/wecan.conf /etc/nginx/conf.d/wecan.conf; do
+    [ "$old" != "$conf" ] && [ -e "$old" ] && rm -f "$old"
+  done
+  [ -L "$conf" ] && rm -f "$conf"
+  echo "إعدادات nginx هتتحط في: ${conf}"
   ipv6_listen=""
-  [ -s /proc/net/if_inet6 ] && ipv6_listen="listen [::]:80;"
+  ss -ltnH 2>/dev/null | awk '{print $4}' | grep -q '^\[::\]:80$' && ipv6_listen="listen [::]:80;"
   cat > "$conf" <<NGINX
 # wecan maintenance system (اتعمل بواسطة install.sh)
 server {
@@ -105,11 +121,15 @@ server {
     }
 }
 NGINX
-  if [ -d /etc/nginx/sites-enabled ] && [ "$conf" = /etc/nginx/sites-available/wecan.conf ]; then
-    ln -sf "$conf" /etc/nginx/sites-enabled/wecan.conf
-  fi
   nginx -t && systemctl reload nginx
-  echo "تم ربط ${domain} بـ nginx"
+  sleep 2
+  code="$(curl -s -m 10 -o /dev/null -w '%{http_code}' -H "Host: ${domain}" http://127.0.0.1/api/health || true)"
+  if [ "$code" != "200" ]; then
+    echo "⚠️ nginx مش بيوصّل ${domain} للسيستم (الرد: ${code}). ابعت ناتج الأمر ده:"
+    echo "   curl -fsSL https://raw.githubusercontent.com/AshrafA7man/AshrafA7man/${BRANCH}/deploy/hostinger/diagnose.sh | bash"
+    exit 1
+  fi
+  echo "تم ربط ${domain} بـ nginx ✓"
   if ! command -v certbot >/dev/null 2>&1; then
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot python3-certbot-nginx
   fi
