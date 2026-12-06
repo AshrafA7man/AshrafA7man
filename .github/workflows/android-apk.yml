@@ -64,3 +64,29 @@ jobs:
           name: ${{ matrix.app }}-apk
           path: mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/${{ matrix.app }}.apk
           retention-days: 30
+
+  # نشر آخر نسخة على روابط تحميل مباشرة وثابتة (GitHub Release باسم apps)
+  #   https://github.com/AshrafA7man/AshrafA7man/releases/download/apps/customer_app.apk
+  #   https://github.com/AshrafA7man/AshrafA7man/releases/download/apps/technician_app.apk
+  publish:
+    needs: [build]
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: apks
+          merge-multiple: true
+      - name: Upload APKs to the "apps" release
+        run: |
+          ls -la apks
+          gh release view apps >/dev/null 2>&1 || gh release create apps \
+            --target "$GITHUB_SHA" --title "تطبيقات wecan" \
+            --notes "آخر نسخة من تطبيق العميل وتطبيق الفني. بتتحدّث تلقائياً مع كل تعديل." --latest
+          gh release upload apps apks/customer_app.apk apks/technician_app.apk --clobber
+          gh release edit apps --notes "آخر نسخة من تطبيق العميل وتطبيق الفني (آخر تحديث: $(date -u '+%Y-%m-%d %H:%M') UTC، commit ${GITHUB_SHA::7})."
