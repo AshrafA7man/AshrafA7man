@@ -48,15 +48,15 @@ export default function TicketDetail() {
         <div className="space-y-4 lg:col-span-2">
           <Card title="تفاصيل الطلب">
             <p className="whitespace-pre-wrap text-sm leading-7">{t.description}</p>
-            {t.closeReason && <p className="mt-3 rounded bg-slate-50 p-2 text-sm"><b>سبب الإغلاق/الإلغاء:</b> {t.closeReason}</p>}
+            {t.closeReason && <p className="mt-3 rounded bg-canvas-soft p-2 text-sm"><b>سبب الإغلاق/الإلغاء:</b> {t.closeReason}</p>}
             {(t.images.length > 0 || t.testSheetUrl) && (
               <div className="mt-4 flex flex-wrap gap-3">
-                {t.testSheetUrl && <div><div className="mb-1 text-xs text-slate-500">ورقة التست</div><Thumb src={t.testSheetUrl} /></div>}
-                {t.images.map((img) => <div key={img}><div className="mb-1 text-xs text-slate-500">صورة</div><Thumb src={img} /></div>)}
+                {t.testSheetUrl && <div><div className="mb-1 text-xs text-ink-mute">ورقة التست</div><Thumb src={t.testSheetUrl} /></div>}
+                {t.images.map((img) => <div key={img}><div className="mb-1 text-xs text-ink-mute">صورة</div><Thumb src={img} /></div>)}
               </div>
             )}
             {t.meterReadings && t.meterReadings.length > 0 && (
-              <div className="mt-3 text-sm text-slate-600">قراءة العداد: <b>{num(t.meterReadings[0].counter)}</b></div>
+              <div className="mt-3 text-sm text-ink-secondary">قراءة العداد: <b>{num(t.meterReadings[0].counter)}</b></div>
             )}
           </Card>
 
@@ -67,11 +67,11 @@ export default function TicketDetail() {
                 <tbody>
                   {t.invoices.map((inv) => (
                     <tr key={inv.id}>
-                      <td><Link to={`/invoices/${inv.id}`} className="font-semibold text-brand-600">#{inv.id}</Link></td>
+                      <td><Link to={`/invoices/${inv.id}`} className="font-semibold text-primary">#{inv.id}</Link></td>
                       <td>{money(inv.total)}</td>
                       <td><Badge tone={invoiceStatusTone[inv.status]}>{invoiceStatusLabel[inv.status]}</Badge></td>
                       <td>{inv.status === 'CANCELLED' ? '—' : inv.customerApprovedAt ? <Badge tone="green">وافق</Badge> : <Badge tone="amber">في الانتظار</Badge>}</td>
-                      <td className="text-xs text-slate-500">{dateTime(inv.createdAt)}</td>
+                      <td className="text-xs text-ink-mute">{dateTime(inv.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -80,15 +80,15 @@ export default function TicketDetail() {
           </Card>
 
           <Card title="سجل البلاغ">
-            <ol className="relative space-y-4 border-r-2 border-slate-200 pr-4">
+            <ol className="relative space-y-4 border-r-2 border-hairline pr-4">
               {t.events?.map((e) => (
                 <li key={e.id} className="relative">
-                  <span className="absolute -right-[23px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-brand-500" />
+                  <span className="absolute -right-[23px] top-1.5 h-3 w-3 rounded-full border-2 border-white bg-brand" />
                   <div className="text-sm">
                     <b>{e.actor.name}</b>
                     {e.fromStatus !== e.toStatus && e.toStatus && <> ← <Badge tone={ticketStatusTone[e.toStatus]}>{ticketStatusLabel[e.toStatus]}</Badge></>}
                   </div>
-                  {e.note && <div className="text-sm text-slate-600">{e.note}</div>}
+                  {e.note && <div className="text-sm text-ink-secondary">{e.note}</div>}
                   <div className="text-xs text-slate-400">{dateTime(e.createdAt)}</div>
                 </li>
               ))}
@@ -112,13 +112,13 @@ export default function TicketDetail() {
             )}
           </Card>
           <Card title="العميل">
-            <InfoRow label="الاسم"><Link className="text-brand-600" to={`/customers/${t.customer.id}`}>{t.customer.name}</Link></InfoRow>
+            <InfoRow label="الاسم"><Link className="text-primary" to={`/customers/${t.customer.id}`}>{t.customer.name}</Link></InfoRow>
             <InfoRow label="التليفون"><a dir="ltr" href={`tel:${t.customer.phone}`}>{t.customer.phone}</a></InfoRow>
             {t.customer.companyName && <InfoRow label="الشركة">{t.customer.companyName}</InfoRow>}
             {t.customer.address && <InfoRow label="العنوان">{t.customer.address}</InfoRow>}
           </Card>
           <Card title="الماكينة">
-            <InfoRow label="الموديل"><Link className="text-brand-600" to={`/machines/${t.machine.id}`}>{t.machine.brand} {t.machine.model}</Link></InfoRow>
+            <InfoRow label="الموديل"><Link className="text-primary" to={`/machines/${t.machine.id}`}>{t.machine.brand} {t.machine.model}</Link></InfoRow>
             <InfoRow label="رقم الشاسيه"><span dir="ltr">{t.machine.serialNumber}</span></InfoRow>
             <InfoRow label="النوع">{ownershipLabel[t.machine.ownership]}</InfoRow>
             {t.machine.ownership === 'WARRANTY' && (

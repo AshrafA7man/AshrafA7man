@@ -9,9 +9,13 @@ export type ItemKind = 'PART' | 'INK' | 'OTHER';
 
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; pages: number }
 
+export type CustomerType = 'INDIVIDUAL' | 'GOVERNMENT' | 'COMMERCIAL' | 'OTHER';
+export type Audience = 'ALL_TECHNICIANS' | 'ALL_CUSTOMERS' | 'EVERYONE' | 'SELECTED';
+
 export interface User {
   id: number; role: Role; name: string; email?: string | null; phone?: string | null;
   address?: string | null; companyName?: string | null; active: boolean; mustChangePassword: boolean; createdAt: string;
+  customerType?: CustomerType | null; customerTypeOther?: string | null; trackLocation?: boolean;
 }
 export interface Brief { id: number; name: string; phone?: string | null; email?: string | null }
 

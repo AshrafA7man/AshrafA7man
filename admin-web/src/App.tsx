@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { Loading } from './components/ui';
 import { useAuth } from './lib/auth';
+import Broadcast from './pages/Broadcast';
 import CashPage from './pages/Cash';
 import CustomerDetail from './pages/CustomerDetail';
 import Customers from './pages/Customers';
@@ -9,10 +10,12 @@ import Dashboard from './pages/Dashboard';
 import InvoiceDetail from './pages/InvoiceDetail';
 import Invoices from './pages/Invoices';
 import Items from './pages/Items';
+import LiveMap from './pages/LiveMap';
 import Login from './pages/Login';
 import MachineDetail from './pages/MachineDetail';
 import Machines from './pages/Machines';
 import RentalBilling from './pages/RentalBilling';
+import Reports from './pages/Reports';
 import TechnicianDetail from './pages/TechnicianDetail';
 import Technicians from './pages/Technicians';
 import TicketDetail from './pages/TicketDetail';
@@ -39,6 +42,9 @@ export default function App() {
         <Route path="/invoices/:id" element={<InvoiceDetail />} />
         <Route path="/rental-billing" element={<RentalBilling />} />
         <Route path="/cash" element={<CashPage />} />
+        <Route path="/reports" element={<Reports />} />
+        <Route path="/broadcast" element={<Broadcast />} />
+        <Route path="/map" element={<LiveMap />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </Layout>

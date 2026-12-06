@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { date, money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
-  invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone,
+  customerTypeText, customerTypeTone, invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone,
   ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
 } from '../lib/labels';
 import type { Invoice, Machine, Paged, Ticket, User } from '../lib/types';
@@ -37,6 +37,7 @@ export default function CustomerDetail() {
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="البيانات">
+          <InfoRow label="التصنيف">{c.customerType ? <Badge tone={customerTypeTone[c.customerType]}>{customerTypeText(c.customerType, c.customerTypeOther)}</Badge> : 'غير محدد'}</InfoRow>
           <InfoRow label="التليفون"><a dir="ltr" href={`tel:${c.phone}`}>{c.phone}</a></InfoRow>
           <InfoRow label="العنوان">{c.address || '—'}</InfoRow>
           <InfoRow label="تاريخ التسجيل">{date(c.createdAt)}</InfoRow>
@@ -54,7 +55,7 @@ export default function CustomerDetail() {
               <tbody>
                 {c.machines.map((m) => (
                   <tr key={m.id}>
-                    <td><Link className="text-brand-600" to={`/machines/${m.id}`}>{m.brand} {m.model}</Link></td>
+                    <td><Link className="text-primary" to={`/machines/${m.id}`}>{m.brand} {m.model}</Link></td>
                     <td dir="ltr" className="text-right">{m.serialNumber}</td>
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>
                     <td><Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge></td>
@@ -71,11 +72,11 @@ export default function CustomerDetail() {
               <tbody>
                 {tickets.items.map((t) => (
                   <tr key={t.id}>
-                    <td><Link className="font-semibold text-brand-600" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
+                    <td><Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
                     <td>{ticketTypeLabel[t.type]}</td>
                     <td>{t.machine.model}</td>
                     <td><Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></td>
-                    <td className="text-xs text-slate-500">{date(t.createdAt)}</td>
+                    <td className="text-xs text-ink-mute">{date(t.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -89,11 +90,11 @@ export default function CustomerDetail() {
               <tbody>
                 {invoices.items.map((i) => (
                   <tr key={i.id}>
-                    <td><Link className="font-semibold text-brand-600" to={`/invoices/${i.id}`}>#{i.id}</Link></td>
+                    <td><Link className="font-semibold text-primary" to={`/invoices/${i.id}`}>#{i.id}</Link></td>
                     <td>{invoiceTypeLabel[i.type]}</td>
                     <td>{money(i.total)}</td>
                     <td><Badge tone={invoiceStatusTone[i.status]}>{invoiceStatusLabel[i.status]}</Badge></td>
-                    <td className="text-xs text-slate-500">{date(i.createdAt)}</td>
+                    <td className="text-xs text-ink-mute">{date(i.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

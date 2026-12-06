@@ -20,6 +20,7 @@ export default function TechnicianDetail() {
   const { data: cash } = useApi<Paged<any>>(`/cash/technicians/${id}`, { pageSize: 10 });
   const [modal, setModal] = useState<'issue' | 'return' | 'edit' | 'password' | 'handover' | null>(null);
   const toggle = useAction((active: boolean) => api(`/technicians/${id}`, { method: 'PATCH', body: { active } }), 'تم التحديث');
+  const track = useAction((trackLocation: boolean) => api(`/technicians/${id}`, { method: 'PATCH', body: { trackLocation } }), 'تم التحديث وإبلاغ الفني');
 
   if (isLoading || !t) return <Loading />;
   const custodyValue = t.custody.reduce((s, c) => s + c.qty * Number(c.item.price), 0);
@@ -36,6 +37,7 @@ export default function TechnicianDetail() {
             <Button variant="secondary" onClick={() => setModal('handover')} disabled={t.cashBalance <= 0}>استلام نقدية</Button>
             <Button variant="secondary" onClick={() => setModal('edit')}>تعديل</Button>
             <Button variant="secondary" onClick={() => setModal('password')}>كلمة السر</Button>
+            <Button variant={t.trackLocation ? 'secondary' : 'ghost'} onClick={() => track.mutate(!t.trackLocation)}>{t.trackLocation ? 'إيقاف تتبع الموقع' : 'تفعيل تتبع الموقع'}</Button>
             <Button variant="ghost" onClick={() => toggle.mutate(!t.active)}>{t.active ? 'إيقاف الحساب' : 'تفعيل'}</Button>
           </>
         }
@@ -44,6 +46,7 @@ export default function TechnicianDetail() {
         <Card title="ملخص">
           <InfoRow label="التليفون"><span dir="ltr">{t.phone || '—'}</span></InfoRow>
           <InfoRow label="بلاغات مفتوحة">{t.openTickets}</InfoRow>
+          <InfoRow label="تتبع الموقع">{t.trackLocation ? <Link className="text-primary" to="/map">مفعّل · عرض على الخريطة</Link> : 'مقفول'}</InfoRow>
           <InfoRow label="النقدية معه">{money(t.cashBalance)}</InfoRow>
           <InfoRow label="قيمة العهدة">{money(custodyValue)}</InfoRow>
         </Card>
@@ -66,7 +69,7 @@ export default function TechnicianDetail() {
               <tbody>
                 {tickets.items.map((tk) => (
                   <tr key={tk.id}>
-                    <td><Link className="font-semibold text-brand-600" to={`/tickets/${tk.id}`}>#{tk.id}</Link></td>
+                    <td><Link className="font-semibold text-primary" to={`/tickets/${tk.id}`}>#{tk.id}</Link></td>
                     <td>{ticketTypeLabel[tk.type]}</td><td>{tk.customer.name}</td><td>{tk.machine.model}</td>
                     <td><Badge tone={ticketStatusTone[tk.status]}>{ticketStatusLabel[tk.status]}</Badge></td>
                   </tr>
@@ -87,8 +90,8 @@ export default function TechnicianDetail() {
                       <td>{m.item.name}</td>
                       <td>{m.type === 'ISSUE' || m.type === 'REVERSE' ? '+' : '−'}{m.qty}</td>
                       <td>{m.createdBy.name}</td>
-                      <td className="text-xs text-slate-500">{dateTime(m.createdAt)}</td>
-                      <td className="text-xs">{m.invoice ? <Link className="text-brand-600" to={`/invoices/${m.invoice.id}`}>{m.note}</Link> : m.note}</td>
+                      <td className="text-xs text-ink-mute">{dateTime(m.createdAt)}</td>
+                      <td className="text-xs">{m.invoice ? <Link className="text-primary" to={`/invoices/${m.invoice.id}`}>{m.note}</Link> : m.note}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -99,7 +102,7 @@ export default function TechnicianDetail() {
         </Card>
         <Card title="آخر حركات النقدية">
           {!cash?.items.length ? <Empty /> : (
-            <ul className="divide-y divide-slate-100 text-sm">
+            <ul className="divide-y divide-hairline text-sm">
               {cash.items.map((c) => (
                 <li key={c.id} className="py-2">
                   <div className="flex justify-between">

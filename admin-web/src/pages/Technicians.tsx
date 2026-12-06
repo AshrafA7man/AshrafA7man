@@ -22,7 +22,7 @@ export default function Technicians() {
               <tbody>
                 {data.map((t) => (
                   <tr key={t.id}>
-                    <td><Link className="font-medium text-brand-600" to={`/technicians/${t.id}`}>{t.name}</Link></td>
+                    <td><Link className="font-medium text-primary" to={`/technicians/${t.id}`}>{t.name}</Link></td>
                     <td dir="ltr" className="text-right">{t.email}</td>
                     <td dir="ltr" className="text-right">{t.phone}</td>
                     <td>{t.openTickets}</td>

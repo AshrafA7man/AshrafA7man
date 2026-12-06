@@ -70,8 +70,8 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
             الفني حصّل المبلغ كاش (يتسجل في عهدته النقدية)
           </label>
         )}
-        <div className="flex items-center justify-between rounded-lg bg-slate-50 px-3 py-2">
-          <span className="text-sm text-slate-500">الإجمالي</span>
+        <div className="flex items-center justify-between rounded-lg bg-canvas-soft px-3 py-2">
+          <span className="text-sm text-ink-mute">الإجمالي</span>
           <span className="text-lg font-bold">{money(Math.max(0, total))}</span>
         </div>
         <ErrorBox error={create.error} />

@@ -28,28 +28,28 @@ export default function InvoiceDetail() {
       />
 
       <div className="card print-area mx-auto max-w-3xl p-6">
-        <div className="mb-6 flex flex-wrap justify-between gap-4 border-b border-slate-200 pb-4">
+        <div className="mb-6 flex flex-wrap justify-between gap-4 border-b border-hairline pb-4">
           <div>
             <div className="text-2xl font-bold">فاتورة {invoiceTypeLabel[inv.type]}</div>
-            <div className="text-sm text-slate-500">رقم #{inv.id} · {dateTime(inv.createdAt)}</div>
+            <div className="text-sm text-ink-mute">رقم #{inv.id} · {dateTime(inv.createdAt)}</div>
           </div>
           <div className="text-sm">
             <div className="font-semibold">{inv.customer.name}</div>
             {inv.customer.companyName && <div>{inv.customer.companyName}</div>}
             <div dir="ltr" className="text-right">{inv.customer.phone}</div>
-            {inv.customer.address && <div className="text-slate-500">{inv.customer.address}</div>}
+            {inv.customer.address && <div className="text-ink-mute">{inv.customer.address}</div>}
           </div>
         </div>
 
         <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
-          {inv.machine && <div><span className="text-slate-500">الماكينة: </span>{inv.machine.brand} {inv.machine.model} — <span dir="ltr">{inv.machine.serialNumber}</span> ({ownershipLabel[inv.machine.ownership]})</div>}
-          {inv.ticket && <div><span className="text-slate-500">البلاغ: </span><Link className="text-brand-600" to={`/tickets/${inv.ticket.id}`}>#{inv.ticket.id}</Link></div>}
-          {inv.technician && <div><span className="text-slate-500">الفني: </span>{inv.technician.name}</div>}
+          {inv.machine && <div><span className="text-ink-mute">الماكينة: </span>{inv.machine.brand} {inv.machine.model} — <span dir="ltr">{inv.machine.serialNumber}</span> ({ownershipLabel[inv.machine.ownership]})</div>}
+          {inv.ticket && <div><span className="text-ink-mute">البلاغ: </span><Link className="text-primary" to={`/tickets/${inv.ticket.id}`}>#{inv.ticket.id}</Link></div>}
+          {inv.technician && <div><span className="text-ink-mute">الفني: </span>{inv.technician.name}</div>}
           {inv.type === 'RENTAL' && (
             <>
-              <div><span className="text-slate-500">الفترة: </span>{date(inv.periodStart)} — {date(inv.periodEnd)}</div>
-              <div><span className="text-slate-500">العداد: </span>{num(inv.previousCounter)} ← {num(inv.currentCounter)} ({num(inv.copies)} نسخة)</div>
-              <div><span className="text-slate-500">الأساسي: </span>{num(inv.baseCopies)} نسخة · الزيادة: {num(inv.extraCopies)} نسخة × {money(inv.extraCopyPrice)}</div>
+              <div><span className="text-ink-mute">الفترة: </span>{date(inv.periodStart)} — {date(inv.periodEnd)}</div>
+              <div><span className="text-ink-mute">العداد: </span>{num(inv.previousCounter)} ← {num(inv.currentCounter)} ({num(inv.copies)} نسخة)</div>
+              <div><span className="text-ink-mute">الأساسي: </span>{num(inv.baseCopies)} نسخة · الزيادة: {num(inv.extraCopies)} نسخة × {money(inv.extraCopyPrice)}</div>
             </>
           )}
         </div>
@@ -70,7 +70,7 @@ export default function InvoiceDetail() {
         <div className="mr-auto mt-4 max-w-xs space-y-1 text-sm">
           <div className="flex justify-between"><span>الإجمالي قبل الخصم</span><span>{money(inv.subtotal)}</span></div>
           {Number(inv.discount) > 0 && <div className="flex justify-between"><span>الخصم</span><span>− {money(inv.discount)}</span></div>}
-          <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold"><span>الإجمالي</span><span>{money(inv.total)}</span></div>
+          <div className="flex justify-between border-t border-hairline pt-2 text-lg font-bold"><span>الإجمالي</span><span>{money(inv.total)}</span></div>
           {inv.type === 'SERVICE' && inv.status !== 'CANCELLED' && (
             <div className={`text-xs ${inv.customerApprovedAt ? 'text-emerald-600' : 'text-amber-600'}`}>
               {inv.customerApprovedAt ? `وافق العميل ${dateTime(inv.customerApprovedAt)}` : 'في انتظار موافقة العميل'}
@@ -78,7 +78,7 @@ export default function InvoiceDetail() {
           )}
           {inv.paidAt && <div className="text-xs text-emerald-600">تم الدفع {dateTime(inv.paidAt)}</div>}
         </div>
-        {inv.notes && <div className="mt-4 whitespace-pre-wrap rounded bg-slate-50 p-3 text-sm">{inv.notes}</div>}
+        {inv.notes && <div className="mt-4 whitespace-pre-wrap rounded bg-canvas-soft p-3 text-sm">{inv.notes}</div>}
       </div>
 
       <PayModal open={modal === 'pay'} onClose={() => setModal(null)} invoice={inv} />

@@ -54,14 +54,14 @@ export default function Invoices() {
               <tbody>
                 {data.items.map((i) => (
                   <tr key={i.id}>
-                    <td><Link className="font-semibold text-brand-600" to={`/invoices/${i.id}`}>#{i.id}</Link></td>
+                    <td><Link className="font-semibold text-primary" to={`/invoices/${i.id}`}>#{i.id}</Link></td>
                     <td>{invoiceTypeLabel[i.type]}</td>
                     <td>{i.customer.name}</td>
                     <td className="text-xs">{i.machine ? `${i.machine.model} (${i.machine.serialNumber})` : '—'}</td>
                     <td>{i.technician?.name ?? '—'}</td>
                     <td className="font-medium">{money(i.total)}</td>
                     <td><Badge tone={invoiceStatusTone[i.status]}>{invoiceStatusLabel[i.status]}</Badge></td>
-                    <td className="text-xs text-slate-500">{date(i.createdAt)}</td>
+                    <td className="text-xs text-ink-mute">{date(i.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

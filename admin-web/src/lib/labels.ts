@@ -1,4 +1,4 @@
-import type { InvoiceStatus, InvoiceType, ItemKind, MachineStatus, Ownership, TicketStatus, TicketType } from './types';
+import type { Audience, CustomerType, InvoiceStatus, InvoiceType, ItemKind, MachineStatus, Ownership, TicketStatus, TicketType } from './types';
 
 export const ownershipLabel: Record<Ownership, string> = { OWNED: 'ملك العميل', WARRANTY: 'ضمان', RENTAL: 'إيجار' };
 export const machineStatusLabel: Record<MachineStatus, string> = {
@@ -22,3 +22,13 @@ export const ticketStatusTone: Record<TicketStatus, Tone> = {
 export const machineStatusTone: Record<MachineStatus, Tone> = { PENDING: 'amber', ACTIVE: 'green', REJECTED: 'red', INACTIVE: 'gray' };
 export const invoiceStatusTone: Record<InvoiceStatus, Tone> = { UNPAID: 'amber', PAID: 'green', CANCELLED: 'gray' };
 export const ownershipTone: Record<Ownership, Tone> = { OWNED: 'gray', WARRANTY: 'blue', RENTAL: 'violet' };
+
+export const customerTypeLabel: Record<CustomerType, string> = { INDIVIDUAL: 'فردي', GOVERNMENT: 'حكومي', COMMERCIAL: 'تجاري', OTHER: 'أخرى' };
+export const customerTypeTone: Record<CustomerType, Tone> = { INDIVIDUAL: 'gray', GOVERNMENT: 'violet', COMMERCIAL: 'blue', OTHER: 'amber' };
+export const audienceLabel: Record<Audience, string> = {
+  ALL_TECHNICIANS: 'كل الفنيين', ALL_CUSTOMERS: 'كل العملاء', EVERYONE: 'الفنيين والعملاء', SELECTED: 'أشخاص محددين',
+};
+
+/** نص التصنيف للعرض: لو "أخرى" بيعرض اللي العميل كتبه */
+export const customerTypeText = (t?: CustomerType | null, other?: string | null) =>
+  !t ? 'غير محدد' : t === 'OTHER' && other ? `أخرى: ${other}` : customerTypeLabel[t];

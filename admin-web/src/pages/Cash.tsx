@@ -19,7 +19,7 @@ export default function CashPage() {
             <tbody>
               {data.map((t) => (
                 <tr key={t.id}>
-                  <td><Link className="text-brand-600" to={`/technicians/${t.id}`}>{t.name}</Link></td>
+                  <td><Link className="text-primary" to={`/technicians/${t.id}`}>{t.name}</Link></td>
                   <td className="font-semibold">{money(t.balance)}</td>
                   <td><Button size="sm" variant="success" disabled={Number(t.balance) <= 0} onClick={() => setHandover({ id: t.id, balance: Number(t.balance) })}>استلام</Button></td>
                 </tr>
@@ -40,7 +40,7 @@ export function HandoverModal({ open, onClose, technicianId, balance }: { open: 
   return (
     <Modal open={open} onClose={onClose} title="استلام نقدية من الفني">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); act.mutate({ technicianId, amount: Number(amount), note: note || undefined }, { onSuccess: onClose }); }}>
-        <div className="text-sm text-slate-500">رصيد الفني: <b>{money(balance)}</b></div>
+        <div className="text-sm text-ink-mute">رصيد الفني: <b>{money(balance)}</b></div>
         <Field label="المبلغ المستلم"><input className="input" type="number" min={0.01} max={balance} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="ملاحظة"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ErrorBox error={act.error} />

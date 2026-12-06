@@ -62,13 +62,13 @@ export default function Tickets() {
               <tbody>
                 {data.items.map((t) => (
                   <tr key={t.id}>
-                    <td><Link className="font-semibold text-brand-600" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
+                    <td><Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
                     <td>{ticketTypeLabel[t.type]}</td>
                     <td><div>{t.customer.name}</div><div className="text-xs text-slate-400" dir="ltr">{t.customer.phone}</div></td>
                     <td><div>{t.machine.model}</div><div className="text-xs text-slate-400">{t.machine.serialNumber} · {ownershipLabel[t.machine.ownership]}</div></td>
                     <td>{t.technician?.name ?? <span className="text-slate-400">—</span>}</td>
                     <td><Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></td>
-                    <td className="whitespace-nowrap text-xs text-slate-500">{dateTime(t.updatedAt)}</td>
+                    <td className="whitespace-nowrap text-xs text-ink-mute">{dateTime(t.updatedAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -111,9 +111,9 @@ function NewTicketModal({ open, onClose, techs, machine }: { open: boolean; onCl
         )}
         <ErrorBox error={lookupError} />
         {found && (
-          <div className="rounded-lg bg-slate-50 p-3 text-sm">
+          <div className="rounded-lg bg-canvas-soft p-3 text-sm">
             <div className="font-medium">{found.model} — {found.serialNumber}</div>
-            <div className="text-slate-500">{found.customer?.name} · {ownershipLabel[found.ownership]}</div>
+            <div className="text-ink-mute">{found.customer?.name} · {ownershipLabel[found.ownership]}</div>
           </div>
         )}
         <Field label="النوع">

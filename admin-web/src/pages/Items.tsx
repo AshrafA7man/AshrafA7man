@@ -110,7 +110,7 @@ function StockModal({ item, onClose }: { item: Item | null; onClose: () => void 
         e.preventDefault();
         adjust.mutate({ delta: (mode === 'add' ? 1 : -1) * Number(qty) }, { onSuccess: onClose });
       }}>
-        <div className="text-sm text-slate-500">الرصيد الحالي: <b>{num(item?.warehouseQty)}</b></div>
+        <div className="text-sm text-ink-mute">الرصيد الحالي: <b>{num(item?.warehouseQty)}</b></div>
         <div className="flex gap-2">
           <Button type="button" variant={mode === 'add' ? 'success' : 'secondary'} onClick={() => setMode('add')}>إضافة (توريد)</Button>
           <Button type="button" variant={mode === 'sub' ? 'danger' : 'secondary'} onClick={() => setMode('sub')}>خصم (تالف / تسوية)</Button>

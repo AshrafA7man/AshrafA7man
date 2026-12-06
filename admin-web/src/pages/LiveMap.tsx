@@ -1,0 +1,124 @@
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+import { MapPin, Navigation } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { CircleMarker, MapContainer, Polyline, Popup, TileLayer, Tooltip, useMap } from 'react-leaflet';
+import { Link } from 'react-router-dom';
+import { Badge, Button, Card, Empty, Loading, PageHeader } from '../components/ui';
+import { api } from '../lib/api';
+import { dateTime, num } from '../lib/format';
+import { useAction, useApi } from '../lib/hooks';
+import { ticketTypeLabel } from '../lib/labels';
+
+interface TechLoc {
+  id: number; name: string; phone?: string | null; trackLocation: boolean;
+  lastLat?: number | null; lastLng?: number | null; lastAccuracy?: number | null; lastLocationAt?: string | null;
+  technicianTickets: { id: number; type: 'MAINTENANCE' | 'INK'; status: string; customer: { name: string; address?: string | null } }[];
+}
+
+const CAIRO: [number, number] = [30.0444, 31.2357];
+const minutesAgo = (iso?: string | null) => (iso ? Math.round((Date.now() - new Date(iso).getTime()) / 60000) : null);
+const freshness = (iso?: string | null) => {
+  const m = minutesAgo(iso);
+  if (m === null) return { text: 'مفيش موقع لسه', tone: 'gray' as const };
+  if (m <= 5) return { text: m <= 1 ? 'دلوقتي' : `من ${num(m)} دقيقة`, tone: 'green' as const };
+  if (m <= 60) return { text: `من ${num(m)} دقيقة`, tone: 'amber' as const };
+  return { text: `آخر ظهور ${dateTime(iso)}`, tone: 'gray' as const };
+};
+
+function FlyTo({ pos }: { pos: [number, number] | null }) {
+  const map = useMap();
+  useEffect(() => { if (pos) map.flyTo(pos, 15, { duration: 0.8 }); }, [pos, map]);
+  return null;
+}
+
+function FitAll({ points }: { points: [number, number][] }) {
+  const map = useMap();
+  const key = points.map((p) => p.join(',')).join('|');
+  useEffect(() => {
+    if (points.length === 1) map.setView(points[0], 14);
+    else if (points.length > 1) map.fitBounds(L.latLngBounds(points), { padding: [40, 40] });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return null;
+}
+
+export default function LiveMap() {
+  const { data, isLoading } = useApi<TechLoc[]>('/location/technicians', undefined, { refetchInterval: 20000 });
+  const [focus, setFocus] = useState<number | null>(null);
+  const { data: trail } = useApi<{ lat: number; lng: number; createdAt: string }[]>(focus ? `/location/technicians/${focus}/trail` : null, { hours: 8 }, { refetchInterval: 30000 });
+  const toggle = useAction(({ id, on }: { id: number; on: boolean }) => api(`/technicians/${id}`, { method: 'PATCH', body: { trackLocation: on } }), 'تم التحديث وإبلاغ الفني');
+
+  const located = useMemo(() => (data ?? []).filter((t) => t.trackLocation && t.lastLat != null && t.lastLng != null), [data]);
+  const focused = located.find((t) => t.id === focus);
+
+  if (isLoading) return <Loading />;
+  return (
+    <>
+      <PageHeader title="مواقع الفنيين" subtitle="بيتحدّث كل 20 ثانية. الموقع بيتبعت من تطبيق الفني طول ما هو مفتوح، وبس للفنيين اللي التتبع مفعّل لهم." />
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Card title="الفنيين" className="lg:order-2">
+          {!data?.length ? <Empty>لم يتم إضافة فنيين بعد</Empty> : (
+            <ul className="-mx-2 space-y-1">
+              {data.map((t) => {
+                const f = freshness(t.lastLocationAt);
+                return (
+                  <li key={t.id} className={`rounded-lg p-2 ${focus === t.id ? 'bg-brand-ice' : 'hover:bg-canvas-soft'}`}>
+                    <div className="flex items-center justify-between gap-2">
+                      <button className="min-w-0 flex-1 text-right" disabled={!t.trackLocation || t.lastLat == null} onClick={() => setFocus(t.id)}>
+                        <div className="truncate text-sm font-medium text-ink">{t.name}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                          {t.trackLocation ? <Badge tone={f.tone}>{f.text}</Badge> : <Badge>التتبع مقفول</Badge>}
+                          {t.technicianTickets.length > 0 && <Badge tone="violet">{num(t.technicianTickets.length)} بلاغ جاري</Badge>}
+                        </div>
+                      </button>
+                      <Button size="sm" variant={t.trackLocation ? 'secondary' : 'primary'} onClick={() => toggle.mutate({ id: t.id, on: !t.trackLocation })}>
+                        {t.trackLocation ? 'إيقاف' : 'تفعيل'}
+                      </Button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </Card>
+
+        <div className="card overflow-hidden lg:col-span-2" style={{ minHeight: 480 }}>
+          <MapContainer center={CAIRO} zoom={11} style={{ height: 520, width: '100%' }} scrollWheelZoom>
+            <TileLayer attribution='&copy; OpenStreetMap' url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+            <FitAll points={located.map((t) => [t.lastLat!, t.lastLng!])} />
+            <FlyTo pos={focused ? [focused.lastLat!, focused.lastLng!] : null} />
+            {trail && trail.length > 1 && <Polyline positions={trail.map((p) => [p.lat, p.lng])} pathOptions={{ color: '#0a7fb5', weight: 3, opacity: 0.6 }} />}
+            {located.map((t) => (
+              <CircleMarker key={t.id} center={[t.lastLat!, t.lastLng!]} radius={focus === t.id ? 11 : 9}
+                pathOptions={{ color: '#ffffff', weight: 2, fillColor: freshness(t.lastLocationAt).tone === 'green' ? '#0b9eda' : '#64748d', fillOpacity: 1 }}
+                eventHandlers={{ click: () => setFocus(t.id) }}>
+                <Tooltip direction="top" offset={[0, -8]} permanent={located.length <= 8}>{t.name}</Tooltip>
+                <Popup>
+                  <div dir="rtl" className="space-y-1 text-right text-xs">
+                    <div className="text-sm font-semibold">{t.name}</div>
+                    <div>{freshness(t.lastLocationAt).text}{t.lastAccuracy ? ` · دقة ${Math.round(t.lastAccuracy)} م` : ''}</div>
+                    {t.technicianTickets.map((k) => (
+                      <div key={k.id}><Link to={`/tickets/${k.id}`}>{ticketTypeLabel[k.type]} #{k.id}</Link> — {k.customer.name}</div>
+                    ))}
+                    <a href={`https://www.google.com/maps?q=${t.lastLat},${t.lastLng}`} target="_blank" rel="noreferrer">فتح في خرائط جوجل</a>
+                  </div>
+                </Popup>
+              </CircleMarker>
+            ))}
+          </MapContainer>
+          {!located.length && (
+            <div className="flex items-center gap-2 border-t border-hairline px-4 py-3 text-sm text-ink-mute">
+              <MapPin size={16} /> مفيش فني مفعّل له التتبع وباعت موقعه. فعّل التتبع لفني من القائمة، وهيظهر أول ما يفتح التطبيق.
+            </div>
+          )}
+          {focused && (
+            <div className="flex items-center gap-2 border-t border-hairline px-4 py-3 text-sm text-ink-secondary">
+              <Navigation size={16} className="text-primary" /> {focused.name}: المسار في آخر 8 ساعات ({num(trail?.length ?? 0)} نقطة)
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

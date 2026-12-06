@@ -38,7 +38,7 @@ export default function Machines() {
               <tbody>
                 {data.items.map((m) => (
                   <tr key={m.id}>
-                    <td><Link className="font-medium text-brand-600" to={`/machines/${m.id}`}>{m.brand} {m.model}</Link></td>
+                    <td><Link className="font-medium text-primary" to={`/machines/${m.id}`}>{m.brand} {m.model}</Link></td>
                     <td dir="ltr" className="text-right">{m.serialNumber}</td>
                     <td>{m.customer?.name}</td>
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>
@@ -47,7 +47,7 @@ export default function Machines() {
                       {m.ownership === 'WARRANTY' && m.warrantyEnd && (m.underWarranty ? `حتى ${date(m.warrantyEnd)}` : <span className="text-red-600">منتهي</span>)}
                       {m.ownership === 'RENTAL' && m.contract && `${Number(m.contract.baseFee)} ج.م / ${m.contract.baseCopies} نسخة`}
                     </td>
-                    <td className="text-xs text-slate-500">{date(m.createdAt)}</td>
+                    <td className="text-xs text-ink-mute">{date(m.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>

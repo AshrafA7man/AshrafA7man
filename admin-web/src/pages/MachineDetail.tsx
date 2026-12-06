@@ -51,7 +51,7 @@ export default function MachineDetail() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4">
           <Card title="البيانات">
-            <InfoRow label="العميل"><Link className="text-brand-600" to={`/customers/${m.customer?.id}`}>{m.customer?.name}</Link></InfoRow>
+            <InfoRow label="العميل"><Link className="text-primary" to={`/customers/${m.customer?.id}`}>{m.customer?.name}</Link></InfoRow>
             <InfoRow label="التليفون"><span dir="ltr">{m.customer?.phone}</span></InfoRow>
             {m.location && <InfoRow label="المكان">{m.location}</InfoRow>}
             {m.ownership === 'WARRANTY' && (
@@ -62,7 +62,7 @@ export default function MachineDetail() {
             )}
             {m.notes && <InfoRow label="ملاحظات">{m.notes}</InfoRow>}
             <InfoRow label="تاريخ التسجيل">{date(m.createdAt)}</InfoRow>
-            {m.testSheetUrl && <div className="pt-3"><div className="mb-1 text-xs text-slate-500">ورقة التست عند التسجيل</div><Thumb src={m.testSheetUrl} /></div>}
+            {m.testSheetUrl && <div className="pt-3"><div className="mb-1 text-xs text-ink-mute">ورقة التست عند التسجيل</div><Thumb src={m.testSheetUrl} /></div>}
           </Card>
           {m.contract && (
             <Card title="عقد الإيجار">
@@ -83,11 +83,11 @@ export default function MachineDetail() {
                 <tbody>
                   {tickets.items.map((t) => (
                     <tr key={t.id}>
-                      <td><Link className="font-semibold text-brand-600" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
+                      <td><Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
                       <td>{ticketTypeLabel[t.type]}</td>
                       <td>{t.technician?.name ?? '—'}</td>
                       <td><Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></td>
-                      <td className="text-xs text-slate-500">{date(t.createdAt)}</td>
+                      <td className="text-xs text-ink-mute">{date(t.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -103,8 +103,8 @@ export default function MachineDetail() {
                     <tr key={r.id}>
                       <td className="font-semibold">{num(r.counter)}</td>
                       <td>{r.uploadedBy?.name}</td>
-                      <td className="text-xs text-slate-500">{dateTime(r.createdAt)}</td>
-                      <td>{r.imageUrl ? <a className="text-brand-600" target="_blank" rel="noreferrer" href={fileUrl(r.imageUrl)}>عرض</a> : '—'}</td>
+                      <td className="text-xs text-ink-mute">{dateTime(r.createdAt)}</td>
+                      <td>{r.imageUrl ? <a className="text-primary" target="_blank" rel="noreferrer" href={fileUrl(r.imageUrl)}>عرض</a> : '—'}</td>
                       <td className="text-xs">{r.notes}</td>
                     </tr>
                   ))}

@@ -28,9 +28,9 @@ export default function RentalBilling() {
             <div className="-m-2 max-h-[70vh] overflow-y-auto">
               {machines.items.map((m) => (
                 <button key={m.id} onClick={() => setParams({ machineId: String(m.id) })}
-                  className={`block w-full rounded-lg p-2 text-right text-sm hover:bg-slate-50 ${String(m.id) === machineId ? 'bg-brand-50 ring-1 ring-brand-200' : ''}`}>
+                  className={`block w-full rounded-lg p-2 text-right text-sm hover:bg-canvas-soft ${String(m.id) === machineId ? 'bg-brand-ice ring-1 ring-brand-mist' : ''}`}>
                   <div className="font-medium">{m.customer?.name}</div>
-                  <div className="text-xs text-slate-500">{m.model} · <span dir="ltr">{m.serialNumber}</span></div>
+                  <div className="text-xs text-ink-mute">{m.model} · <span dir="ltr">{m.serialNumber}</span></div>
                 </button>
               ))}
             </div>
@@ -71,11 +71,11 @@ function RentalForm({ machineId }: { machineId: number }) {
       <Card title={`${p.customer.name} — ${p.machine.model} (${p.machine.serialNumber})`}>
         {p.warnings.map((w: string) => <div key={w} className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">⚠ {w}</div>)}
         {p.latestReading && (
-          <div className="mb-4 flex items-center gap-4 rounded-lg bg-slate-50 p-3 text-sm">
+          <div className="mb-4 flex items-center gap-4 rounded-lg bg-canvas-soft p-3 text-sm">
             {p.latestReading.imageUrl && <Thumb src={p.latestReading.imageUrl} />}
             <div>
               <div>آخر قراءة: <b>{num(p.latestReading.counter)}</b></div>
-              <div className="text-xs text-slate-500">{dateTime(p.latestReading.createdAt)}</div>
+              <div className="text-xs text-ink-mute">{dateTime(p.latestReading.createdAt)}</div>
             </div>
           </div>
         )}
@@ -100,14 +100,14 @@ function RentalForm({ machineId }: { machineId: number }) {
           </div>
           <Field label="ملاحظات"><input className="input" {...set('notes')} /></Field>
 
-          <div className="rounded-lg border border-slate-200 p-3 text-sm">
+          <div className="rounded-lg border border-hairline p-3 text-sm">
             {invalid ? <div className="text-red-600">العداد الحالي أقل من السابق</div> : (
               <div className="space-y-1">
                 <div className="flex justify-between"><span>عدد النسخ</span><b>{num(c.copies)}</b></div>
                 <div className="flex justify-between"><span>إيجار أساسي (حتى {num(Number(f.baseCopies))} نسخة)</span><span>{money(f.baseFee)}</span></div>
                 <div className="flex justify-between"><span>نسخ زيادة: {num(c.extra)} × {f.extraPrice}</span><span>{money(c.extraAmount)}</span></div>
                 {Number(f.discount) > 0 && <div className="flex justify-between"><span>خصم</span><span>− {money(f.discount)}</span></div>}
-                <div className="flex justify-between border-t border-slate-200 pt-2 text-lg font-bold"><span>الإجمالي</span><span>{money(c.total - (Number(f.discount) || 0))}</span></div>
+                <div className="flex justify-between border-t border-hairline pt-2 text-lg font-bold"><span>الإجمالي</span><span>{money(c.total - (Number(f.discount) || 0))}</span></div>
               </div>
             )}
           </div>
@@ -122,7 +122,7 @@ function RentalForm({ machineId }: { machineId: number }) {
             <tbody>
               {history.items.map((i) => (
                 <tr key={i.id} className="cursor-pointer" onClick={() => nav(`/invoices/${i.id}`)}>
-                  <td className="text-brand-600">#{i.id}</td>
+                  <td className="text-primary">#{i.id}</td>
                   <td className="text-xs">{date(i.periodStart)} — {date(i.periodEnd)}</td>
                   <td>{num(i.copies)}</td>
                   <td>{money(i.total)}{i.status === 'CANCELLED' && ' (ملغية)'}</td>
