@@ -60,10 +60,12 @@ services:
     image: docker:27-cli
     restart: unless-stopped
     depends_on: [api]
-    working_dir: /stack
+    # لازم المجلد يكون بنفس المسار جوه وبرة، عشان ./secrets في خدمة api
+    # تتفهم صح لما التحديث يعيد تشغيلها (وإلا ملف Firebase بيختفي بعد كل تحديث)
+    working_dir: ${WECAN_DIR:-/opt/wecan}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./:/stack
+      - ${WECAN_DIR:-/opt/wecan}:${WECAN_DIR:-/opt/wecan}
     entrypoint: ["sh", "-c"]
     command:
       - |
