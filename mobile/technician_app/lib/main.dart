@@ -12,10 +12,13 @@ Future<void> main() async {
   await Api.instance.init();
   await Push.instance.init();
   Push.instance.onOpen = (data) => openFromNotification(navigatorKey.currentContext, data);
-  Push.instance.onForeground = (title, body, data) => messengerKey.currentState?.showSnackBar(SnackBar(
+  Push.instance.onForeground = (title, body, data) {
+    if (data['type'] == 'location') Session.instance.refresh().catchError((_) {});
+    messengerKey.currentState?.showSnackBar(SnackBar(
         content: Text('$title\n$body'),
         action: SnackBarAction(label: 'عرض', onPressed: () => openFromNotification(navigatorKey.currentContext, data)),
       ));
+  };
   Session.instance.restore('TECHNICIAN');
   runApp(const TechnicianApp());
 }
@@ -37,11 +40,11 @@ class TechnicianApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'فني الصيانة',
+      title: 'wecan - الفني',
       debugShowCheckedModeBanner: false,
       navigatorKey: navigatorKey,
       scaffoldMessengerKey: messengerKey,
-      theme: buildTheme(const Color(0xFF0F766E)),
+      theme: buildTheme(),
       locale: appLocale,
       supportedLocales: const [appLocale],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -56,7 +59,7 @@ class TechnicianApp extends StatelessWidget {
               requiredRole: 'TECHNICIAN',
               identifierLabel: 'الإيميل',
               identifierKeyboard: TextInputType.emailAddress,
-              icon: Icons.engineering,
+              icon: Icons.alternate_email,
             );
           }
           if (s.mustChangePassword) return const ChangePasswordScreen(forced: true);

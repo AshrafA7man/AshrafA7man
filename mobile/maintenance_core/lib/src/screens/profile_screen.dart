@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
+import '../labels.dart';
+import '../theme.dart';
 import '../session.dart';
 import '../widgets.dart';
 import 'change_password_screen.dart';
@@ -21,7 +23,7 @@ class ProfileScreen extends StatelessWidget {
           body: ListView(padding: const EdgeInsets.all(16), children: [
             SectionCard(children: [
               Row(children: [
-                CircleAvatar(radius: 28, child: Text(u.str('name').isEmpty ? '?' : u.str('name').substring(0, 1), style: const TextStyle(fontSize: 22))),
+                CircleAvatar(radius: 28, backgroundColor: Brand.ice, child: Text(u.str('name').isEmpty ? '?' : u.str('name').substring(0, 1), style: const TextStyle(fontSize: 22, color: Brand.primary, fontWeight: FontWeight.w600))),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -31,7 +33,8 @@ class ProfileScreen extends StatelessWidget {
                   ]),
                 ),
               ]),
-              if (u.str('companyName').isNotEmpty) InfoRow('الشركة', u.str('companyName')),
+              if (Session.instance.role == 'CUSTOMER') InfoRow('التصنيف', customerTypeText(u['customerType'], u['customerTypeOther'])),
+              if (u.str('companyName').isNotEmpty) InfoRow('الشركة / الجهة', u.str('companyName')),
               if (u.str('address').isNotEmpty) InfoRow('العنوان', u.str('address')),
             ]),
             const SizedBox(height: 12),
@@ -71,19 +74,32 @@ class ProfileScreen extends StatelessWidget {
     final name = TextEditingController(text: u.str('name'));
     final company = TextEditingController(text: u.str('companyName'));
     final address = TextEditingController(text: u.str('address'));
+    final other = TextEditingController(text: u.str('customerTypeOther'));
+    String type = u.str('customerType').isEmpty ? 'INDIVIDUAL' : u.str('customerType');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تعديل بياناتي'),
-        content: SingleChildScrollView(
+        content: StatefulBuilder(builder: (ctx, setD) => SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              initialValue: type,
+              decoration: const InputDecoration(labelText: 'التصنيف'),
+              items: [for (final e in customerTypeLabel.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
+              onChanged: (v) => setD(() => type = v ?? type),
+            ),
+            if (type == 'OTHER') ...[
+              const SizedBox(height: 10),
+              TextField(controller: other, decoration: const InputDecoration(labelText: 'اكتب التصنيف')),
+            ],
             const SizedBox(height: 10),
             TextField(controller: company, decoration: const InputDecoration(labelText: 'الشركة')),
             const SizedBox(height: 10),
             TextField(controller: address, decoration: const InputDecoration(labelText: 'العنوان')),
           ]),
-        ),
+        )),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
@@ -92,7 +108,13 @@ class ProfileScreen extends StatelessWidget {
     );
     if (ok != true || !context.mounted) return;
     await runAction(context, () async {
-      await Api.instance.patch('/auth/me', {'name': name.text.trim(), 'companyName': company.text.trim(), 'address': address.text.trim()});
+      await Api.instance.patch('/auth/me', {
+        'name': name.text.trim(),
+        'companyName': company.text.trim(),
+        'address': address.text.trim(),
+        'customerType': type,
+        if (type == 'OTHER') 'customerTypeOther': other.text.trim(),
+      });
       await Session.instance.refresh();
     }, success: 'تم الحفظ');
   }

@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import 'theme.dart';
 
 const ownershipLabel = {'OWNED': 'ملك', 'WARRANTY': 'ضمان', 'RENTAL': 'إيجار'};
 const machineStatusLabel = {'PENDING': 'قيد المراجعة', 'ACTIVE': 'مفعّلة', 'REJECTED': 'مرفوضة', 'INACTIVE': 'موقوفة'};
@@ -16,14 +16,22 @@ const invoiceTypeLabel = {'SERVICE': 'صيانة / حبر', 'RENTAL': 'إيجا�
 const custodyTypeLabel = {'ISSUE': 'صرف', 'RETURN': 'مرتجع', 'CONSUME': 'خصم بفاتورة', 'REVERSE': 'إرجاع (إلغاء فاتورة)'};
 const cashTypeLabel = {'COLLECT': 'تحصيل', 'HANDOVER': 'تسليم للإدارة', 'REVERSE': 'إلغاء تحصيل'};
 
+const customerTypeLabel = {'INDIVIDUAL': 'فردي', 'GOVERNMENT': 'حكومي', 'COMMERCIAL': 'تجاري', 'OTHER': 'أخرى'};
+
+String customerTypeText(dynamic type, dynamic other) {
+  if (type == null) return 'غير محدد';
+  if (type == 'OTHER' && (other?.toString() ?? '').isNotEmpty) return 'أخرى: $other';
+  return customerTypeLabel[type] ?? 'غير محدد';
+}
+
 const ticketStatusColor = {
-  'NEW': Colors.red,
-  'ASSIGNED': Colors.blue,
-  'IN_PROGRESS': Colors.deepPurple,
-  'DONE': Colors.orange,
-  'CLOSED': Colors.green,
-  'CANCELLED': Colors.grey,
+  'NEW': Brand.danger,
+  'ASSIGNED': Brand.primary,
+  'IN_PROGRESS': Brand.progress,
+  'DONE': Brand.warning,
+  'CLOSED': Brand.success,
+  'CANCELLED': Brand.inkMute,
 };
-const machineStatusColor = {'PENDING': Colors.orange, 'ACTIVE': Colors.green, 'REJECTED': Colors.red, 'INACTIVE': Colors.grey};
-const invoiceStatusColor = {'UNPAID': Colors.orange, 'PAID': Colors.green, 'CANCELLED': Colors.grey};
-const ownershipColor = {'OWNED': Colors.blueGrey, 'WARRANTY': Colors.blue, 'RENTAL': Colors.deepPurple};
+const machineStatusColor = {'PENDING': Brand.warning, 'ACTIVE': Brand.success, 'REJECTED': Brand.danger, 'INACTIVE': Brand.inkMute};
+const invoiceStatusColor = {'UNPAID': Brand.warning, 'PAID': Brand.success, 'CANCELLED': Brand.inkMute};
+const ownershipColor = {'OWNED': Brand.inkMute, 'WARRANTY': Brand.primary, 'RENTAL': Brand.progress};

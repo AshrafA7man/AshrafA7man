@@ -41,11 +41,11 @@ class CustomerApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'خدمة العملاء - الصيانة',
+      title: 'wecan - خدمة العملاء',
       debugShowCheckedModeBanner: false,
       navigatorKey: navigatorKey,
       scaffoldMessengerKey: messengerKey,
-      theme: buildTheme(const Color(0xFF1D4ED8)),
+      theme: buildTheme(),
       locale: appLocale,
       supportedLocales: const [appLocale],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -57,10 +57,10 @@ class CustomerApp extends StatelessWidget {
           if (!s.loggedIn) {
             return LoginScreen(
               title: 'صيانة الطابعات وماكينات التصوير',
+              icon: Icons.phone_iphone,
               requiredRole: 'CUSTOMER',
               identifierLabel: 'رقم التليفون',
               identifierKeyboard: TextInputType.phone,
-              icon: Icons.print,
               registerBuilder: (_) => const RegisterScreen(),
             );
           }

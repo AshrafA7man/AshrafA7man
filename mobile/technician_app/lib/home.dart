@@ -2,6 +2,8 @@ import 'package:maintenance_core/maintenance_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'cash.dart';
+import 'dashboard.dart';
+import 'location_reporter.dart';
 import 'custody.dart';
 import 'main.dart';
 import 'tickets.dart';
@@ -19,16 +21,29 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     Push.instance.registerDevice();
+    LocationReporter.instance.init();
   }
 
   @override
   Widget build(BuildContext context) {
     final pages = [
+      TechDashboard(onOpenTab: (i) => setState(() => _tab = i)),
       const TicketsScreen(),
       const CustodyScreen(),
       const CashScreen(),
-      NotificationsScreen(onOpen: (ctx, data) => openFromNotification(ctx, data)),
-      const ProfileScreen(extra: [_MyInvoicesTile(), SizedBox(height: 12)]),
+      ProfileScreen(extra: [
+        const _MyInvoicesTile(),
+        const SizedBox(height: 8),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.notifications_none),
+            title: const Text('الإشعارات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => NotificationsScreen(onOpen: (ctx, data) => openFromNotification(ctx, data)))),
+          ),
+        ),
+        const SizedBox(height: 12),
+      ]),
     ];
     return Scaffold(
       body: IndexedStack(index: _tab, children: pages),
@@ -36,10 +51,10 @@ class _HomeShellState extends State<HomeShell> {
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'الرئيسية'),
           NavigationDestination(icon: Icon(Icons.build_outlined), selectedIcon: Icon(Icons.build), label: 'البلاغات'),
           NavigationDestination(icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2), label: 'العهدة'),
           NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'النقدية'),
-          NavigationDestination(icon: Icon(Icons.notifications_none), selectedIcon: Icon(Icons.notifications), label: 'الإشعارات'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
         ],
       ),

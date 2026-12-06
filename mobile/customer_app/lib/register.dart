@@ -17,7 +17,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _pw2 = TextEditingController();
   final _company = TextEditingController();
   final _address = TextEditingController();
+  final _typeOther = TextEditingController();
+  String? _type;
   final _machines = <Json>[];
+
+  static const _types = [
+    ('INDIVIDUAL', 'فردي', Icons.person_outline),
+    ('GOVERNMENT', 'حكومي', Icons.account_balance_outlined),
+    ('COMMERCIAL', 'تجاري', Icons.storefront_outlined),
+    ('OTHER', 'أخرى', Icons.more_horiz),
+  ];
   bool _busy = false;
 
   Future<void> _addMachine() async {
@@ -35,6 +44,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
       err = 'كلمة السر لازم تكون 6 حروف على الأقل';
     } else if (_pw.text != _pw2.text) {
       err = 'كلمتين السر مش متطابقين';
+    } else if (_type == null) {
+      err = 'اختار تصنيفك: فردي أو حكومي أو تجاري أو أخرى';
+    } else if (_type == 'OTHER' && _typeOther.text.trim().length < 2) {
+      err = 'اكتب التصنيف';
     } else if (_machines.isEmpty) {
       err = 'لازم تضيف ماكينة أو طابعة واحدة على الأقل';
     }
@@ -45,6 +58,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
           'name': _name.text.trim(),
           'phone': _phone.text.trim(),
           'password': _pw.text,
+          'customerType': _type,
+          if (_type == 'OTHER') 'customerTypeOther': _typeOther.text.trim(),
           if (_company.text.trim().isNotEmpty) 'companyName': _company.text.trim(),
           if (_address.text.trim().isNotEmpty) 'address': _address.text.trim(),
           'machines': _machines,
@@ -57,6 +72,41 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إنشاء حساب')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
+          SectionCard(title: 'نوع العميل', children: [
+            GridView.count(
+              crossAxisCount: 2,
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              childAspectRatio: 2.8,
+              children: [
+                for (final (key, label, icon) in _types)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() => _type = key),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 150),
+                      decoration: BoxDecoration(
+                        color: _type == key ? Brand.ice : Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: _type == key ? Brand.primary : Brand.hairline, width: _type == key ? 1.6 : 1),
+                      ),
+                      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(icon, size: 20, color: _type == key ? Brand.primary : Brand.inkMute),
+                        const SizedBox(width: 8),
+                        Text(label, style: TextStyle(fontWeight: _type == key ? FontWeight.w600 : FontWeight.w400, color: _type == key ? Brand.primary : Brand.ink)),
+                      ]),
+                    ),
+                  ),
+              ],
+            ),
+            if (_type == 'OTHER') ...[
+              const SizedBox(height: 12),
+              TextField(controller: _typeOther, decoration: const InputDecoration(labelText: 'اكتب التصنيف (مثلاً: مستشفى، مدرسة، جمعية)')),
+            ],
+          ]),
+          const SizedBox(height: 12),
           SectionCard(title: 'بياناتك', children: [
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم *')),
             const SizedBox(height: 12),
@@ -66,7 +116,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             const SizedBox(height: 12),
             TextField(controller: _pw2, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة السر *')),
             const SizedBox(height: 12),
-            TextField(controller: _company, decoration: const InputDecoration(labelText: 'اسم الشركة (اختياري)')),
+            TextField(controller: _company, decoration: InputDecoration(labelText: _type == 'INDIVIDUAL' ? 'اسم الشركة (اختياري)' : 'اسم الشركة / الجهة')),
             const SizedBox(height: 12),
             TextField(controller: _address, decoration: const InputDecoration(labelText: 'العنوان')),
           ]),
