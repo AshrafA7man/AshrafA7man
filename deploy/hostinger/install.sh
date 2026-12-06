@@ -58,23 +58,28 @@ fi
 
 say "4/5 فتح البورتات (لو الجدار الناري ufw شغال)"
 if command -v ufw >/dev/null 2>&1 && ufw status | grep -q "Status: active"; then
-  ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null; ufw allow 3000/tcp >/dev/null
-  echo "تم فتح 80 و 443 و 3000"
+  ufw allow 80/tcp >/dev/null; ufw allow 443/tcp >/dev/null
+  echo "تم فتح 80 و 443"
 else
   echo "ufw مش شغال، مفيش حاجة تتعمل"
 fi
 
 say "5/5 التشغيل (أول مرة بياخد كام دقيقة)"
+busy="$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(80|443)$/' || true)"
+if [ -n "$busy" ] && ! docker compose ps -q caddy 2>/dev/null | grep -q .; then
+  echo "⚠️ البورت 80 أو 443 مستخدم من برنامج تاني على السيرفر:"
+  echo "$busy"
+  echo "ابعت السطور دي للدعم الفني، أو أوقف البرنامج ده وشغّل السكريبت تاني."
+  exit 1
+fi
 docker compose pull
 docker compose up -d
 
 domain_now="$(grep '^DOMAIN=' .env | cut -d= -f2)"
-ip="$(curl -fsS https://api.ipify.org 2>/dev/null || hostname -I | awk '{print $1}')"
 cat <<DONE
 
 ✅ السيستم اشتغل
    لوحة الإدارة:        https://${domain_now}
-   (قبل ما الدومين يشتغل):  http://${ip}:3000
    رابط التطبيقات:       https://${domain_now}   ← حطه في "إعدادات السيرفر" في التطبيق
 
    أوامر مفيدة (من ${DIR}):
