@@ -39,7 +39,7 @@ export default function Machines() {
                 {data.items.map((m) => (
                   <tr key={m.id}>
                     <td><Link className="font-medium text-primary" to={`/machines/${m.id}`}>{m.brand} {m.model}</Link></td>
-                    <td dir="ltr" className="text-right">{m.serialNumber}</td>
+                    <td dir="ltr" className="text-right">{m.serialNumber || '—'}</td>
                     <td>{m.customer?.name}</td>
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>
                     <td><Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge></td>

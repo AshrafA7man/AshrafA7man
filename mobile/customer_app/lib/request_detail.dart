@@ -34,7 +34,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
                 trailing: StatusChip(ticketStatusLabel[status] ?? '', ticketStatusColor[status] ?? Colors.grey),
                 children: [
                   InfoRow('الماكينة', '${m.str('brand')} ${m.str('model')}'),
-                  InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
+                  if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
                   InfoRow('التاريخ', dateTimeFmt(t['createdAt'])),
                   if (tech != null) InfoRow('الفني', tech.str('name')),
                   const SizedBox(height: 6),

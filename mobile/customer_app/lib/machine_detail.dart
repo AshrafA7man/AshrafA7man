@@ -32,7 +32,7 @@ class MachineDetailScreen extends StatelessWidget {
                 title: '${m.str('brand')} ${m.str('model')}',
                 trailing: StatusChip(machineStatusLabel[status] ?? '', machineStatusColor[status] ?? Colors.grey),
                 children: [
-                  InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
+                  if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
                   InfoRow('النوع', ownershipLabel[m['ownership']] ?? ''),
                   if (m.str('location').isNotEmpty) InfoRow('المكان', m.str('location')),
                   if (m['ownership'] == 'WARRANTY' && m['warrantyEnd'] != null)

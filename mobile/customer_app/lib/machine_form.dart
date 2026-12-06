@@ -25,9 +25,12 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
   };
 
   void _submit() {
-    if (_model.text.trim().isEmpty || _serial.text.trim().length < 3) {
-      return showMsg(context, 'اكتب الموديل ورقم الشاسيه', error: true);
+    final serial = _serial.text.trim();
+    if (_model.text.trim().isEmpty) return showMsg(context, 'اكتب الموديل', error: true);
+    if (_ownership != 'OWNED' && serial.length < 3) {
+      return showMsg(context, 'رقم الشاسيه مطلوب لماكينات الضمان والإيجار', error: true);
     }
+    if (serial.isNotEmpty && serial.length < 3) return showMsg(context, 'رقم الشاسيه قصير', error: true);
     if (_ownership != 'OWNED' && _testSheet == null) {
       return showMsg(context, 'صوّر ورقة التست عشان الإدارة تراجع الماكينة', error: true);
     }
@@ -35,7 +38,7 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
     Navigator.pop<Json>(context, {
       if (_brand.text.trim().isNotEmpty) 'brand': _brand.text.trim(),
       'model': _model.text.trim(),
-      'serialNumber': _serial.text.trim(),
+      if (serial.isNotEmpty) 'serialNumber': serial,
       'ownership': _ownership,
       if (_location.text.trim().isNotEmpty) 'location': _location.text.trim(),
       'testSheetUrl': ?_testSheet,
@@ -69,7 +72,7 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
             controller: _serial,
             textDirection: TextDirection.ltr,
             textCapitalization: TextCapitalization.characters,
-            decoration: const InputDecoration(labelText: 'رقم الشاسيه (Serial) *'),
+            decoration: InputDecoration(labelText: _ownership == 'OWNED' ? 'رقم الشاسيه (Serial) - اختياري' : 'رقم الشاسيه (Serial) *'),
           ),
           const SizedBox(height: 12),
           TextField(controller: _location, decoration: const InputDecoration(labelText: 'مكان الماكينة (اختياري)')),

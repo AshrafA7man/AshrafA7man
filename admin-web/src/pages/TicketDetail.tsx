@@ -131,7 +131,7 @@ export default function TicketDetail() {
           </Card>
           <Card title="الماكينة">
             <InfoRow label="الموديل"><Link className="text-primary" to={`/machines/${t.machine.id}`}>{t.machine.brand} {t.machine.model}</Link></InfoRow>
-            <InfoRow label="رقم الشاسيه"><span dir="ltr">{t.machine.serialNumber}</span></InfoRow>
+            <InfoRow label="رقم الشاسيه"><span dir="ltr">{t.machine.serialNumber || '—'}</span></InfoRow>
             <InfoRow label="النوع">{ownershipLabel[t.machine.ownership]}</InfoRow>
             {t.machine.ownership === 'WARRANTY' && (
               <InfoRow label="الضمان">{t.underWarranty ? <Badge tone="green">ساري حتى {date(t.machine.warrantyEnd)}</Badge> : <Badge tone="red">منتهي</Badge>}</InfoRow>

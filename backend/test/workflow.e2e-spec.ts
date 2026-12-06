@@ -102,6 +102,18 @@ describe('دورة العمل الكاملة', () => {
       .expect(409);
   });
 
+  it('رقم الشاسيه اختياري للملك ومطلوب للضمان والإيجار', async () => {
+    await http.post('/api/auth/register')
+      .send({ name: 'عميل إيجار', phone: '01277777777', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'r', ownership: 'RENTAL' }] })
+      .expect(400);
+    const res = await http.post('/api/auth/register')
+      .send({ name: 'عميل بدون شاسيه', phone: '01288888888', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'Canon', ownership: 'OWNED' }, { model: 'Canon 2', serialNumber: '', ownership: 'OWNED' }] })
+      .expect(201);
+    const ms = await prisma.machine.findMany({ where: { customerId: res.body.user.id } });
+    expect(ms).toHaveLength(2);
+    expect(ms.every((m) => m.serialNumber === null)).toBe(true);
+  });
+
   it('العميل يدخل برقم التليفون', async () => {
     const res = await http.post('/api/auth/login').send({ identifier: '01200000000', password: '123456' }).expect(201);
     expect(res.body.user.role).toBe('CUSTOMER');
@@ -339,7 +351,7 @@ describe('دورة العمل الكاملة', () => {
 
   it('لوحة التحكم', async () => {
     const res = await http.get('/api/dashboard').set(auth(adminToken)).expect(200);
-    expect(res.body.customers).toBe(1);
+    expect(res.body.customers).toBe(2);
     expect(res.body.technicians).toBe(1);
     expect(res.body.cashWithTechnicians).toBe(0);
   });

@@ -62,7 +62,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
         creds = { phone: c.phone ?? undefined, password };
       }
       const m = await api<Machine>('/machines/admin', {
-        body: { customerId, brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber, ownership: 'OWNED' },
+        body: { customerId, brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined, ownership: 'OWNED' },
       });
       machineId = m.id;
     }
@@ -73,7 +73,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   const canSubmit = description.trim().length >= 2 && (
     mode === 'search' ? !!picked
       : (existingCustomer || (nc.name.trim().length >= 2 && nc.phone.trim().length >= 8 && (nc.customerType !== 'OTHER' || nc.customerTypeOther.trim().length >= 2)))
-        && nm.model.trim() && nm.serialNumber.trim().length >= 3
+        && nm.model.trim() && (!nm.serialNumber.trim() || nm.serialNumber.trim().length >= 3)
   );
 
   if (created) {
@@ -116,7 +116,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
           picked ? (
             <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-brand-ice px-4 py-3 text-sm">
               <div>
-                <div className="font-medium text-ink">{picked.brand} {picked.model} — <span dir="ltr">{picked.serialNumber}</span></div>
+                <div className="font-medium text-ink">{picked.brand} {picked.model} {picked.serialNumber && <> — <span dir="ltr">{picked.serialNumber}</span></>}</div>
                 <div className="text-ink-secondary">{picked.customer?.name} · {ownershipLabel[picked.ownership]}</div>
               </div>
               {!machine && <Button size="sm" variant="secondary" onClick={() => setPicked(null)}>تغيير</Button>}
@@ -137,7 +137,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
                     <button key={m.id} onClick={() => setPicked(m)} className="flex w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2.5 text-right last:border-0 hover:bg-brand-ice/50">
                       <div className="min-w-0">
                         <div className="truncate text-sm font-medium text-ink">{m.customer?.name} <span className="text-xs font-normal text-ink-mute" dir="ltr">{m.customer?.phone}</span></div>
-                        <div className="truncate text-xs text-ink-secondary">{m.brand} {m.model} · <span dir="ltr">{m.serialNumber}</span> · {ownershipLabel[m.ownership]}</div>
+                        <div className="truncate text-xs text-ink-secondary">{m.brand} {m.model} {m.serialNumber && <> · <span dir="ltr">{m.serialNumber}</span></>} · {ownershipLabel[m.ownership]}</div>
                       </div>
                       {m.status !== 'ACTIVE' && <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge>}
                     </button>
@@ -188,7 +188,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="الماركة"><input className="input" value={nm.brand} onChange={(e) => setNm({ ...nm, brand: e.target.value })} /></Field>
               <Field label="الموديل *"><input className="input" value={nm.model} onChange={(e) => setNm({ ...nm, model: e.target.value })} /></Field>
-              <Field label="رقم الشاسيه *"><input className="input" dir="ltr" value={nm.serialNumber} onChange={(e) => setNm({ ...nm, serialNumber: e.target.value })} /></Field>
+              <Field label="رقم الشاسيه (اختياري)"><input className="input" dir="ltr" value={nm.serialNumber} onChange={(e) => setNm({ ...nm, serialNumber: e.target.value })} /></Field>
             </div>
             <p className="text-xs text-ink-mute">الماكينة بتتسجل "ملك العميل". لو ضمان أو إيجار، عدّلها بعدين من صفحة الماكينة وحط تاريخ الضمان أو بيانات العقد.</p>
           </div>

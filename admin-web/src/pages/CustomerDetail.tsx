@@ -56,7 +56,7 @@ export default function CustomerDetail() {
                 {c.machines.map((m) => (
                   <tr key={m.id}>
                     <td><Link className="text-primary" to={`/machines/${m.id}`}>{m.brand} {m.model}</Link></td>
-                    <td dir="ltr" className="text-right">{m.serialNumber}</td>
+                    <td dir="ltr" className="text-right">{m.serialNumber || '—'}</td>
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>
                     <td><Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge></td>
                   </tr>

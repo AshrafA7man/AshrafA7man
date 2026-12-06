@@ -144,7 +144,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="الماركة"><input className="input" {...set('brand')} /></Field>
           <Field label="الموديل *"><input className="input" required {...set('model')} /></Field>
-          <Field label="رقم الشاسيه *"><input className="input" dir="ltr" required {...set('serialNumber')} /></Field>
+          <Field label={ownership === 'OWNED' ? 'رقم الشاسيه (اختياري)' : 'رقم الشاسيه *'}><input className="input" dir="ltr" required={ownership !== 'OWNED'} {...set('serialNumber')} /></Field>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="مكان الماكينة"><input className="input" {...set('location')} /></Field>

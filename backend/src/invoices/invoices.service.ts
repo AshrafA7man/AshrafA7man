@@ -8,7 +8,7 @@ import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
 import { decrementCustody, incrementCustody, recordMovement } from '../custody/custody.ops';
-import { isCovered } from '../machines/machine.helpers';
+import { isCovered, machineName } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { computeRental, invoiceTotals } from './billing';
@@ -270,7 +270,7 @@ export class InvoicesService {
     });
     await this.notifications.notifyUsers([machine.customerId], {
       title: `فاتورة إيجار #${invoice.id}`,
-      body: `${machine.model} (${machine.serialNumber}): ${calc.copies} نسخة - الإجمالي ${money(totals.total)}`,
+      body: `${machineName(machine)}: ${calc.copies} نسخة - الإجمالي ${money(totals.total)}`,
       data: { type: 'invoice', id: String(invoice.id) },
     });
     return this.get(user, invoice.id);

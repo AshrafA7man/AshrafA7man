@@ -10,7 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   AdminCreateMachineDto, ApproveMachineDto, MachineQuery, NewMachineDto, UpdateMachineDto,
 } from './machine.dto';
-import { contractData, initialStatus, isUnderWarranty, normalizeSerial, validateWarranty } from './machine.helpers';
+import { assertSerialForOwnership, contractData, initialStatus, isUnderWarranty, machineName, normalizeSerial, validateWarranty } from './machine.helpers';
 import { NewReadingDto } from './reading.dto';
 
 const OWNERSHIP_AR: Record<MachineOwnership, string> = {
@@ -69,15 +69,18 @@ export class MachinesService {
   }
 
   async bySerial(serial: string) {
+    const sn = normalizeSerial(serial);
+    if (!sn) throw new NotFoundException('مفيش ماكينة بالرقم ده');
     const m = await this.prisma.machine.findUnique({
-      where: { serialNumber: normalizeSerial(serial) },
+      where: { serialNumber: sn },
       include: { customer: { select: { ...briefUserSelect, address: true } }, contract: true },
     });
     if (!m) throw new NotFoundException('مفيش ماكينة بالرقم ده');
     return this.withComputed(m);
   }
 
-  private async assertSerialFree(serial: string, exceptId?: number) {
+  private async assertSerialFree(serial: string | null, exceptId?: number) {
+    if (!serial) return;
     const m = await this.prisma.machine.findUnique({ where: { serialNumber: serial } });
     if (m && m.id !== exceptId) throw new ConflictException('رقم الشاسيه مسجل بالفعل');
   }
@@ -85,6 +88,7 @@ export class MachinesService {
   /** العميل يضيف ماكينة جديدة */
   async customerAdd(user: AuthUser, dto: NewMachineDto) {
     const serialNumber = normalizeSerial(dto.serialNumber);
+    assertSerialForOwnership(dto.ownership, serialNumber);
     await this.assertSerialFree(serialNumber);
     const machine = await this.prisma.$transaction(async (tx) => {
       const m = await tx.machine.create({
@@ -110,7 +114,7 @@ export class MachinesService {
     if (machine.status === MachineStatus.PENDING) {
       await this.notifications.notifyAdmins({
         title: 'ماكينة في انتظار الموافقة',
-        body: `${user.name} أضاف ماكينة ${OWNERSHIP_AR[machine.ownership]} (${machine.model} - ${machine.serialNumber})`,
+        body: `${user.name} أضاف ماكينة ${OWNERSHIP_AR[machine.ownership]}: ${machineName(machine)}`,
         data: { type: 'machine', id: String(machine.id) },
       });
     }
@@ -120,6 +124,7 @@ export class MachinesService {
   /** المدير يضيف ماكينة لعميل وتتفعّل مباشرة */
   async adminCreate(dto: AdminCreateMachineDto) {
     const serialNumber = normalizeSerial(dto.serialNumber);
+    assertSerialForOwnership(dto.ownership, serialNumber);
     await this.assertSerialFree(serialNumber);
     const customer = await this.prisma.user.findFirst({ where: { id: dto.customerId, role: Role.CUSTOMER } });
     if (!customer) throw new NotFoundException('العميل غير موجود');
@@ -155,6 +160,7 @@ export class MachinesService {
     if (!m) throw new NotFoundException('الماكينة غير موجودة');
     if (m.status === MachineStatus.ACTIVE) throw new BadRequestException('الماكينة مفعّلة بالفعل');
     const ownership = dto.ownership ?? m.ownership;
+    assertSerialForOwnership(ownership, m.serialNumber);
     this.validateOwnershipData(ownership, dto.warrantyStart, dto.warrantyEnd, !!dto.contract || !!m.contract);
 
     const updated = await this.prisma.machine.update({
@@ -174,7 +180,7 @@ export class MachinesService {
     });
     await this.notifications.notifyUsers([m.customerId], {
       title: 'تمت الموافقة على الماكينة',
-      body: `تم تفعيل ماكينة ${m.model} (${m.serialNumber}) كـ ${OWNERSHIP_AR[ownership]}. تقدر تطلب صيانة أو حبر دلوقتي`,
+      body: `تم تفعيل ماكينة ${machineName(m)} كـ ${OWNERSHIP_AR[ownership]}. تقدر تطلب صيانة أو حبر دلوقتي`,
       data: { type: 'machine', id: String(id) },
     });
     return updated;
@@ -189,7 +195,7 @@ export class MachinesService {
     });
     await this.notifications.notifyUsers([m.customerId], {
       title: 'تم رفض طلب الماكينة',
-      body: `ماكينة ${m.model} (${m.serialNumber}): ${reason}`,
+      body: `ماكينة ${machineName(m)}: ${reason}`,
       data: { type: 'machine', id: String(id) },
     });
     return updated;
@@ -198,7 +204,9 @@ export class MachinesService {
   async update(id: number, dto: UpdateMachineDto) {
     const m = await this.prisma.machine.findUnique({ where: { id } });
     if (!m) throw new NotFoundException('الماكينة غير موجودة');
-    const serialNumber = dto.serialNumber ? normalizeSerial(dto.serialNumber) : undefined;
+    // نص فاضي = مسح رقم الشاسيه (مسموح للملك بس)
+    const serialNumber = dto.serialNumber === undefined ? undefined : normalizeSerial(dto.serialNumber);
+    assertSerialForOwnership(dto.ownership ?? m.ownership, serialNumber === undefined ? m.serialNumber : serialNumber);
     if (serialNumber) await this.assertSerialFree(serialNumber, id);
     const { contract, warrantyStart, warrantyEnd, ...rest } = dto;
     return this.prisma.machine.update({
@@ -250,7 +258,7 @@ export class MachinesService {
     if (user.role !== Role.ADMIN && machine.ownership === MachineOwnership.RENTAL) {
       await this.notifications.notifyAdmins({
         title: 'قراءة عداد جديدة',
-        body: `${machine.model} (${machine.serialNumber}): ${dto.counter} - ${machine.customer.name}`,
+        body: `${machineName(machine)}: ${dto.counter} - ${machine.customer.name}`,
         data: { type: 'machine', id: String(machineId) },
       });
     }

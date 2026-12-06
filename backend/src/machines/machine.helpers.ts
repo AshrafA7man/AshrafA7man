@@ -2,8 +2,21 @@ import { BadRequestException } from '@nestjs/common';
 import { Machine, MachineOwnership, MachineStatus } from '@prisma/client';
 import { ContractDto } from './machine.dto';
 
-export function normalizeSerial(serial: string) {
-  return serial.trim().toUpperCase().replace(/\s+/g, '');
+export function normalizeSerial(serial?: string | null): string | null {
+  const s = (serial ?? '').trim().toUpperCase().replace(/\s+/g, '');
+  return s || null;
+}
+
+/** اسم الماكينة في الإشعارات: الموديل (ورقم الشاسيه لو موجود) */
+export function machineName(m: { model: string; serialNumber?: string | null }) {
+  return m.serialNumber ? `${m.model} (${m.serialNumber})` : m.model;
+}
+
+/** رقم الشاسيه مطلوب للضمان والإيجار بس */
+export function assertSerialForOwnership(ownership: MachineOwnership, serial: string | null | undefined) {
+  if (ownership !== MachineOwnership.OWNED && !serial) {
+    throw new BadRequestException('رقم الشاسيه مطلوب لماكينات الضمان والإيجار');
+  }
 }
 
 /** الماكينة الملك تتفعّل على طول، والضمان والإيجار محتاجين موافقة المدير */

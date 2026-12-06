@@ -6,7 +6,7 @@ import { MachineOwnership, Role, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { normalizePhone, PHONE_REGEX } from '../common/phone';
 import { publicUserSelect } from '../common/user-select';
-import { initialStatus, normalizeSerial } from '../machines/machine.helpers';
+import { assertSerialForOwnership, initialStatus, normalizeSerial } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto, LoginDto, RegisterCustomerDto, UpdateProfileDto } from './auth.dto';
@@ -47,11 +47,13 @@ export class AuthService {
     }
 
     const serials = dto.machines.map((m) => normalizeSerial(m.serialNumber));
-    if (new Set(serials).size !== serials.length) {
+    dto.machines.forEach((m, i) => assertSerialForOwnership(m.ownership, serials[i]));
+    const given = serials.filter((s): s is string => !!s);
+    if (new Set(given).size !== given.length) {
       throw new BadRequestException('في رقم شاسيه مكرر في الماكينات');
     }
     const existing = await this.prisma.machine.findMany({
-      where: { serialNumber: { in: serials } },
+      where: { serialNumber: { in: given } },
       select: { serialNumber: true },
     });
     if (existing.length) {

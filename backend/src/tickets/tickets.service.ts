@@ -5,7 +5,7 @@ import { InvoiceStatus, InvoiceType, MachineStatus, Prisma, Role, Ticket, Ticket
 import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
-import { isUnderWarranty, normalizeSerial } from '../machines/machine.helpers';
+import { isUnderWarranty, machineName, normalizeSerial } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { AssignDto, CreateTicketDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
@@ -120,8 +120,8 @@ export class TicketsService {
   async create(user: AuthUser, dto: CreateTicketDto) {
     let machine;
     if (dto.machineId) machine = await this.prisma.machine.findUnique({ where: { id: dto.machineId } });
-    else if (dto.serialNumber) {
-      machine = await this.prisma.machine.findUnique({ where: { serialNumber: normalizeSerial(dto.serialNumber) } });
+    else if (normalizeSerial(dto.serialNumber)) {
+      machine = await this.prisma.machine.findUnique({ where: { serialNumber: normalizeSerial(dto.serialNumber)! } });
     } else throw new BadRequestException('حدد الماكينة أو رقم الشاسيه');
     if (!machine) throw new NotFoundException('الماكينة غير موجودة');
 
@@ -173,21 +173,21 @@ export class TicketsService {
     if (user.role !== Role.ADMIN) {
       await this.notifications.notifyAdmins({
         title: `${this.label(ticket)} جديد`,
-        body: `${machine.model} (${machine.serialNumber}): ${ticket.description}`.slice(0, 200),
+        body: `${machineName(machine)}: ${ticket.description}`.slice(0, 200),
         data,
       });
     }
     if (user.role !== Role.CUSTOMER) {
       await this.notifications.notifyUsers([machine.customerId], {
         title: `تم فتح ${this.label(ticket)}`,
-        body: `على ماكينة ${machine.model} (${machine.serialNumber})`,
+        body: `على ماكينة ${machineName(machine)}`,
         data,
       });
     }
     if (technicianId && user.role === Role.ADMIN) {
       await this.notifications.notifyUsers([technicianId], {
         title: `تم تعيين ${this.label(ticket)} لك`,
-        body: `${machine.model} (${machine.serialNumber}): ${ticket.description}`.slice(0, 200),
+        body: `${machineName(machine)}: ${ticket.description}`.slice(0, 200),
         data,
       });
     }
@@ -213,7 +213,7 @@ export class TicketsService {
     const data = { type: 'ticket', id: String(id) };
     await this.notifications.notifyUsers([tech.id], {
       title: `تم تعيين ${this.label(t)} لك`,
-      body: `${t.machine.model} (${t.machine.serialNumber}): ${t.description}`.slice(0, 200),
+      body: `${machineName(t.machine)}: ${t.description}`.slice(0, 200),
       data,
     });
     if (previous && previous !== tech.id) {

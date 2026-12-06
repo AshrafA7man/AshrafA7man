@@ -138,7 +138,7 @@ model Machine {
   customer       User             @relation("CustomerMachines", fields: [customerId], references: [id])
   brand          String?
   model          String
-  serialNumber   String           @unique // رقم الشاسيه
+  serialNumber   String?          @unique // رقم الشاسيه (اختياري للماكينات الملك)
   ownership      MachineOwnership
   status         MachineStatus    @default(PENDING)
   rejectReason   String?

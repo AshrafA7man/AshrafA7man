@@ -47,7 +47,7 @@ export default function Dashboard() {
                 <Link key={tk.id} to={`/tickets/${tk.id}`} className="flex items-center justify-between gap-3 py-2.5 hover:bg-canvas-soft">
                   <div className="min-w-0">
                     <div className="text-sm font-medium">#{tk.id} · {ticketTypeLabel[tk.type]} · {tk.customer.name}</div>
-                    <div className="truncate text-xs text-ink-mute">{tk.machine.model} ({tk.machine.serialNumber}) · {dateTime(tk.createdAt)}</div>
+                    <div className="truncate text-xs text-ink-mute">{tk.machine.model}{tk.machine.serialNumber ? ` (${tk.machine.serialNumber})` : ''} · {dateTime(tk.createdAt)}</div>
                   </div>
                   <Badge tone={ticketStatusTone[tk.status]}>{ticketStatusLabel[tk.status]}</Badge>
                 </Link>

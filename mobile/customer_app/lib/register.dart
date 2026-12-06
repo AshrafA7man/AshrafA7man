@@ -132,7 +132,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.print),
                 title: Text('${m['brand'] ?? ''} ${m['model']}'),
-                subtitle: Text('${m['serialNumber']} · ${ownershipLabel[m['ownership']]}'),
+                subtitle: Text([if (m['serialNumber'] != null) m['serialNumber'], ownershipLabel[m['ownership']]].join(' · ')),
                 trailing: IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => setState(() => _machines.removeAt(i))),
               ),
             OutlinedButton.icon(onPressed: _addMachine, icon: const Icon(Icons.add), label: const Text('إضافة ماكينة')),

@@ -28,7 +28,7 @@ export interface Reading {
   createdAt: string; uploadedBy?: Brief; ticketId?: number | null;
 }
 export interface Machine {
-  id: number; customerId: number; brand?: string | null; model: string; serialNumber: string;
+  id: number; customerId: number; brand?: string | null; model: string; serialNumber: string | null;
   ownership: Ownership; status: MachineStatus; rejectReason?: string | null;
   warrantyStart?: string | null; warrantyEnd?: string | null; location?: string | null; notes?: string | null;
   testSheetUrl?: string | null; createdAt: string; customer?: Brief & { address?: string | null };
@@ -59,7 +59,7 @@ export interface Invoice {
   notes?: string | null; createdAt: string; paidAt?: string | null; cancelledAt?: string | null; customerApprovedAt?: string | null;
   customer: Brief & { address?: string | null; companyName?: string | null };
   technician?: Brief | null; createdBy?: { id: number; name: string };
-  machine?: { id: number; model: string; brand?: string | null; serialNumber: string; ownership: Ownership } | null;
+  machine?: { id: number; model: string; brand?: string | null; serialNumber: string | null; ownership: Ownership } | null;
   ticket?: { id: number; type: TicketType; status: TicketStatus } | null;
   lines: InvoiceLine[];
   periodStart?: string | null; periodEnd?: string | null; previousCounter?: number | null; currentCounter?: number | null;

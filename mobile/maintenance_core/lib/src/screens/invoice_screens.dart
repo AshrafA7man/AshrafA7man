@@ -51,7 +51,7 @@ class InvoiceTile extends StatelessWidget {
       child: ListTile(
         onTap: onTap,
         title: Text('فاتورة ${invoiceTypeLabel[inv['type']]} #${inv['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text([if (m != null) '${m.str('model')} (${m.str('serialNumber')})', dateFmt(inv['createdAt'])].join('\n')),
+        subtitle: Text([if (m != null) m.str('serialNumber').isEmpty ? m.str('model') : '${m.str('model')} (${m.str('serialNumber')})', dateFmt(inv['createdAt'])].join('\n')),
         isThreeLine: m != null,
         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(money(inv['total']), style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -85,7 +85,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                 trailing: StatusChip(invoiceStatusLabel[inv['status']] ?? '', invoiceStatusColor[inv['status']] ?? Colors.grey),
                 children: [
                   InfoRow('العميل', inv.obj('customer')?.str('name') ?? ''),
-                  if (m != null) InfoRow('الماكينة', '${m.str('model')} - ${m.str('serialNumber')}'),
+                  if (m != null) InfoRow('الماكينة', [m.str('model'), if (m.str('serialNumber').isNotEmpty) m.str('serialNumber')].join(' - ')),
                   if (inv.obj('ticket') != null) InfoRow('البلاغ', '#${inv.obj('ticket')!['id']}'),
                   if (inv.obj('technician') != null) InfoRow('الفني', inv.obj('technician')!.str('name')),
                   InfoRow('التاريخ', dateTimeFmt(inv['createdAt'])),

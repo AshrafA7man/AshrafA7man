@@ -68,7 +68,7 @@ function RentalForm({ machineId }: { machineId: number }) {
 
   return (
     <div className="space-y-4">
-      <Card title={`${p.customer.name} — ${p.machine.model} (${p.machine.serialNumber})`}>
+      <Card title={`${p.customer.name} — ${p.machine.model}${p.machine.serialNumber ? ` (${p.machine.serialNumber})` : ''}`}>
         {p.warnings.map((w: string) => <div key={w} className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">⚠ {w}</div>)}
         {p.latestReading && (
           <div className="mb-4 flex items-center gap-4 rounded-lg bg-canvas-soft p-3 text-sm">

@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, MinLength, ValidateNested,
+  IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, MinLength, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { MachineOwnership, MachineStatus } from '@prisma/client';
 
@@ -12,8 +12,11 @@ export class NewMachineDto {
   @IsString() @MinLength(1, { message: 'الموديل مطلوب' })
   model!: string;
 
-  @IsString() @MinLength(3, { message: 'رقم الشاسيه مطلوب' })
-  serialNumber!: string;
+  /** مطلوب للضمان والإيجار، واختياري للماكينات الملك */
+  @ValidateIf((o) => o.ownership !== MachineOwnership.OWNED || !!o.serialNumber)
+  @IsString({ message: 'رقم الشاسيه مطلوب لماكينات الضمان والإيجار' })
+  @MinLength(3, { message: 'رقم الشاسيه لازم يكون 3 حروف على الأقل' })
+  serialNumber?: string;
 
   @IsEnum(MachineOwnership, { message: 'نوع الماكينة غير صحيح' })
   ownership!: MachineOwnership;

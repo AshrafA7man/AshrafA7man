@@ -27,7 +27,7 @@ export default function MachineDetail() {
     <>
       <PageHeader
         title={<span className="flex flex-wrap items-center gap-2">{m.brand} {m.model} <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge> <Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></span>}
-        subtitle={<span dir="ltr">{m.serialNumber}</span>}
+        subtitle={<span dir="ltr">{m.serialNumber || 'بدون رقم شاسيه'}</span>}
         actions={
           <>
             {(m.status === 'PENDING' || m.status === 'REJECTED') && <Button variant="success" onClick={() => setModal('approve')}>موافقة</Button>}

@@ -42,7 +42,7 @@ export default function InvoiceDetail() {
         </div>
 
         <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
-          {inv.machine && <div><span className="text-ink-mute">الماكينة: </span>{inv.machine.brand} {inv.machine.model} — <span dir="ltr">{inv.machine.serialNumber}</span> ({ownershipLabel[inv.machine.ownership]})</div>}
+          {inv.machine && <div><span className="text-ink-mute">الماكينة: </span>{inv.machine.brand} {inv.machine.model}{inv.machine.serialNumber && <> — <span dir="ltr">{inv.machine.serialNumber}</span></>} ({ownershipLabel[inv.machine.ownership]})</div>}
           {inv.ticket && <div><span className="text-ink-mute">البلاغ: </span><Link className="text-primary" to={`/tickets/${inv.ticket.id}`}>#{inv.ticket.id}</Link></div>}
           {inv.technician && <div><span className="text-ink-mute">الفني: </span>{inv.technician.name}</div>}
           {inv.type === 'RENTAL' && (
