@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsEmail, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsEmail, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { CustomerType } from '@prisma/client';
 
 export class CreateTechnicianDto {
   @IsString() @MinLength(2) name!: string;
@@ -16,6 +17,10 @@ export class UpdateUserDto {
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() companyName?: string;
   @IsOptional() @IsBoolean() active?: boolean;
+  @IsOptional() @IsEnum(CustomerType) customerType?: CustomerType;
+  @IsOptional() @IsString() customerTypeOther?: string;
+  /** للفني: تفعيل تتبع الموقع المباشر */
+  @IsOptional() @IsBoolean() trackLocation?: boolean;
 }
 
 export class ResetPasswordDto {
@@ -28,10 +33,13 @@ export class CreateCustomerDto {
   @IsString() @MinLength(6) password!: string;
   @IsOptional() @IsString() address?: string;
   @IsOptional() @IsString() companyName?: string;
+  @IsOptional() @IsEnum(CustomerType) customerType?: CustomerType;
+  @IsOptional() @IsString() customerTypeOther?: string;
 }
 
 export class UserQuery {
   @IsOptional() @IsString() search?: string;
+  @IsOptional() @IsEnum(CustomerType) customerType?: CustomerType;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) pageSize?: number;
 }

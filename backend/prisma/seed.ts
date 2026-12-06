@@ -31,7 +31,7 @@ async function main() {
     data: { role: Role.TECHNICIAN, name: 'محمد الفني', email: 'tech@example.com', phone: '01000000001', passwordHash: hash },
   });
   const customer = await prisma.user.create({
-    data: { role: Role.CUSTOMER, name: 'شركة النور', phone: '01100000000', passwordHash: hash, address: 'القاهرة - مدينة نصر' },
+    data: { role: Role.CUSTOMER, name: 'شركة النور', phone: '01100000000', passwordHash: hash, address: 'القاهرة - مدينة نصر', customerType: 'COMMERCIAL' },
   });
   const now = new Date();
   const nextYear = new Date(now.getFullYear() + 1, now.getMonth(), now.getDate());

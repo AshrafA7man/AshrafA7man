@@ -63,13 +63,19 @@ describe('دورة العمل الكاملة', () => {
 
   it('التسجيل بدون ماكينات مرفوض', async () => {
     await http.post('/api/auth/register')
-      .send({ name: 'عميل', phone: '01200000000', password: '123456', machines: [] })
+      .send({ name: 'عميل', phone: '01200000000', password: '123456', customerType: 'INDIVIDUAL', machines: [] })
       .expect(400);
+  });
+
+  it('التسجيل محتاج تصنيف العميل، و"أخرى" محتاج كتابة التصنيف', async () => {
+    const m = [{ model: 'x', serialNumber: 'TYPE-1', ownership: 'OWNED' }];
+    await http.post('/api/auth/register').send({ name: 'عميل', phone: '01200000009', password: '123456', machines: m }).expect(400);
+    await http.post('/api/auth/register').send({ name: 'عميل', phone: '01200000009', password: '123456', customerType: 'OTHER', machines: m }).expect(400);
   });
 
   it('العميل يسجّل برقم التليفون مع ماكينتين', async () => {
     const res = await http.post('/api/auth/register').send({
-      name: 'شركة الأمل', phone: '0120 000 0000', password: '123456', address: 'الجيزة',
+      name: 'شركة الأمل', phone: '0120 000 0000', password: '123456', address: 'الجيزة', customerType: 'GOVERNMENT',
       machines: [
         { model: 'HP M402', serialNumber: 'hp-001', ownership: 'OWNED' },
         { model: 'Ricoh MP2014', serialNumber: 'rc-002', ownership: 'RENTAL', testSheetUrl: '/uploads/x.jpg', counter: 5000 },
@@ -89,10 +95,10 @@ describe('دورة العمل الكاملة', () => {
 
   it('رقم تليفون أو شاسيه مكرر مرفوض', async () => {
     await http.post('/api/auth/register')
-      .send({ name: 'عميل مكرر', phone: '01200000000', password: '123456', machines: [{ model: 'a', serialNumber: 'zzz-1', ownership: 'OWNED' }] })
+      .send({ name: 'عميل مكرر', phone: '01200000000', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'a', serialNumber: 'zzz-1', ownership: 'OWNED' }] })
       .expect(409);
     await http.post('/api/auth/register')
-      .send({ name: 'عميل مكرر', phone: '01299999999', password: '123456', machines: [{ model: 'a', serialNumber: 'HP-001', ownership: 'OWNED' }] })
+      .send({ name: 'عميل مكرر', phone: '01299999999', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'a', serialNumber: 'HP-001', ownership: 'OWNED' }] })
       .expect(409);
   });
 
@@ -284,6 +290,47 @@ describe('دورة العمل الكاملة', () => {
     expect(movements.body.items.map((m: any) => m.type)).toEqual(
       expect.arrayContaining(['ISSUE', 'CONSUME', 'REVERSE', 'RETURN']),
     );
+  });
+
+  it('المدير يبعت إشعار للفنيين أو لعميل معيّن', async () => {
+    const before = await prisma.notification.count({ where: { userId: techId } });
+    const r = await http.post('/api/notifications/send').set(auth(adminToken))
+      .send({ audience: 'ALL_TECHNICIANS', title: 'اجتماع', body: 'اجتماع الفنيين بكرة الساعة 9' }).expect(201);
+    expect(r.body.recipients).toBe(1);
+    expect(await prisma.notification.count({ where: { userId: techId } })).toBe(before + 1);
+    const customer = await prisma.user.findFirst({ where: { role: 'CUSTOMER' } });
+    await http.post('/api/notifications/send').set(auth(adminToken))
+      .send({ audience: 'SELECTED', userIds: [customer!.id], title: 'عرض', body: 'خصم 10% على الحبر' }).expect(201);
+    await http.post('/api/notifications/send').set(auth(adminToken)).send({ audience: 'SELECTED', title: 'x y', body: 'x y' }).expect(400);
+    await http.post('/api/notifications/send').set(auth(techToken)).send({ audience: 'EVERYONE', title: 'x y', body: 'x y' }).expect(403);
+    const log = await http.get('/api/notifications/broadcasts').set(auth(adminToken)).expect(200);
+    expect(log.body).toHaveLength(2);
+  });
+
+  it('الموقع المباشر بيتسجل بس لو المدير فعّل التتبع للفني', async () => {
+    const off = await http.post('/api/location').set(auth(techToken)).send({ lat: 30.05, lng: 31.24 }).expect(201);
+    expect(off.body.tracking).toBe(false);
+    await http.patch(`/api/technicians/${techId}`).set(auth(adminToken)).send({ trackLocation: true }).expect(200);
+    const me = await http.get('/api/auth/me').set(auth(techToken)).expect(200);
+    expect(me.body.trackLocation).toBe(true);
+    const on = await http.post('/api/location').set(auth(techToken)).send({ lat: 30.05, lng: 31.24, accuracy: 12 }).expect(201);
+    expect(on.body.tracking).toBe(true);
+    const list = await http.get('/api/location/technicians').set(auth(adminToken)).expect(200);
+    expect(list.body[0].lastLat).toBeCloseTo(30.05);
+    const trail = await http.get(`/api/location/technicians/${techId}/trail`).set(auth(adminToken)).expect(200);
+    expect(trail.body).toHaveLength(1);
+    await http.get('/api/location/technicians').set(auth(techToken)).expect(403);
+  });
+
+  it('إحصائيات الفنيين والبلاغات', async () => {
+    const techs = await http.get('/api/dashboard/technicians?days=30').set(auth(adminToken)).expect(200);
+    expect(techs.body[0].completed).toBeGreaterThanOrEqual(3);
+    expect(techs.body[0].objections).toBe(1);
+    expect(techs.body[0].invoicesTotal).toBeGreaterThan(0);
+    const tickets = await http.get('/api/dashboard/tickets?days=7').set(auth(adminToken)).expect(200);
+    expect(tickets.body.perDay).toHaveLength(7);
+    expect(tickets.body.totalCreated).toBeGreaterThanOrEqual(3);
+    expect(tickets.body.byCustomerType.GOVERNMENT).toBeGreaterThanOrEqual(1);
   });
 
   it('لوحة التحكم', async () => {

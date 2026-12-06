@@ -4,6 +4,7 @@ import { hashPassword } from '../auth/auth.service';
 import { pageArgs, paged } from '../common/pagination';
 import { normalizePhone, PHONE_REGEX } from '../common/phone';
 import { publicUserSelect } from '../common/user-select';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto, CreateTechnicianDto, UpdateUserDto, UserQuery } from './users.dto';
 
@@ -11,7 +12,7 @@ const OPEN_STATUSES = [TicketStatus.NEW, TicketStatus.ASSIGNED, TicketStatus.IN_
 
 @Injectable()
 export class UsersService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
   private async assertUnique(email?: string | null, phone?: string | null, exceptId?: number) {
     if (email) {
@@ -111,6 +112,8 @@ export class UsersService {
         phone,
         address: dto.address,
         companyName: dto.companyName,
+        customerType: dto.customerType,
+        customerTypeOther: dto.customerType === 'OTHER' ? dto.customerTypeOther : null,
         passwordHash: await hashPassword(dto.password),
       },
       select: publicUserSelect,
@@ -120,6 +123,7 @@ export class UsersService {
   async listCustomers(q: UserQuery) {
     const { skip, take, page, pageSize } = pageArgs(q);
     const where = this.searchWhere(Role.CUSTOMER, q.search);
+    if (q.customerType) where.customerType = q.customerType;
     const [items, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
@@ -156,11 +160,18 @@ export class UsersService {
     const email = dto.email ? dto.email.trim().toLowerCase() : undefined;
     const phone = dto.phone ? normalizePhone(dto.phone) : undefined;
     await this.assertUnique(email, phone, id);
-    return this.prisma.user.update({
-      where: { id },
-      data: { ...dto, email, phone },
-      select: publicUserSelect,
-    });
+    const data: Prisma.UserUpdateInput = { ...dto, email, phone };
+    if (role !== Role.TECHNICIAN) delete data.trackLocation;
+    if (dto.customerType && dto.customerType !== 'OTHER') data.customerTypeOther = null;
+    const updated = await this.prisma.user.update({ where: { id }, data, select: publicUserSelect });
+    if (role === Role.TECHNICIAN && dto.trackLocation !== undefined && dto.trackLocation !== user.trackLocation) {
+      await this.notifications.notifyUsers([id], {
+        title: dto.trackLocation ? 'تم تفعيل مشاركة الموقع' : 'تم إيقاف مشاركة الموقع',
+        body: dto.trackLocation ? 'الإدارة هتشوف موقعك طول ما التطبيق مفتوح' : 'الإدارة مبقتش بتتابع موقعك',
+        data: { type: 'location' },
+      });
+    }
+    return updated;
   }
 
   async resetPassword(id: number, role: Role, password: string) {

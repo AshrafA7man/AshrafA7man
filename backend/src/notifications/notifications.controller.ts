@@ -1,6 +1,9 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
-import { IsString, MinLength } from 'class-validator';
-import { AuthUser, CurrentUser } from '../common/auth.decorators';
+import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { NotificationAudience, Prisma, Role } from '@prisma/client';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
+import { NotificationsService } from './notifications.service';
 import { PageQuery, pageArgs, paged } from '../common/pagination';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -9,9 +12,63 @@ class DeviceTokenDto {
   token!: string;
 }
 
+class SendNotificationDto {
+  @IsEnum(NotificationAudience, { message: 'اختار مين هيستلم الإشعار' })
+  audience!: NotificationAudience;
+
+  /** لو audience = SELECTED */
+  @IsOptional() @IsArray() @ArrayMaxSize(1000) @Type(() => Number) @IsInt({ each: true })
+  userIds?: number[];
+
+  @IsString() @MinLength(2, { message: 'العنوان مطلوب' }) @MaxLength(120)
+  title!: string;
+
+  @IsString() @MinLength(2, { message: 'نص الإشعار مطلوب' }) @MaxLength(1000)
+  body!: string;
+}
+
 @Controller('notifications')
 export class NotificationsController {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
+
+  /** المدير يبعت إشعار للفنيين أو العملاء أو الكل أو ناس معينين */
+  @Roles(Role.ADMIN)
+  @Post('send')
+  async send(@CurrentUser() admin: AuthUser, @Body() dto: SendNotificationDto) {
+    const where: Prisma.UserWhereInput = { active: true };
+    switch (dto.audience) {
+      case NotificationAudience.ALL_TECHNICIANS: where.role = Role.TECHNICIAN; break;
+      case NotificationAudience.ALL_CUSTOMERS: where.role = Role.CUSTOMER; break;
+      case NotificationAudience.EVERYONE: where.role = { in: [Role.TECHNICIAN, Role.CUSTOMER] }; break;
+      case NotificationAudience.SELECTED:
+        if (!dto.userIds?.length) throw new BadRequestException('اختار شخص واحد على الأقل');
+        where.id = { in: dto.userIds };
+        where.role = { in: [Role.TECHNICIAN, Role.CUSTOMER] };
+        break;
+    }
+    const users = await this.prisma.user.findMany({ where, select: { id: true } });
+    if (users.length === 0) throw new BadRequestException('مفيش مستلمين');
+    await this.notifications.notifyUsers(users.map((u) => u.id), {
+      title: dto.title.trim(),
+      body: dto.body.trim(),
+      data: { type: 'broadcast' },
+    });
+    const broadcast = await this.prisma.broadcast.create({
+      data: { title: dto.title.trim(), body: dto.body.trim(), audience: dto.audience, recipients: users.length, createdById: admin.id },
+    });
+    return { ...broadcast, recipients: users.length };
+  }
+
+  /** سجل الإشعارات اللي المدير بعتها */
+  @Roles(Role.ADMIN)
+  @Get('broadcasts')
+  broadcasts() {
+    return this.prisma.broadcast.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      include: { createdBy: { select: { id: true, name: true } } },
+    });
+  }
 
   @Get()
   async list(@CurrentUser() user: AuthUser, @Query() q: PageQuery) {

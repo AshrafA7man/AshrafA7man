@@ -17,6 +17,22 @@ enum Role {
 }
 
 /// نوع علاقة العميل بالماكينة
+/// تصنيف العميل عند التسجيل
+enum CustomerType {
+  INDIVIDUAL // فردي
+  GOVERNMENT // حكومي
+  COMMERCIAL // تجاري
+  OTHER      // أخرى (بيكتب التصنيف)
+}
+
+/// جمهور الإشعار اللي بيبعته المدير
+enum NotificationAudience {
+  ALL_TECHNICIANS
+  ALL_CUSTOMERS
+  EVERYONE
+  SELECTED
+}
+
 enum MachineOwnership {
   OWNED    // ملك العميل (اشتراها من برة) - صيانة بفلوس
   WARRANTY // اشتراها من الشركة وفي الضمان
@@ -85,6 +101,14 @@ model User {
   active             Boolean  @default(true)
   address            String?
   companyName        String?
+  customerType       CustomerType?
+  customerTypeOther  String?
+  /// تتبع الموقع المباشر للفني (المدير بيفعّله لفني معين)
+  trackLocation      Boolean   @default(false)
+  lastLat            Float?
+  lastLng            Float?
+  lastAccuracy       Float?
+  lastLocationAt     DateTime?
   createdAt          DateTime @default(now())
   updatedAt          DateTime @updatedAt
 
@@ -104,6 +128,8 @@ model User {
   createdCash       CashMovement[]     @relation("CashCreatedBy")
   notifications     Notification[]
   deviceTokens      DeviceToken[]
+  broadcasts        Broadcast[]
+  locationPoints    LocationPoint[]
 }
 
 model Machine {
@@ -347,4 +373,29 @@ model DeviceToken {
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   token     String   @unique
   createdAt DateTime @default(now())
+}
+
+/// إشعار بعته المدير يدوياً (سجل الإرسال)
+model Broadcast {
+  id          Int                  @id @default(autoincrement())
+  title       String
+  body        String
+  audience    NotificationAudience
+  recipients  Int
+  createdById Int
+  createdBy   User                 @relation(fields: [createdById], references: [id])
+  createdAt   DateTime             @default(now())
+}
+
+/// نقاط الموقع للفني (لما التتبع مفعّل)
+model LocationPoint {
+  id           Int      @id @default(autoincrement())
+  technicianId Int
+  technician   User     @relation(fields: [technicianId], references: [id], onDelete: Cascade)
+  lat          Float
+  lng          Float
+  accuracy     Float?
+  createdAt    DateTime @default(now())
+
+  @@index([technicianId, createdAt])
 }
