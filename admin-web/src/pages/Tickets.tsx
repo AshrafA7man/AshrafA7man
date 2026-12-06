@@ -2,8 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { NewTicketModal } from '../components/NewTicketModal';
 import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
+import { api } from '../lib/api';
 import { dateTime } from '../lib/format';
-import { useApi } from '../lib/hooks';
+import { useAction, useApi } from '../lib/hooks';
 import { ownershipLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
 import type { Paged, Ticket, TicketStatus, User } from '../lib/types';
 
@@ -66,7 +67,7 @@ export default function Tickets() {
                     <td>{ticketTypeLabel[t.type]}</td>
                     <td><div>{t.customer.name}</div><div className="text-xs text-slate-400" dir="ltr">{t.customer.phone}</div></td>
                     <td><div>{t.machine.model}</div><div className="text-xs text-slate-400">{t.machine.serialNumber} · {ownershipLabel[t.machine.ownership]}</div></td>
-                    <td>{t.technician?.name ?? <span className="text-slate-400">—</span>}</td>
+                    <td>{t.technician?.name ?? (['NEW', 'ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(t.status) ? <QuickAssign ticketId={t.id} techs={techs} /> : <span className="text-slate-400">—</span>)}</td>
                     <td><Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></td>
                     <td className="whitespace-nowrap text-xs text-ink-mute">{dateTime(t.updatedAt)}</td>
                   </tr>
@@ -79,5 +80,18 @@ export default function Tickets() {
       </Card>
       <NewTicketModal open={creating} onClose={() => setCreating(false)} techs={techs ?? []} />
     </>
+  );
+}
+
+/** تعيين فني للبلاغ مباشرة من القائمة */
+function QuickAssign({ ticketId, techs }: { ticketId: number; techs?: User[] }) {
+  const assign = useAction((technicianId: number) => api(`/tickets/${ticketId}/assign`, { body: { technicianId } }), 'تم التعيين وإرسال إشعار للفني');
+  const active = techs?.filter((x) => x.active) ?? [];
+  if (techs && !active.length) return <Link className="text-xs text-warning underline" to="/technicians">ضيف فني الأول</Link>;
+  return (
+    <select className="input w-36 py-1 text-xs" value="" disabled={assign.isPending} onChange={(e) => e.target.value && assign.mutate(Number(e.target.value))}>
+      <option value="">{assign.isPending ? 'جاري التعيين...' : 'عيّن فني...'}</option>
+      {active.map((x: any) => <option key={x.id} value={x.id}>{x.name} ({x.openTickets} مفتوح)</option>)}
+    </select>
   );
 }

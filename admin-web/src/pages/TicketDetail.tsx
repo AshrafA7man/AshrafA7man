@@ -99,17 +99,29 @@ export default function TicketDetail() {
         <div className="space-y-4">
           <Card title="الفني">
             <div className="mb-3 text-sm">{t.technician ? <b>{t.technician.name}</b> : <span className="text-red-600">لم يتم التعيين</span>}</div>
-            {isOpen && (
-              <div className="flex gap-2">
-                <select className="input" value={techId} onChange={(e) => setTechId(e.target.value)}>
-                  <option value="">{t.technician ? 'تغيير الفني...' : 'اختر فني...'}</option>
-                  {techs?.filter((x) => x.active && x.id !== t.technician?.id).map((x: any) => (
-                    <option key={x.id} value={x.id}>{x.name} ({x.openTickets} مفتوح)</option>
-                  ))}
-                </select>
-                <Button disabled={!techId} loading={assign.isPending} onClick={() => assign.mutate(Number(techId), { onSuccess: () => setTechId('') })}>تعيين</Button>
-              </div>
-            )}
+            {!isOpen ? (
+              <p className="text-xs text-ink-mute">البلاغ {ticketStatusLabel[t.status]}، ومينفعش يتعيّن له فني.</p>
+            ) : !techs ? <Loading /> : (() => {
+              const free = techs.filter((x) => x.active && x.id !== t.technician?.id);
+              if (!free.length) return (
+                <div className="rounded-lg border border-warning/30 bg-warning/10 p-3 text-sm text-warning">
+                  {techs.length === 0
+                    ? <>مفيش فنيين لسه. ضيف فني الأول من صفحة <Link className="font-semibold underline" to="/technicians">الفنيين</Link>.</>
+                    : t.technician
+                      ? <>مفيش فني تاني نشط تحوّل له البلاغ. ضيف أو فعّل فني من صفحة <Link className="font-semibold underline" to="/technicians">الفنيين</Link>.</>
+                      : <>كل الفنيين موقوفين. فعّل فني من صفحة <Link className="font-semibold underline" to="/technicians">الفنيين</Link>.</>}
+                </div>
+              );
+              return (
+                <div className="flex gap-2">
+                  <select className="input" value={techId} onChange={(e) => setTechId(e.target.value)}>
+                    <option value="">{t.technician ? 'تغيير الفني...' : 'اختر فني...'}</option>
+                    {free.map((x: any) => <option key={x.id} value={x.id}>{x.name} ({x.openTickets} مفتوح)</option>)}
+                  </select>
+                  <Button disabled={!techId} loading={assign.isPending} onClick={() => assign.mutate(Number(techId), { onSuccess: () => setTechId('') })}>تعيين</Button>
+                </div>
+              );
+            })()}
           </Card>
           <Card title="العميل">
             <InfoRow label="الاسم"><Link className="text-primary" to={`/customers/${t.customer.id}`}>{t.customer.name}</Link></InfoRow>
