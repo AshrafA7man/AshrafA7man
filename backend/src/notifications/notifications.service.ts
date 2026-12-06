@@ -76,7 +76,7 @@ export class NotificationsService implements OnModuleInit {
       tokens: tokens.map((t) => t.token),
       notification: { title: payload.title, body: payload.body },
       data: payload.data,
-      android: { priority: 'high', notification: { sound: 'default', channelId: 'default' } },
+      android: { priority: 'high', notification: { sound: 'default' } },
     });
     // حذف التوكنات اللي مبقتش صالحة
     const invalid: string[] = [];

@@ -52,6 +52,18 @@ jobs:
           FB_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
           FB_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
         run: |
+          # لو ملف Firebase مرفوع في mobile/google-services.json بناخد الإعدادات منه
+          GS=../google-services.json
+          if [ -f "$GS" ]; then
+            echo "بنقرا إعدادات Firebase من mobile/google-services.json"
+            PKG="com.maintenance.${{ matrix.app }}"
+            FB_API_KEY=$(jq -r '.client[0].api_key[0].current_key' "$GS")
+            FB_APP_ID=$(jq -r --arg p "$PKG" '.client[] | select(.client_info.android_client_info.package_name==$p) | .client_info.mobilesdk_app_id' "$GS")
+            FB_SENDER_ID=$(jq -r '.project_info.project_number' "$GS")
+            FB_PROJECT_ID=$(jq -r '.project_info.project_id' "$GS")
+            if [ -z "$FB_APP_ID" ]; then echo "::warning::التطبيق $PKG مش متضاف في مشروع Firebase، الإشعارات مش هتشتغل فيه"; fi
+          fi
+          [ -n "$FB_APP_ID" ] && echo "Firebase Push: مفعّل" || echo "Firebase Push: مش متظبط"
           flutter build apk --release \
             --dart-define=API_URL="$API_URL" \
             --dart-define=FIREBASE_API_KEY="$FB_API_KEY" \
