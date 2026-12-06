@@ -6,7 +6,6 @@ import '../theme.dart';
 import '../session.dart';
 import '../widgets.dart';
 import 'change_password_screen.dart';
-import 'server_settings_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, this.extra = const []});
@@ -47,11 +46,6 @@ class ProfileScreen extends StatelessWidget {
                   leading: const Icon(Icons.lock_reset),
                   title: const Text('تغيير كلمة السر'),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen())),
-                ),
-                ListTile(
-                  leading: const Icon(Icons.dns_outlined),
-                  title: const Text('إعدادات السيرفر'),
-                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ServerSettingsScreen())),
                 ),
                 ListTile(
                   leading: const Icon(Icons.logout, color: Colors.red),

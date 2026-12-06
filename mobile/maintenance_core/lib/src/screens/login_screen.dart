@@ -52,10 +52,14 @@ class _LoginScreenState extends State<LoginScreen> {
             decoration: const BoxDecoration(gradient: Brand.band),
             padding: EdgeInsets.fromLTRB(24, MediaQuery.of(context).padding.top + 36, 24, 56),
             child: Column(children: [
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Brand.level2),
-                child: const BrandLogo(height: 46),
+              // ضغطة طويلة على اللوجو بتفتح إعدادات السيرفر (مخفية عن المستخدم العادي)
+              GestureDetector(
+                onLongPress: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServerSettingsScreen())),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+                  decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16), boxShadow: Brand.level2),
+                  child: const BrandLogo(height: 46),
+                ),
               ),
               const SizedBox(height: 18),
               Text(widget.title, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w600)),
@@ -107,11 +111,6 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
             ),
-          ),
-          TextButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ServerSettingsScreen())),
-            icon: const Icon(Icons.settings_outlined, size: 18),
-            label: const Text('إعدادات السيرفر'),
           ),
           const SizedBox(height: 24),
         ]),
