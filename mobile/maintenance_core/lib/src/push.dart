@@ -23,7 +23,10 @@ class Push {
   static final Push instance = Push._();
 
   bool available = false;
+  bool configured = _fbApiKey != '' && _fbAppId != '';
   String? _token;
+  String? initError;
+  String? lastError;
 
   /// بيتنادى لما المستخدم يضغط على إشعار (type, id)
   void Function(Map<String, dynamic> data)? onOpen;
@@ -42,6 +45,7 @@ class Push {
       );
       available = true;
     } catch (e) {
+      initError = '$e';
       debugPrint('Firebase غير مفعّل: $e');
       return;
     }
@@ -70,6 +74,7 @@ class Push {
       final initial = await FirebaseMessaging.instance.getInitialMessage();
       if (initial != null) onOpen?.call(initial.data);
     } catch (e) {
+      lastError = '$e';
       debugPrint('تعذّر تسجيل الإشعارات: $e');
     }
   }
@@ -78,7 +83,62 @@ class Push {
     _token = t;
     try {
       await Api.instance.post('/notifications/device-token', {'token': t});
-    } catch (_) {}
+    } catch (e) {
+      lastError = 'تسجيل الجهاز على السيرفر: $e';
+    }
+  }
+
+  /// فحص كل مراحل الإشعارات خطوة بخطوة (من شاشة حسابي)
+  Future<List<(bool, String)>> diagnose() async {
+    final out = <(bool, String)>[];
+    if (!configured) {
+      out.add((false, 'التطبيق متبني من غير إعدادات Firebase'));
+      return out;
+    }
+    if (!available) {
+      out.add((false, 'Firebase مش راضي يشتغل: ${initError ?? 'غير معروف'}'));
+      return out;
+    }
+    out.add((true, 'Firebase شغال في التطبيق'));
+    try {
+      final s = await FirebaseMessaging.instance.requestPermission();
+      final ok = s.authorizationStatus == AuthorizationStatus.authorized || s.authorizationStatus == AuthorizationStatus.provisional;
+      out.add((ok, ok ? 'إذن الإشعارات: مسموح' : 'إذن الإشعارات: مرفوض. فعّله من إعدادات الموبايل ← التطبيقات ← التطبيق ده ← الإشعارات'));
+    } catch (e) {
+      out.add((false, 'طلب إذن الإشعارات: $e'));
+    }
+    String? t;
+    try {
+      // ignore: deprecated_member_use
+      t = await FirebaseMessaging.instance.getToken();
+      out.add((t != null, t != null ? 'الجهاز اتسجّل في Firebase' : 'Firebase مرجّعش رمز للجهاز'));
+    } catch (e) {
+      out.add((false, 'Firebase مرجّعش رمز للجهاز: $e'));
+      return out;
+    }
+    if (t == null) return out;
+    try {
+      _token = t;
+      await Api.instance.post('/notifications/device-token', {'token': t});
+      out.add((true, 'الجهاز اتسجّل على السيرفر'));
+    } catch (e) {
+      out.add((false, 'تسجيل الجهاز على السيرفر: $e'));
+      return out;
+    }
+    try {
+      final r = await Api.instance.post('/notifications/test') as Map;
+      if (r['firebase'] != true) {
+        out.add((false, 'Firebase مش مفعّل على السيرفر'));
+      } else if ((r['success'] ?? 0) > 0) {
+        out.add((true, 'السيرفر بعت إشعار تجريبي (مشروع ${r['projectId']}). لو موصلش خلال ثواني، المشكلة من إعدادات البطارية في الموبايل'));
+      } else {
+        final errs = (r['errors'] as Map?)?.keys.join('\n') ?? '';
+        out.add((false, 'السيرفر فشل يبعت (مشروع ${r['projectId']}):\n$errs'));
+      }
+    } catch (e) {
+      out.add((false, 'الإشعار التجريبي: $e'));
+    }
+    return out;
   }
 
   Future<void> unregister() async {

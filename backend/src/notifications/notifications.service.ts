@@ -4,6 +4,14 @@ import * as fs from 'fs';
 import * as admin from 'firebase-admin';
 import { PrismaService } from '../prisma/prisma.service';
 
+export interface PushResult {
+  firebase: boolean;
+  devices: number;
+  success: number;
+  failure: number;
+  errors: Record<string, number>;
+}
+
 export interface NotifyPayload {
   title: string;
   body: string;
@@ -18,6 +26,9 @@ export interface NotifyPayload {
 export class NotificationsService implements OnModuleInit {
   private readonly logger = new Logger(NotificationsService.name);
   private messaging: admin.messaging.Messaging | null = null;
+  /** مشروع Firebase اللي ملف حساب الخدمة تبعه (للتشخيص) */
+  projectId: string | null = null;
+  initError: string | null = null;
 
   constructor(private prisma: PrismaService) {}
 
@@ -33,13 +44,19 @@ export class NotificationsService implements OnModuleInit {
         ? admin.app()
         : admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
       this.messaging = app.messaging();
-      this.logger.log('Firebase Push مفعّل');
+      this.projectId = serviceAccount.project_id ?? null;
+      this.logger.log(`Firebase Push مفعّل (المشروع: ${this.projectId})`);
     } catch (e) {
-      this.logger.error(`تعذّر تهيئة Firebase: ${(e as Error).message}`);
+      this.initError = (e as Error).message;
+      this.logger.error(`تعذّر تهيئة Firebase: ${this.initError}`);
     }
   }
 
-  async notifyUsers(userIds: number[], payload: NotifyPayload) {
+  get pushEnabled() {
+    return this.messaging !== null;
+  }
+
+  async notifyUsers(userIds: number[], payload: NotifyPayload): Promise<PushResult | undefined> {
     const ids = [...new Set(userIds.filter((x) => Number.isInteger(x)))];
     if (ids.length === 0) return;
     try {
@@ -51,9 +68,10 @@ export class NotificationsService implements OnModuleInit {
           data: payload.data ?? undefined,
         })),
       });
-      await this.sendPush(ids, payload);
+      return await this.sendPush(ids, payload);
     } catch (e) {
       this.logger.error(`فشل إرسال إشعار: ${(e as Error).message}`);
+      return { firebase: this.pushEnabled, devices: 0, success: 0, failure: 1, errors: { [(e as Error).message]: 1 } };
     }
   }
 
@@ -65,13 +83,15 @@ export class NotificationsService implements OnModuleInit {
     await this.notifyUsers(admins.map((a) => a.id), payload);
   }
 
-  private async sendPush(userIds: number[], payload: NotifyPayload) {
-    if (!this.messaging) return;
+  async sendPush(userIds: number[], payload: NotifyPayload): Promise<PushResult> {
+    const result: PushResult = { firebase: this.pushEnabled, devices: 0, success: 0, failure: 0, errors: {} };
+    if (!this.messaging) return result;
     const tokens = await this.prisma.deviceToken.findMany({
       where: { userId: { in: userIds } },
       select: { token: true },
     });
-    if (tokens.length === 0) return;
+    result.devices = tokens.length;
+    if (tokens.length === 0) return result;
     const res = await this.messaging.sendEachForMulticast({
       tokens: tokens.map((t) => t.token),
       notification: { title: payload.title, body: payload.body },
@@ -80,8 +100,14 @@ export class NotificationsService implements OnModuleInit {
     });
     // حذف التوكنات اللي مبقتش صالحة
     const invalid: string[] = [];
+    result.success = res.successCount;
+    result.failure = res.failureCount;
     res.responses.forEach((r, i) => {
       const code = r.error?.code;
+      if (r.error) {
+        const key = `${code ?? 'unknown'}: ${r.error.message}`.slice(0, 200);
+        result.errors[key] = (result.errors[key] ?? 0) + 1;
+      }
       if (
         code === 'messaging/registration-token-not-registered' ||
         code === 'messaging/invalid-registration-token'
@@ -92,5 +118,7 @@ export class NotificationsService implements OnModuleInit {
     if (invalid.length) {
       await this.prisma.deviceToken.deleteMany({ where: { token: { in: invalid } } });
     }
+    if (res.failureCount) this.logger.warn(`Push: ${res.successCount} نجح، ${res.failureCount} فشل ${JSON.stringify(result.errors)}`);
+    return result;
   }
 }

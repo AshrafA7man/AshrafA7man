@@ -7,6 +7,60 @@ import { useAction, useApi } from '../lib/hooks';
 import { audienceLabel } from '../lib/labels';
 import type { Audience, Paged, User } from '../lib/types';
 
+interface PushResult { firebase: boolean; devices: number; success: number; failure: number; errors: Record<string, number> }
+interface PushStatus { firebase: boolean; projectId: string | null; initError: string | null; byRole: Record<string, { devices: number; users: number }> }
+
+/** شرح أشهر أخطاء Firebase بالعربي */
+function explain(err: string) {
+  if (/mismatched-credential|SenderId mismatch/i.test(err)) return 'ملف حساب الخدمة على السيرفر من مشروع Firebase غير مشروع التطبيقات. نزّل المفتاح من نفس المشروع.';
+  if (/third-party-auth-error|invalid-apns/i.test(err)) return 'مشكلة في مصادقة Firebase.';
+  if (/registration-token-not-registered|invalid-registration-token/i.test(err)) return 'الجهاز ده اتمسح منه التطبيق أو اتسطّب من جديد (اتشال من القائمة تلقائياً).';
+  if (/PERMISSION_DENIED|permission|cloudmessaging|FCM API|has not been used|disabled/i.test(err)) return 'خدمة Firebase Cloud Messaging API مش مفعّلة في المشروع، أو حساب الخدمة مالوش صلاحية.';
+  return '';
+}
+
+function SendResult({ sent }: { sent: { recipients: number; push?: PushResult } }) {
+  const p = sent.push;
+  return (
+    <div className="space-y-1 rounded-lg border border-hairline bg-canvas-soft px-3 py-2 text-sm">
+      <div className="text-success">اتحفظ في التطبيق لـ {num(sent.recipients)} شخص ✓</div>
+      {!p ? null : !p.firebase ? (
+        <div className="text-warning">إشعار الموبايل: Firebase مش مفعّل على السيرفر.</div>
+      ) : p.devices === 0 ? (
+        <div className="text-warning">إشعار الموبايل: مفيش ولا جهاز مسجّل للمستلمين دول. لازم يسجّلوا دخول من نسخة التطبيق الجديدة ويوافقوا على الإشعارات.</div>
+      ) : (
+        <div className={p.failure ? 'text-danger' : 'text-success'}>إشعار الموبايل: وصل لـ {num(p.success)} جهاز{p.failure ? `، وفشل لـ ${num(p.failure)}` : ' ✓'}</div>
+      )}
+      {p && Object.entries(p.errors).map(([e, n]) => (
+        <div key={e} className="text-xs text-danger" dir="auto">
+          {explain(e) && <div className="font-medium">{explain(e)}</div>}
+          <div className="num text-ink-mute" dir="ltr">{e} ({n})</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function PushStatusCard({ status }: { status?: PushStatus }) {
+  if (!status) return null;
+  const row = (label: string, role: string) => {
+    const r = status.byRole[role];
+    return <div className="flex justify-between"><span className="text-ink-secondary">{label}</span><span className="num">{r ? `${num(r.users)} شخص · ${num(r.devices)} جهاز` : <span className="text-warning">ولا جهاز</span>}</span></div>;
+  };
+  return (
+    <Card title="حالة إشعارات الموبايل">
+      <div className="space-y-2 text-sm">
+        <div className="flex justify-between"><span className="text-ink-secondary">Firebase على السيرفر</span>
+          {status.firebase ? <Badge tone="green">مفعّل</Badge> : <Badge tone="red">مش مفعّل</Badge>}</div>
+        {status.projectId && <div className="flex justify-between"><span className="text-ink-secondary">المشروع</span><span className="num" dir="ltr">{status.projectId}</span></div>}
+        {status.initError && <div className="text-xs text-danger" dir="ltr">{status.initError}</div>}
+        {row('فنيين مسجّلين للإشعارات', 'TECHNICIAN')}
+        {row('عملاء مسجّلين للإشعارات', 'CUSTOMER')}
+      </div>
+    </Card>
+  );
+}
+
 type Picked = { id: number; name: string; role: 'TECHNICIAN' | 'CUSTOMER' };
 
 export default function Broadcast() {
@@ -19,7 +73,8 @@ export default function Broadcast() {
   const { data: customers } = useApi<Paged<User>>(audience === 'SELECTED' && search.length >= 2 ? '/customers' : null, { search, pageSize: 8 });
   const { data: log } = useApi<any[]>('/notifications/broadcasts');
   const send = useAction((b: object) => api('/notifications/send', { body: b }));
-  const [sent, setSent] = useState<number | null>(null);
+  const [sent, setSent] = useState<{ recipients: number; push?: PushResult } | null>(null);
+  const { data: status } = useApi<PushStatus>('/notifications/push-status');
 
   const add = (p: Picked) => setPicked((x) => (x.some((y) => y.id === p.id) ? x : [...x, p]));
   const techMatches = (techs ?? []).filter((t) => t.active && (!search || t.name.includes(search)));
@@ -29,7 +84,7 @@ export default function Broadcast() {
     setSent(null);
     send.mutate(
       { audience, title, body, userIds: audience === 'SELECTED' ? picked.map((p) => p.id) : undefined },
-      { onSuccess: (r: any) => { setSent(r.recipients); setTitle(''); setBody(''); setPicked([]); } },
+      { onSuccess: (r: any) => { setSent({ recipients: r.recipients, push: r.push }); setTitle(''); setBody(''); setPicked([]); } },
     );
   };
 
@@ -80,14 +135,16 @@ export default function Broadcast() {
             <Field label="العنوان"><input className="input" required minLength={2} maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="مثلاً: عرض خاص على الحبر" /></Field>
             <Field label="نص الإشعار"><textarea className="input" rows={4} required minLength={2} maxLength={1000} value={body} onChange={(e) => setBody(e.target.value)} /></Field>
             <ErrorBox error={send.error} />
-            {sent !== null && <div className="rounded-lg bg-success/10 px-3 py-2 text-sm text-success">تم الإرسال لـ {num(sent)} شخص</div>}
+            {sent && <SendResult sent={sent} />}
             <div className="flex justify-end">
               <Button type="submit" loading={send.isPending} disabled={audience === 'SELECTED' && !picked.length}><Megaphone size={16} /> إرسال</Button>
             </div>
           </form>
         </Card>
 
-        <Card title="معاينة على الموبايل" className="lg:col-span-2">
+        <div className="space-y-4 lg:col-span-2">
+        <PushStatusCard status={status} />
+        <Card title="معاينة على الموبايل">
           <div className="mx-auto max-w-xs rounded-[28px] bg-ink p-3 shadow-level-2">
             <div className="rounded-[20px] bg-canvas-soft p-3">
               <div className="flex gap-3 rounded-xl bg-white p-3 shadow-level-1">
@@ -100,6 +157,7 @@ export default function Broadcast() {
             </div>
           </div>
         </Card>
+        </div>
       </div>
 
       <Card title="الإشعارات اللي اتبعتت" className="mt-4">

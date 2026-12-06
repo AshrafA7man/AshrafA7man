@@ -48,7 +48,7 @@ export class NotificationsController {
     }
     const users = await this.prisma.user.findMany({ where, select: { id: true } });
     if (users.length === 0) throw new BadRequestException('مفيش مستلمين');
-    await this.notifications.notifyUsers(users.map((u) => u.id), {
+    const push = await this.notifications.notifyUsers(users.map((u) => u.id), {
       title: dto.title.trim(),
       body: dto.body.trim(),
       data: { type: 'broadcast' },
@@ -56,7 +56,39 @@ export class NotificationsController {
     const broadcast = await this.prisma.broadcast.create({
       data: { title: dto.title.trim(), body: dto.body.trim(), audience: dto.audience, recipients: users.length, createdById: admin.id },
     });
-    return { ...broadcast, recipients: users.length };
+    return { ...broadcast, recipients: users.length, push };
+  }
+
+  /** تشخيص الـ Push: Firebase شغال؟ وكام جهاز مسجّل لكل نوع مستخدم؟ */
+  @Roles(Role.ADMIN)
+  @Get('push-status')
+  async pushStatus() {
+    const rows = await this.prisma.deviceToken.findMany({ select: { userId: true, user: { select: { role: true } } } });
+    const byRole: Record<string, { devices: number; users: number }> = {};
+    const seen = new Set<string>();
+    for (const r of rows) {
+      const k = r.user.role;
+      byRole[k] ??= { devices: 0, users: 0 };
+      byRole[k].devices++;
+      if (!seen.has(`${k}:${r.userId}`)) { seen.add(`${k}:${r.userId}`); byRole[k].users++; }
+    }
+    return {
+      firebase: this.notifications.pushEnabled,
+      projectId: this.notifications.projectId,
+      initError: this.notifications.initError,
+      byRole,
+    };
+  }
+
+  /** أي مستخدم يبعت إشعار تجريبي لنفسه ويشوف النتيجة */
+  @Post('test')
+  async test(@CurrentUser() user: AuthUser) {
+    const push = await this.notifications.sendPush([user.id], {
+      title: 'إشعار تجريبي',
+      body: 'لو شايف الرسالة دي، الإشعارات شغالة ✓',
+      data: { type: 'test' },
+    });
+    return { ...push, projectId: this.notifications.projectId };
   }
 
   /** سجل الإشعارات اللي المدير بعتها */

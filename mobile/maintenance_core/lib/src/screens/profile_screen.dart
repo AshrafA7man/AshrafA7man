@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
 import '../labels.dart';
+import '../push.dart';
 import '../theme.dart';
 import '../session.dart';
 import '../widgets.dart';
@@ -43,6 +44,12 @@ class ProfileScreen extends StatelessWidget {
                 if (Session.instance.role == 'CUSTOMER')
                   ListTile(leading: const Icon(Icons.edit), title: const Text('تعديل بياناتي'), onTap: () => _editProfile(context, u)),
                 ListTile(
+                  leading: const Icon(Icons.notifications_active_outlined),
+                  title: const Text('اختبار الإشعارات'),
+                  subtitle: const Text('بيفحص الإشعارات ويبعتلك إشعار تجريبي'),
+                  onTap: () => _testPush(context),
+                ),
+                ListTile(
                   leading: const Icon(Icons.lock_reset),
                   title: const Text('تغيير كلمة السر'),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen())),
@@ -61,6 +68,33 @@ class ProfileScreen extends StatelessWidget {
           ]),
         );
       },
+    );
+  }
+
+  Future<void> _testPush(BuildContext context) async {
+    showDialog<void>(context: context, barrierDismissible: false, builder: (_) => const Center(child: CircularProgressIndicator()));
+    final steps = await Push.instance.diagnose();
+    if (!context.mounted) return;
+    Navigator.pop(context);
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('اختبار الإشعارات'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final (ok, msg) in steps)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(ok ? Icons.check_circle : Icons.error, color: ok ? Colors.green : Colors.red, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(child: SelectableText(msg)),
+                ]),
+              ),
+          ]),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
+      ),
     );
   }
 
