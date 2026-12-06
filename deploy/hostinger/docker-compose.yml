@@ -36,13 +36,16 @@ services:
     volumes:
       - uploads:/data/uploads
       - ./secrets:/secrets:ro
-    # مش بنفتح بورت على السيرفر: Caddy بيوصل له من جوه شبكة Docker
-    expose:
-      - "3000"
+    # متاح على السيرفر نفسه بس (127.0.0.1) عشان nginx لو موجود يوصل له.
+    # من برة السيرفر الدخول بيكون عن طريق Caddy أو nginx على 80 و 443.
+    ports:
+      - "127.0.0.1:${API_HOST_PORT:-3080}:3000"
 
   # HTTPS تلقائي (Let's Encrypt) للدومين اللي في DOMAIN
+  # بيشتغل بس لو البورتين 80 و 443 فاضيين (COMPOSE_PROFILES=caddy في ملف .env)
   caddy:
     image: caddy:2
+    profiles: ["caddy"]
     restart: unless-stopped
     depends_on: [api]
     command: caddy reverse-proxy --from ${DOMAIN:?اكتب DOMAIN في ملف .env} --to api:3000

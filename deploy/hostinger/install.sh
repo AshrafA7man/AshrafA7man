@@ -65,17 +65,67 @@ else
 fi
 
 say "5/5 التشغيل (أول مرة بياخد كام دقيقة)"
-busy="$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(80|443)$/' || true)"
-if [ -n "$busy" ] && ! docker compose ps -q caddy 2>/dev/null | grep -q .; then
+domain="$(grep '^DOMAIN=' .env | cut -d= -f2 || true)"
+admin_email="$(grep '^ADMIN_EMAIL=' .env | cut -d= -f2 || true)"
+api_port="$(grep '^API_HOST_PORT=' .env | cut -d= -f2 || true)"; api_port="${api_port:-3080}"
+listeners="$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(80|443)$/' || true)"
+ours="$(docker compose ps -q caddy 2>/dev/null || true)"
+
+if [ -z "$listeners" ] || [ -n "$ours" ]; then
+  # البورتين فاضيين (أو Caddy بتاعنا هو اللي شغال): HTTPS عن طريق Caddy
+  grep -q '^COMPOSE_PROFILES=' .env || echo 'COMPOSE_PROFILES=caddy' >> .env
+  docker compose pull
+  docker compose up -d
+elif echo "$listeners" | grep -q '"nginx"'; then
+  # nginx شغال على السيرفر: بنضيف له الدومين بتاعنا بس، من غير ما نلمس أي إعداد تاني
+  echo "nginx شغال على السيرفر، هنشغّل السيستم من خلاله"
+  sed -i '/^COMPOSE_PROFILES=/d' .env
+  docker compose pull
+  docker compose up -d
+  conf=/etc/nginx/sites-available/wecan.conf
+  [ -d /etc/nginx/sites-available ] || conf=/etc/nginx/conf.d/wecan.conf
+  ipv6_listen=""
+  [ -s /proc/net/if_inet6 ] && ipv6_listen="listen [::]:80;"
+  cat > "$conf" <<NGINX
+# wecan maintenance system (اتعمل بواسطة install.sh)
+server {
+    listen 80;
+    ${ipv6_listen}
+    server_name ${domain};
+    client_max_body_size 10m;
+    location / {
+        proxy_pass http://127.0.0.1:${api_port};
+        proxy_http_version 1.1;
+        proxy_set_header Host \$host;
+        proxy_set_header X-Real-IP \$remote_addr;
+        proxy_set_header X-Forwarded-For \$proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto \$scheme;
+        proxy_read_timeout 60s;
+    }
+}
+NGINX
+  if [ -d /etc/nginx/sites-enabled ] && [ "$conf" = /etc/nginx/sites-available/wecan.conf ]; then
+    ln -sf "$conf" /etc/nginx/sites-enabled/wecan.conf
+  fi
+  nginx -t && systemctl reload nginx
+  echo "تم ربط ${domain} بـ nginx"
+  if ! command -v certbot >/dev/null 2>&1; then
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot python3-certbot-nginx
+  fi
+  if certbot --nginx -d "$domain" --non-interactive --agree-tos -m "$admin_email" --redirect; then
+    echo "تم تفعيل HTTPS"
+  else
+    echo "⚠️ مقدرناش نعمل شهادة HTTPS دلوقتي (اتأكد إن ${domain} موجّه لـ IP السيرفر). السيستم شغال على http://${domain}"
+    echo "   جرّب تاني بعدين:  certbot --nginx -d ${domain}"
+  fi
+else
   echo "⚠️ البورت 80 أو 443 مستخدم من برنامج تاني على السيرفر:"
-  echo "$busy"
+  echo "$listeners"
   echo "ابعت السطور دي للدعم الفني، أو أوقف البرنامج ده وشغّل السكريبت تاني."
   exit 1
 fi
-docker compose pull
-docker compose up -d
 
-domain_now="$(grep '^DOMAIN=' .env | cut -d= -f2)"
+domain_now="$(grep '^DOMAIN=' .env | cut -d= -f2 || true)"
 cat <<DONE
 
 ✅ السيستم اشتغل
