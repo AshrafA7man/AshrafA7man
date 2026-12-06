@@ -4,7 +4,8 @@
 # آمن تشغّله أكتر من مرة: مش بيغيّر ملف .env لو موجود.
 set -euo pipefail
 
-BRANCH="claude/maintenance-rental-system-4qeugb"
+# WECAN_REF: فرع أو commit محدد (بيتجنب النسخ المؤقتة القديمة على GitHub)
+BRANCH="${WECAN_REF:-claude/maintenance-rental-system-4qeugb}"
 RAW="https://raw.githubusercontent.com/AshrafA7man/AshrafA7man/${BRANCH}/deploy/hostinger"
 DIR="/opt/wecan"
 
