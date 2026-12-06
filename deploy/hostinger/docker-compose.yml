@@ -1,0 +1,103 @@
+# السيستم على Hostinger VPS: قاعدة البيانات + السيرفر ولوحة الإدارة + HTTPS + تحديث تلقائي + نسخ احتياطي
+# التشغيل:  docker compose up -d   (ملف .env في نفس المجلد، install.sh بيعمله لوحده)
+name: wecan
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wecan
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?اكتب POSTGRES_PASSWORD في ملف .env}
+      POSTGRES_DB: wecan
+    volumes:
+      - db_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wecan"]
+      interval: 5s
+      retries: 10
+
+  api:
+    image: ghcr.io/ashrafa7man/maintenance-system:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://wecan:${POSTGRES_PASSWORD}@db:5432/wecan?schema=public
+      JWT_SECRET: ${JWT_SECRET:?اكتب JWT_SECRET في ملف .env}
+      JWT_EXPIRES_IN: 30d
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?اكتب ADMIN_EMAIL في ملف .env}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?اكتب ADMIN_PASSWORD في ملف .env}
+      SEED_DEMO: ${SEED_DEMO:-false}
+      UPLOAD_DIR: /data/uploads
+      FIREBASE_SERVICE_ACCOUNT_PATH: ${FIREBASE_SERVICE_ACCOUNT_PATH:-}
+      PORT: 3000
+    volumes:
+      - uploads:/data/uploads
+      - ./secrets:/secrets:ro
+    # متاح كمان على البورت 3000 (للتجربة بالـ IP قبل ما الدومين يشتغل)
+    ports:
+      - "3000:3000"
+
+  # HTTPS تلقائي (Let's Encrypt) للدومين اللي في DOMAIN
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [api]
+    command: caddy reverse-proxy --from ${DOMAIN:?اكتب DOMAIN في ملف .env} --to api:3000
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy_data:/data
+
+  # التحديث التلقائي: كل 5 دقائق لو فيه نسخة جديدة على GitHub بيحدّث السيرفر
+  updater:
+    image: docker:27-cli
+    restart: unless-stopped
+    depends_on: [api]
+    working_dir: /stack
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./:/stack
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        echo "التحديث التلقائي شغال (كل 5 دقائق)"
+        while true; do
+          sleep 300
+          old=$$(docker image inspect --format '{{.Id}}' ghcr.io/ashrafa7man/maintenance-system:latest 2>/dev/null)
+          docker compose pull -q api
+          new=$$(docker image inspect --format '{{.Id}}' ghcr.io/ashrafa7man/maintenance-system:latest 2>/dev/null)
+          if [ -n "$$new" ] && [ "$$old" != "$$new" ]; then
+            echo "$$(date) نسخة جديدة، جاري التحديث..."
+            docker compose up -d --no-deps api && echo "$$(date) تم التحديث"
+          fi
+        done
+
+  # نسخة احتياطية يومية من قاعدة البيانات في مجلد backups/ (بيحتفظ بآخر 14 يوم)
+  backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        while true; do
+          f=/backups/wecan-$$(date +%F).sql.gz
+          pg_dump -h db -U wecan wecan | gzip > $$f && echo "$$(date) نسخة احتياطية: $$f"
+          find /backups -name 'wecan-*.sql.gz' -mtime +14 -delete
+          sleep 86400
+        done
+
+volumes:
+  db_data:
+  uploads:
+  caddy_data:

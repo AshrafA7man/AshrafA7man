@@ -58,6 +58,7 @@ npm run build && npm start
 حسابات تجريبية للتطبيقات: الفني `tech@example.com` والعميل `01100000000`، وكلمة السر `123456` للاتنين.
 
 ## باقي الأدلة
+- [الرفع على Hostinger](HOSTINGER.md) ⭐
 - [رفع السيستم على سيرفر (Deployment)](DEPLOYMENT.md)
 - [تطبيقات الموبايل: تنزيل الـ APK والإشعارات](APPS.md)
 - [توثيق الـ API](API.md)
