@@ -65,9 +65,9 @@ export default function Tickets() {
                   <tr key={t.id}>
                     <td><Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
                     <td>{ticketTypeLabel[t.type]}</td>
-                    <td><div>{t.customer.name}</div><div className="text-xs text-slate-400" dir="ltr">{t.customer.phone}</div></td>
-                    <td><div>{t.machine.model}</div><div className="text-xs text-slate-400">{t.machine.serialNumber ? `${t.machine.serialNumber} · ` : ''}{ownershipLabel[t.machine.ownership]}</div></td>
-                    <td>{t.technician?.name ?? (['NEW', 'ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(t.status) ? <QuickAssign ticketId={t.id} techs={techs} /> : <span className="text-slate-400">—</span>)}</td>
+                    <td><div>{t.customer.name}</div><div className="text-xs text-ink-mute" dir="ltr">{t.customer.phone}</div></td>
+                    <td><div>{t.machine.model}</div><div className="text-xs text-ink-mute">{t.machine.serialNumber ? `${t.machine.serialNumber} · ` : ''}{ownershipLabel[t.machine.ownership]}</div></td>
+                    <td>{t.technician?.name ?? (['NEW', 'ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(t.status) ? <QuickAssign ticketId={t.id} techs={techs} /> : <span className="text-ink-mute">—</span>)}</td>
                     <td><Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></td>
                     <td className="whitespace-nowrap text-xs text-ink-mute">{dateTime(t.updatedAt)}</td>
                   </tr>

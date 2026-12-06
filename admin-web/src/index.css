@@ -9,21 +9,22 @@
 @tailwind utilities;
 
 /* القيم من DESIGN.md */
-body { @apply bg-canvas-soft text-ink antialiased; font-size: 15px; line-height: 1.6; }
+body { @apply bg-canvas-soft text-ink antialiased; font-size: 14.5px; line-height: 1.6; }
+:focus-visible { outline: 2px solid theme('colors.primary.DEFAULT'); outline-offset: 2px; }
 
 @layer components {
   .input {
-    @apply w-full rounded-[6px] border border-hairline-input bg-white px-3 py-2 text-sm text-ink outline-none transition
-      placeholder:text-ink-mute/70 focus:border-primary focus:ring-[3px] focus:ring-brand-ice disabled:bg-canvas-soft;
+    @apply w-full rounded-lg border border-hairline-input bg-white px-3 py-2 text-sm text-ink outline-none transition
+      placeholder:text-ink-mute/70 focus:border-primary focus:ring-[3px] focus:ring-primary/15 disabled:bg-canvas-soft;
   }
-  .label { @apply mb-1 block text-[13px] font-medium text-ink-secondary; }
-  .card { @apply rounded-lg border border-hairline bg-white shadow-level-1; }
+  .label { @apply mb-1.5 block text-[13px] font-medium text-ink-secondary; }
+  .card { @apply rounded-xl border border-hairline bg-white; }
   .num { font-variant-numeric: tabular-nums; }
   .table-base { @apply w-full text-sm; font-variant-numeric: tabular-nums; }
-  .table-base th { @apply whitespace-nowrap border-b border-hairline bg-canvas-soft px-3 py-2.5 text-right text-[13px] font-semibold text-ink-mute; }
+  .table-base th { @apply whitespace-nowrap border-b border-hairline px-3 pb-2.5 pt-1 text-right text-[12.5px] font-medium text-ink-mute; }
   .table-base td { @apply border-b border-hairline px-3 py-3 align-middle; }
   .table-base tbody tr:last-child td { @apply border-b-0; }
-  .table-base tbody tr:hover { @apply bg-brand-ice/40; }
+  .table-base tbody tr:hover { @apply bg-canvas-soft; }
 }
 
 @media print {

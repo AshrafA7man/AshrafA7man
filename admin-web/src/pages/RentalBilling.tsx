@@ -69,7 +69,7 @@ function RentalForm({ machineId }: { machineId: number }) {
   return (
     <div className="space-y-4">
       <Card title={`${p.customer.name} — ${p.machine.model}${p.machine.serialNumber ? ` (${p.machine.serialNumber})` : ''}`}>
-        {p.warnings.map((w: string) => <div key={w} className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">⚠ {w}</div>)}
+        {p.warnings.map((w: string) => <div key={w} className="mb-2 rounded-lg bg-[#fdf4e3] px-3 py-2 text-sm text-warning">⚠ {w}</div>)}
         {p.latestReading && (
           <div className="mb-4 flex items-center gap-4 rounded-lg bg-canvas-soft p-3 text-sm">
             {p.latestReading.imageUrl && <Thumb src={p.latestReading.imageUrl} />}
@@ -101,7 +101,7 @@ function RentalForm({ machineId }: { machineId: number }) {
           <Field label="ملاحظات"><input className="input" {...set('notes')} /></Field>
 
           <div className="rounded-lg border border-hairline p-3 text-sm">
-            {invalid ? <div className="text-red-600">العداد الحالي أقل من السابق</div> : (
+            {invalid ? <div className="text-danger">العداد الحالي أقل من السابق</div> : (
               <div className="space-y-1">
                 <div className="flex justify-between"><span>عدد النسخ</span><b>{num(c.copies)}</b></div>
                 <div className="flex justify-between"><span>إيجار أساسي (حتى {num(Number(f.baseCopies))} نسخة)</span><span>{money(f.baseFee)}</span></div>

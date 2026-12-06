@@ -25,7 +25,7 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
   return (
     <Modal open={open} onClose={onClose} title={`فاتورة على البلاغ #${ticket.id}`} wide>
       <div className="space-y-3">
-        {covered && <div className="rounded-lg bg-blue-50 px-3 py-2 text-sm text-blue-700">الماكينة مشمولة ({ticket.machine.ownership === 'RENTAL' ? 'عقد إيجار' : 'ضمان ساري'}): البنود مجانية افتراضياً.</div>}
+        {covered && <div className="rounded-lg bg-brand-ice px-3 py-2 text-sm text-primary">الماكينة مشمولة ({ticket.machine.ownership === 'RENTAL' ? 'عقد إيجار' : 'ضمان ساري'}): البنود مجانية افتراضياً.</div>}
         <div className="flex flex-wrap gap-2">
           <select
             className="input max-w-xs"
@@ -53,7 +53,7 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
                     <td><input className="input w-28" type="number" min={0} step="0.01" value={l.unitPrice} onChange={(e) => update(i, { unitPrice: Number(e.target.value) })} /></td>
                     <td><input type="checkbox" checked={l.covered} onChange={(e) => update(i, { covered: e.target.checked })} /></td>
                     <td className="whitespace-nowrap">{money(l.covered ? 0 : l.qty * l.unitPrice)}</td>
-                    <td><button className="text-red-500" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>✕</button></td>
+                    <td><button className="text-danger" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>✕</button></td>
                   </tr>
                 ))}
               </tbody>

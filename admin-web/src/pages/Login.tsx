@@ -17,28 +17,19 @@ export default function Login() {
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-2">
-      <div className="relative hidden overflow-hidden bg-brand-band p-12 text-white lg:flex lg:flex-col lg:justify-end">
-        <div className="absolute -left-24 -top-24 h-96 w-96 rounded-full bg-brand-sky/30 blur-3xl" />
-        <div className="absolute bottom-10 right-10 h-64 w-64 rounded-full bg-brand/30 blur-3xl" />
-        <div className="relative max-w-md">
-          <h2 className="text-3xl font-semibold leading-snug">إدارة الصيانة والتأجير من مكان واحد</h2>
-          <p className="mt-3 text-white/80">البلاغات، الفنيين، العهد، الفواتير وعقود الإيجار — كل حاجة متابعة لحظة بلحظة.</p>
+    <div className="flex min-h-screen flex-col items-center justify-center bg-canvas-soft px-4 py-10">
+      <form onSubmit={submit} className="card w-full max-w-[380px] space-y-5 p-8 shadow-level-1">
+        <div>
+          <img src="/logo.png" alt="wecan" className="h-10 w-auto" />
+          <h1 className="mt-6 text-xl font-semibold text-ink">تسجيل الدخول</h1>
+          <p className="mt-1 text-sm text-ink-mute">لوحة إدارة الصيانة والتأجير</p>
         </div>
-      </div>
-      <div className="flex items-center justify-center bg-canvas-soft p-6">
-        <form onSubmit={submit} className="card w-full max-w-sm space-y-5 p-8 shadow-level-2">
-          <div className="text-center">
-            <img src="/logo.png" alt="wecan" className="mx-auto h-12 w-auto" />
-            <h1 className="mt-5 text-xl font-semibold text-ink">لوحة الإدارة</h1>
-            <p className="text-sm text-ink-mute">سجّل دخولك للمتابعة</p>
-          </div>
-          <Field label="الإيميل"><input className="input" type="email" dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoFocus /></Field>
-          <Field label="كلمة السر"><input className="input" type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
-          <ErrorBox error={error} />
-          <Button type="submit" className="w-full" loading={busy}>دخول</Button>
-        </form>
-      </div>
+        <Field label="الإيميل"><input className="input" type="email" dir="ltr" value={identifier} onChange={(e) => setIdentifier(e.target.value)} required autoFocus /></Field>
+        <Field label="كلمة السر"><input className="input" type="password" dir="ltr" value={password} onChange={(e) => setPassword(e.target.value)} required /></Field>
+        <ErrorBox error={error} />
+        <Button type="submit" className="w-full" loading={busy}>دخول</Button>
+      </form>
+      <p className="mt-6 text-xs text-ink-mute">wecan · your tech window</p>
     </div>
   );
 }

@@ -107,9 +107,9 @@ export default function TechnicianDetail() {
                 <li key={c.id} className="py-2">
                   <div className="flex justify-between">
                     <span>{cashTypeLabel[c.type]}</span>
-                    <span className={c.type === 'COLLECT' ? 'text-emerald-600' : 'text-red-600'}>{c.type === 'COLLECT' ? '+' : '−'}{money(c.amount)}</span>
+                    <span className={c.type === 'COLLECT' ? 'text-emerald-600' : 'text-danger'}>{c.type === 'COLLECT' ? '+' : '−'}{money(c.amount)}</span>
                   </div>
-                  <div className="text-xs text-slate-400">{dateTime(c.createdAt)} {c.invoice && `· فاتورة #${c.invoice.id}`}</div>
+                  <div className="text-xs text-ink-mute">{dateTime(c.createdAt)} {c.invoice && `· فاتورة #${c.invoice.id}`}</div>
                 </li>
               ))}
             </ul>

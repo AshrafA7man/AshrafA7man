@@ -1,30 +1,31 @@
 /** @type {import('tailwindcss').Config} */
-// القيم من DESIGN.md في أول الريبو
+// القيم من DESIGN.md في أول الريبو (مستوحى من Airtable: أبيض هادي، حبر غامق، اللون بس للمعنى)
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: { sans: ['"IBM Plex Sans Arabic"', 'system-ui', 'sans-serif'] },
       colors: {
-        brand: { DEFAULT: '#0b9eda', sky: '#66bee0', mist: '#9bcce2', ice: '#e6f4fb' },
-        primary: { DEFAULT: '#0a7fb5', deep: '#086896', press: '#06506f' },
-        ink: { DEFAULT: '#0d253d', secondary: '#273951', mute: '#64748d' },
-        canvas: { DEFAULT: '#ffffff', soft: '#f6f9fc' },
-        hairline: { DEFAULT: '#e3e8ee', input: '#a8c3de' },
-        shell: '#0d253d',
-        success: '#15803d',
-        warning: '#b45309',
-        danger: '#c81e4b',
-        progress: '#6d28d9',
+        // أزرق wecan: للروابط والصفحة المفتوحة بس، مش لكل حاجة
+        brand: { DEFAULT: '#0b9eda', sky: '#7cc4e4', mist: '#b9dcec', ice: '#eef6fb' },
+        primary: { DEFAULT: '#0a6fa3', deep: '#085a85', press: '#06466a' },
+        // الحبر: النصوص والزراير الأساسية
+        ink: { DEFAULT: '#181d26', secondary: '#3d434d', mute: '#6b717c', hover: '#2b313c' },
+        canvas: { DEFAULT: '#ffffff', soft: '#f6f7f9' },
+        hairline: { DEFAULT: '#e5e7eb', input: '#cfd3da' },
+        shell: '#181d26',
+        // ألوان الحالات (هادية بس واضحة، تباين AA على الأبيض وعلى خلفيتها الفاتحة)
+        success: '#1f7a3d',
+        warning: '#9a5b00',
+        danger: '#b4232f',
+        progress: '#5b4bb7',
         chart: { 1: '#0b9eda', 2: '#e07a1f' },
-        // أسماء قديمة مستخدمة في الصفحات: بتشاور على ألوان wecan
       },
-      borderRadius: { lg: '12px', xl: '16px' },
+      borderRadius: { lg: '10px', xl: '12px' },
       boxShadow: {
-        'level-1': '0 1px 3px rgba(0,55,112,0.08)',
-        'level-2': '0 8px 24px rgba(0,55,112,0.08), 0 2px 6px rgba(0,55,112,0.04)',
+        'level-1': '0 1px 2px rgba(24,29,38,0.04)',
+        'level-2': '0 12px 32px rgba(24,29,38,0.10), 0 2px 6px rgba(24,29,38,0.05)',
       },
-      backgroundImage: { 'brand-band': 'linear-gradient(135deg, #0d253d 0%, #0a7fb5 55%, #66bee0 100%)' },
     },
   },
   plugins: [],

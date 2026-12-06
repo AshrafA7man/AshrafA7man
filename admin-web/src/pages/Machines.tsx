@@ -44,7 +44,7 @@ export default function Machines() {
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>
                     <td><Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge></td>
                     <td className="text-xs">
-                      {m.ownership === 'WARRANTY' && m.warrantyEnd && (m.underWarranty ? `حتى ${date(m.warrantyEnd)}` : <span className="text-red-600">منتهي</span>)}
+                      {m.ownership === 'WARRANTY' && m.warrantyEnd && (m.underWarranty ? `حتى ${date(m.warrantyEnd)}` : <span className="text-danger">منتهي</span>)}
                       {m.ownership === 'RENTAL' && m.contract && `${Number(m.contract.baseFee)} ج.م / ${m.contract.baseCopies} نسخة`}
                     </td>
                     <td className="text-xs text-ink-mute">{date(m.createdAt)}</td>

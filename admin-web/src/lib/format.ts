@@ -1,13 +1,13 @@
 export const money = (v: string | number | null | undefined) =>
-  `${Number(v ?? 0).toLocaleString('ar-EG', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ج.م`;
+  `${Number(v ?? 0).toLocaleString('ar-EG-u-nu-latn', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ج.م`;
 
-export const num = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('ar-EG');
+export const num = (v: number | null | undefined) => Number(v ?? 0).toLocaleString('ar-EG-u-nu-latn');
 
 export const date = (v?: string | null) =>
-  v ? new Date(v).toLocaleDateString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
+  v ? new Date(v).toLocaleDateString('ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric' }) : '—';
 
 export const dateTime = (v?: string | null) =>
-  v ? new Date(v).toLocaleString('ar-EG', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  v ? new Date(v).toLocaleString('ar-EG-u-nu-latn', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
 
 /** تاريخ بصيغة yyyy-mm-dd لحقول input[type=date] */
 export const isoDate = (v?: string | Date | null) => {

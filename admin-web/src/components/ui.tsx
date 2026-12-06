@@ -8,8 +8,8 @@ const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).jo
 // ---------- Button ----------
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'success';
 const variants: Record<Variant, string> = {
-  primary: 'bg-primary text-white hover:bg-primary-deep active:bg-primary-press disabled:bg-brand-mist',
-  secondary: 'border border-hairline bg-white text-ink hover:border-hairline-input hover:bg-canvas-soft disabled:text-ink-mute',
+  primary: 'bg-ink text-white hover:bg-ink-hover disabled:bg-ink-mute/40',
+  secondary: 'border border-hairline-input bg-white text-ink hover:bg-canvas-soft disabled:text-ink-mute',
   danger: 'bg-danger text-white hover:brightness-95 disabled:opacity-50',
   success: 'bg-success text-white hover:brightness-95 disabled:opacity-50',
   ghost: 'text-ink-secondary hover:bg-canvas-soft',
@@ -23,8 +23,8 @@ export function Button({
       {...rest}
       disabled={disabled || loading}
       className={cx(
-        'inline-flex items-center justify-center gap-2 rounded-full font-medium transition disabled:cursor-not-allowed',
-        size === 'sm' ? 'px-3 py-1 text-xs' : 'px-4 py-2 text-sm',
+        'inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition disabled:cursor-not-allowed',
+        size === 'sm' ? 'h-8 px-3 text-[13px]' : 'h-9 px-3.5 text-sm',
         variants[variant],
         className,
       )}
@@ -37,15 +37,23 @@ export function Button({
 
 // ---------- Badge ----------
 const tones: Record<Tone, string> = {
-  gray: 'bg-ink-mute/10 text-ink-mute',
-  blue: 'bg-primary/10 text-primary',
-  amber: 'bg-warning/10 text-warning',
-  green: 'bg-success/10 text-success',
-  red: 'bg-danger/10 text-danger',
-  violet: 'bg-progress/10 text-progress',
+  gray: 'bg-canvas-soft text-ink-secondary ring-hairline',
+  blue: 'bg-brand-ice text-primary ring-primary/15',
+  amber: 'bg-[#fdf4e3] text-warning ring-warning/15',
+  green: 'bg-[#eaf5ee] text-success ring-success/15',
+  red: 'bg-[#fcecee] text-danger ring-danger/15',
+  violet: 'bg-[#f0eefa] text-progress ring-progress/15',
+};
+const dots: Record<Tone, string> = {
+  gray: 'bg-ink-mute', blue: 'bg-primary', amber: 'bg-warning', green: 'bg-success', red: 'bg-danger', violet: 'bg-progress',
 };
 export function Badge({ tone = 'gray', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={cx('inline-flex items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium', tones[tone])}>{children}</span>;
+  return (
+    <span className={cx('inline-flex items-center gap-1.5 whitespace-nowrap rounded-md px-2 py-0.5 text-[12px] font-medium ring-1 ring-inset', tones[tone])}>
+      <span className={cx('h-1.5 w-1.5 rounded-full', dots[tone])} />
+      {children}
+    </span>
+  );
 }
 
 // ---------- Layout bits ----------
@@ -53,22 +61,22 @@ export function Card({ title, actions, children, className }: { title?: ReactNod
   return (
     <section className={cx('card', className)}>
       {(title || actions) && (
-        <header className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-5 py-3.5">
+        <header className="flex flex-wrap items-center justify-between gap-2 px-5 pb-1 pt-4">
           <h2 className="text-[15px] font-semibold text-ink">{title}</h2>
           <div className="flex flex-wrap gap-2">{actions}</div>
         </header>
       )}
-      <div className="p-5">{children}</div>
+      <div className={title || actions ? 'px-5 pb-5 pt-3' : 'p-5'}>{children}</div>
     </section>
   );
 }
 
 export function PageHeader({ title, subtitle, actions }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[22px] font-semibold text-ink">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-ink-mute">{subtitle}</p>}
+        <h1 className="text-2xl font-semibold leading-tight text-ink">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-ink-mute">{subtitle}</p>}
       </div>
       <div className="flex flex-wrap gap-2">{actions}</div>
     </div>
@@ -84,12 +92,12 @@ export function Loading() {
 }
 
 export function Empty({ children = 'لا توجد بيانات' }: { children?: ReactNode }) {
-  return <div className="py-12 text-center text-sm text-slate-400">{children}</div>;
+  return <div className="py-12 text-center text-sm text-ink-mute">{children}</div>;
 }
 
 export function ErrorBox({ error }: { error: unknown }) {
   if (!error) return null;
-  return <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{(error as Error).message}</div>;
+  return <div className="rounded-lg border border-danger/20 bg-[#fcecee] px-3 py-2 text-sm text-danger">{(error as Error).message}</div>;
 }
 
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
@@ -97,16 +105,16 @@ export function Field({ label, children, hint }: { label: string; children: Reac
     <label className="block">
       <span className="label">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-ink-mute">{hint}</span>}
     </label>
   );
 }
 
 export function InfoRow({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="flex justify-between gap-4 border-b border-hairline py-2 text-sm last:border-0">
+    <div className="flex justify-between gap-4 border-b border-hairline py-2.5 text-sm last:border-0">
       <span className="text-ink-mute">{label}</span>
-      <span className="text-left font-medium">{children}</span>
+      <span className="text-left font-medium text-ink">{children}</span>
     </div>
   );
 }
@@ -123,14 +131,10 @@ export function Pagination({ page, pages, onChange }: { page: number; pages: num
 }
 
 export function StatCard({ label, value, tone = 'blue', onClick, hint }: { label: string; value: ReactNode; tone?: Tone; onClick?: () => void; hint?: ReactNode }) {
-  const accent: Record<Tone, string> = {
-    gray: 'bg-ink-mute', blue: 'bg-brand', amber: 'bg-warning', green: 'bg-success', red: 'bg-danger', violet: 'bg-progress',
-  };
   return (
-    <button onClick={onClick} disabled={!onClick} className="card relative overflow-hidden p-4 text-right transition enabled:hover:shadow-level-2">
-      <span className={cx('absolute inset-y-0 right-0 w-1', accent[tone])} />
-      <div className="text-[13px] text-ink-mute">{label}</div>
-      <div className="num mt-1 text-[26px] font-semibold leading-tight text-ink">{value}</div>
+    <button onClick={onClick} disabled={!onClick} className="card p-4 text-right transition enabled:hover:border-hairline-input enabled:hover:bg-canvas-soft">
+      <div className="flex items-center gap-2 text-[13px] text-ink-mute"><span className={cx('h-1.5 w-1.5 rounded-full', dots[tone])} />{label}</div>
+      <div className="num mt-1.5 text-2xl font-semibold leading-tight text-ink">{value}</div>
       {hint && <div className="mt-1 text-xs text-ink-mute">{hint}</div>}
     </button>
   );
@@ -146,13 +150,13 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-shell/40 p-4 pt-16" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-shell/30 p-4 pt-16" onMouseDown={onClose}>
       <div className={cx('card w-full shadow-level-2', wide ? 'max-w-3xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
-        <header className="flex items-center justify-between border-b border-hairline px-4 py-3">
-          <h3 className="font-semibold">{title}</h3>
-          <button onClick={onClose} className="rounded p-1 text-slate-400 hover:bg-slate-100" aria-label="إغلاق">✕</button>
+        <header className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
+          <h3 className="text-base font-semibold">{title}</h3>
+          <button onClick={onClose} className="rounded-md p-1.5 text-ink-mute hover:bg-canvas-soft hover:text-ink" aria-label="إغلاق">✕</button>
         </header>
-        <div className="p-4">{children}</div>
+        <div className="p-5">{children}</div>
       </div>
     </div>
   );
@@ -175,7 +179,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="fixed bottom-4 left-4 z-[60] flex flex-col gap-2">
         {items.map((t) => (
-          <div key={t.id} className={cx('rounded-full px-5 py-2.5 text-sm text-white shadow-level-2', t.error ? 'bg-danger' : 'bg-ink')}>{t.text}</div>
+          <div key={t.id} className={cx('rounded-lg px-4 py-2.5 text-sm text-white shadow-level-2', t.error ? 'bg-danger' : 'bg-ink')}>{t.text}</div>
         ))}
       </div>
     </ToastCtx.Provider>

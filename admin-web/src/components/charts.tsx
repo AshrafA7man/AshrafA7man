@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-const num = (v: number) => v.toLocaleString('ar-EG');
+const num = (v: number) => v.toLocaleString('ar-EG-u-nu-latn');
 
 export interface Series { name: string; color: string }
 
@@ -54,8 +54,8 @@ export function GroupedBarChart({
           <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label={series.map((s) => s.name).join(' و ')}>
             {ticks.map((t) => (
               <g key={t}>
-                <line x1={padL} x2={W - 8} y1={y(t)} y2={y(t)} stroke="#e3e8ee" strokeWidth={1} />
-                <text x={padL - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill="#64748d" className="num">{num(t)}</text>
+                <line x1={padL} x2={W - 8} y1={y(t)} y2={y(t)} stroke="#e5e7eb" strokeWidth={1} />
+                <text x={padL - 6} y={y(t) + 4} textAnchor="end" fontSize={11} fill="#6b717c" className="num">{num(t)}</text>
               </g>
             ))}
             {data.map((d, i) => {
@@ -63,19 +63,19 @@ export function GroupedBarChart({
               const inner = barW * series.length + gap * (series.length - 1);
               return (
                 <g key={d.label} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
-                  <rect x={gx} y={padT} width={groupW} height={plotH} fill={hover === i ? '#e6f4fb' : 'transparent'} />
+                  <rect x={gx} y={padT} width={groupW} height={plotH} fill={hover === i ? '#f6f7f9' : 'transparent'} />
                   {d.values.map((v, si) => {
                     const x = gx + (groupW - inner) / 2 + si * (barW + gap);
                     const h = Math.max(0, padT + plotH - y(v));
                     return h > 0 ? <path key={si} d={roundedTop(x, y(v), barW, h, Math.min(4, barW / 2))} fill={series[si].color} /> : null;
                   })}
                   {i % labelEvery === 0 && (
-                    <text x={gx + groupW / 2} y={H - 8} textAnchor="middle" fontSize={11} fill="#64748d">{formatLabel(d.label)}</text>
+                    <text x={gx + groupW / 2} y={H - 8} textAnchor="middle" fontSize={11} fill="#6b717c">{formatLabel(d.label)}</text>
                   )}
                 </g>
               );
             })}
-            <line x1={padL} x2={W - 8} y1={padT + plotH} y2={padT + plotH} stroke="#a8c3de" strokeWidth={1} />
+            <line x1={padL} x2={W - 8} y1={padT + plotH} y2={padT + plotH} stroke="#cfd3da" strokeWidth={1} />
           </svg>
           {hover !== null && (
             <div

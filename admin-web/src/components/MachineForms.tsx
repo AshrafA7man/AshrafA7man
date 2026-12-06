@@ -45,7 +45,7 @@ export function OwnershipFields({
   }
   if (ownership === 'RENTAL') {
     return (
-      <div className="grid gap-3 rounded-lg bg-violet-50/60 p-3 sm:grid-cols-2">
+      <div className="grid gap-3 rounded-lg bg-[#f0eefa] p-3 sm:grid-cols-2">
         <Field label="المبلغ الثابت شهرياً (ج.م) *"><input type="number" min={0} step="0.01" className="input" required {...c('baseFee')} /></Field>
         <Field label="عدد النسخ الأساسي *" hint="النسخ اللي المبلغ الثابت بيغطيها"><input type="number" min={0} className="input" required {...c('baseCopies')} /></Field>
         <Field label="سعر النسخة الزيادة (ج.م) *"><input type="number" min={0} step="0.0001" className="input" required {...c('extraCopyPrice')} /></Field>

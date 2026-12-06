@@ -32,14 +32,14 @@ export default function TicketDetail() {
           <>
             <Button variant="secondary" onClick={() => setModal('note')}>إضافة ملاحظة</Button>
             {isOpen && <Button variant="secondary" onClick={() => setModal('invoice')}>فاتورة جديدة</Button>}
-            {isOpen && <Button variant="success" onClick={() => setModal('close')}>إغلاق يدوي</Button>}
-            {isOpen && <Button variant="danger" onClick={() => setModal('cancel')}>إلغاء</Button>}
+            {isOpen && <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('cancel')}>إلغاء البلاغ</Button>}
+            {isOpen && <Button onClick={() => setModal('close')}>إغلاق يدوي</Button>}
           </>
         }
       />
 
       {t.status === 'DONE' && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="mb-4 rounded-lg border border-warning/20 bg-[#fdf4e3] px-4 py-3 text-sm text-warning">
           الفني أنهى العمل وبعت الفاتورة، والبلاغ في انتظار ضغط العميل على "إتمام وموافقة". تقدر تقفله يدوياً لو العميل مأكّدش.
         </div>
       )}
@@ -89,7 +89,7 @@ export default function TicketDetail() {
                     {e.fromStatus !== e.toStatus && e.toStatus && <> ← <Badge tone={ticketStatusTone[e.toStatus]}>{ticketStatusLabel[e.toStatus]}</Badge></>}
                   </div>
                   {e.note && <div className="text-sm text-ink-secondary">{e.note}</div>}
-                  <div className="text-xs text-slate-400">{dateTime(e.createdAt)}</div>
+                  <div className="text-xs text-ink-mute">{dateTime(e.createdAt)}</div>
                 </li>
               ))}
             </ol>
@@ -98,7 +98,7 @@ export default function TicketDetail() {
 
         <div className="space-y-4">
           <Card title="الفني">
-            <div className="mb-3 text-sm">{t.technician ? <b>{t.technician.name}</b> : <span className="text-red-600">لم يتم التعيين</span>}</div>
+            <div className="mb-3 text-sm">{t.technician ? <b>{t.technician.name}</b> : <span className="text-danger">لم يتم التعيين</span>}</div>
             {!isOpen ? (
               <p className="text-xs text-ink-mute">البلاغ {ticketStatusLabel[t.status]}، ومينفعش يتعيّن له فني.</p>
             ) : !techs ? <Loading /> : (() => {

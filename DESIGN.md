@@ -79,3 +79,28 @@ dashboard header) — not through decoration everywhere.
 - Do use the full wecan logo on login screens and the sidebar; the X mark alone for icons.
 - Don't place `brand` (#0b9eda) text on white (low contrast) — use `primary` for text.
 - Don't introduce new accent colours outside this file.
+
+## Admin web — v2 (Airtable-inspired, replaces the Stripe look on the web panel)
+
+Source: `designs/airtable.md` from the awesome-design-md skill (MIT). Sober workflow software: white canvas, dark-ink type, colour only where it carries meaning. The mobile apps still use v1 above until they are restyled.
+
+colors (admin-web/tailwind.config.js):
+  ink: "#181d26"            # text, primary buttons (dark ink, not blue)
+  ink-secondary: "#3d434d"
+  ink-mute: "#6b717c"       # labels, hints
+  canvas: "#ffffff"         # cards, sidebar, header
+  canvas-soft: "#f6f7f9"    # page background, hover rows
+  hairline: "#e5e7eb"       # borders, dividers
+  hairline-input: "#cfd3da"
+  primary: "#0a6fa3"        # links and the active nav icon only
+  brand: "#0b9eda"          # wecan logo blue: active nav bar, chart series 1
+  success: "#1f7a3d"  warning: "#9a5b00"  danger: "#b4232f"
+  status badges: soft tint background + 1px inset ring + coloured dot (e.g. danger on #fcecee)
+
+rules:
+  - Light sidebar (white, hairline border) with the logo straight on it; active item = soft grey fill, ink text, blue icon, 3px brand bar on the inner edge.
+  - Buttons 8px radius, 36px high. Primary = ink; secondary = white with hairline-input border; destructive page actions are ghost buttons in danger text, solid red only inside confirm dialogs.
+  - Cards: 12px radius, hairline border, no shadow; headers without a divider line.
+  - No gradients, no emoji, no coloured side-stripes on cards.
+  - The one signature element: the ticket pipeline on the home page (جديد ← معيّن لفني ← جاري العمل ← بانتظار العميل). It is a real sequence, each stage links to its filtered list, and only the "جديد" stage turns red when it has tickets.
+  - Figures use Western digits (`ar-EG-u-nu-latn`) so 0 never renders as a dot and numbers match phones and serials; zero counts read "لا يوجد".

@@ -37,7 +37,7 @@ export default function Customers() {
                   const pending = c.machines.filter((m) => m.status === 'PENDING').length;
                   return (
                     <tr key={c.id}>
-                      <td><Link className="font-medium text-primary" to={`/customers/${c.id}`}>{c.name}</Link>{c.companyName && <div className="text-xs text-slate-400">{c.companyName}</div>}</td>
+                      <td><Link className="font-medium text-primary" to={`/customers/${c.id}`}>{c.name}</Link>{c.companyName && <div className="text-xs text-ink-mute">{c.companyName}</div>}</td>
                       <td>{c.customerType ? <Badge tone={customerTypeTone[c.customerType]}>{customerTypeText(c.customerType, c.customerTypeOther)}</Badge> : <span className="text-ink-mute">—</span>}</td>
                       <td dir="ltr" className="text-right">{c.phone}</td>
                       <td>{c._count.machines} {pending > 0 && <Badge tone="amber">{pending} قيد المراجعة</Badge>}</td>

@@ -47,8 +47,8 @@ function BellMenu() {
   const read = useAction((id: number) => api(`/notifications/${id}/read`, { method: 'POST' }));
   return (
     <div className="relative">
-      <button onClick={() => setOpen(!open)} className="relative rounded-full p-2 text-ink-secondary hover:bg-canvas-soft" aria-label="الإشعارات">
-        <Bell size={20} strokeWidth={1.75} />
+      <button onClick={() => setOpen(!open)} className="relative rounded-lg p-2 text-ink-secondary hover:bg-canvas-soft" aria-label="الإشعارات">
+        <Bell size={18} strokeWidth={1.75} />
         {!!data?.unread && (
           <span className="num absolute -top-0.5 -left-0.5 min-w-5 rounded-full bg-danger px-1 text-center text-[11px] font-semibold text-white">{data.unread}</span>
         )}
@@ -57,12 +57,12 @@ function BellMenu() {
         <>
           <div className="fixed inset-0 z-30" onClick={() => setOpen(false)} />
           <div className="card absolute left-0 z-40 mt-2 w-80 max-w-[90vw] overflow-hidden shadow-level-2">
-            <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
+            <div className="flex items-center justify-between border-b border-hairline px-4 py-2.5">
               <span className="font-semibold">الإشعارات</span>
               {!!data?.unread && <button className="text-xs font-medium text-primary" onClick={() => readAll.mutate(undefined)}>تعليم الكل كمقروء</button>}
             </div>
             <div className="max-h-96 overflow-y-auto">
-              {data?.items.length === 0 && <div className="p-6 text-center text-sm text-slate-400">لا توجد إشعارات</div>}
+              {data?.items.length === 0 && <div className="p-6 text-center text-sm text-ink-mute">لا توجد إشعارات</div>}
               {data?.items.map((n) => (
                 <button
                   key={n.id}
@@ -71,11 +71,11 @@ function BellMenu() {
                     const t = targetOf(n);
                     if (t) { nav(t); setOpen(false); }
                   }}
-                  className={`block w-full border-b border-slate-50 px-3 py-2 text-right hover:bg-canvas-soft ${n.read ? '' : 'bg-brand-ice'}`}
+                  className={`block w-full border-b border-hairline px-4 py-2.5 text-right last:border-0 hover:bg-canvas-soft ${n.read ? '' : 'bg-brand-ice/60'}`}
                 >
                   <div className="text-sm font-medium">{n.title}</div>
                   <div className="text-xs text-ink-mute">{n.body}</div>
-                  <div className="mt-0.5 text-[11px] text-slate-400">{dateTime(n.createdAt)}</div>
+                  <div className="mt-0.5 text-[11px] text-ink-mute">{dateTime(n.createdAt)}</div>
                 </button>
               ))}
             </div>
@@ -94,15 +94,14 @@ export default function Layout({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-screen lg:flex">
-      <aside className={`no-print fixed inset-y-0 right-0 z-40 flex w-64 transform flex-col bg-shell text-white/80 transition lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${menu ? 'translate-x-0' : 'translate-x-full'}`}>
-        <div className="m-3 rounded-lg bg-white px-4 py-3">
-          <img src="/logo.png" alt="wecan" className="mx-auto h-9 w-auto" />
-          <div className="mt-1 text-center text-[11px] font-medium text-ink-mute">نظام الصيانة والتأجير</div>
+      <aside className={`no-print fixed inset-y-0 right-0 z-40 flex w-60 transform flex-col border-l border-hairline bg-white transition lg:sticky lg:top-0 lg:h-screen lg:translate-x-0 ${menu ? 'translate-x-0' : 'translate-x-full'}`}>
+        <div className="flex h-16 items-center gap-3 px-5">
+          <img src="/logo.png" alt="wecan" className="h-8 w-auto" />
         </div>
-        <nav className="flex-1 space-y-0.5 overflow-y-auto px-3 pb-4">
+        <nav className="flex-1 overflow-y-auto px-3 pb-6">
           {nav.map((n, i) =>
             'section' in n ? (
-              <div key={i} className="px-3 pb-1 pt-4 text-[11px] font-semibold text-white/40">{n.section}</div>
+              <div key={i} className="px-3 pb-1.5 pt-5 text-[12px] text-ink-mute">{n.section}</div>
             ) : (
               <NavLink
                 key={n.to}
@@ -110,31 +109,40 @@ export default function Layout({ children }: { children: ReactNode }) {
                 end={'end' in n ? n.end : undefined}
                 onClick={() => setMenu(false)}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition ${isActive ? 'bg-white/10 font-medium text-white shadow-[inset_-3px_0_0_#0b9eda]' : 'hover:bg-white/5 hover:text-white'}`}
+                  `group relative flex items-center gap-3 rounded-lg px-3 py-[7px] text-sm transition ${isActive ? 'bg-canvas-soft font-medium text-ink' : 'text-ink-secondary hover:bg-canvas-soft hover:text-ink'}`}
               >
-                <n.Icon size={18} strokeWidth={1.75} />
-                <span className="flex-1">{n.label}</span>
-                {'badge' in n && badges[n.badge] > 0 && <span className="num rounded-full bg-danger px-2 text-xs font-semibold text-white">{badges[n.badge]}</span>}
+                {({ isActive }) => (
+                  <>
+                    {isActive && <span className="absolute inset-y-1.5 -right-3 w-[3px] rounded-l bg-brand" />}
+                    <n.Icon size={17} strokeWidth={1.75} className={isActive ? 'text-primary' : 'text-ink-mute group-hover:text-ink-secondary'} />
+                    <span className="flex-1">{n.label}</span>
+                    {'badge' in n && badges[n.badge] > 0 && (
+                      <span className="num min-w-5 rounded-md bg-[#fcecee] px-1.5 text-center text-xs font-semibold text-danger">{badges[n.badge]}</span>
+                    )}
+                  </>
+                )}
               </NavLink>
             ),
           )}
         </nav>
+        <div className="border-t border-hairline px-5 py-3 text-[12px] text-ink-mute">نظام الصيانة والتأجير</div>
       </aside>
       {menu && <div className="fixed inset-0 z-30 bg-ink/30 lg:hidden" onClick={() => setMenu(false)} />}
 
       <div className="min-w-0 flex-1">
-        <header className="no-print sticky top-0 z-20 flex h-16 items-center justify-between border-b border-hairline bg-white/90 px-4 backdrop-blur sm:px-6">
-          <button className="rounded-full p-2 text-ink-secondary hover:bg-canvas-soft lg:hidden" onClick={() => setMenu(true)} aria-label="القائمة"><Menu size={22} /></button>
-          <img src="/logo.png" alt="wecan" className="h-7 w-auto lg:hidden" />
+        <header className="no-print sticky top-0 z-20 flex h-14 items-center justify-between border-b border-hairline bg-white/95 px-4 backdrop-blur sm:px-8">
+          <button className="rounded-lg p-2 text-ink-secondary hover:bg-canvas-soft lg:hidden" onClick={() => setMenu(true)} aria-label="القائمة"><Menu size={20} /></button>
+          <img src="/logo.png" alt="wecan" className="h-6 w-auto lg:hidden" />
           <div className="hidden lg:block" />
           <div className="flex items-center gap-1">
             <BellMenu />
-            <span className="mx-2 hidden h-8 w-8 items-center justify-center rounded-full bg-brand-ice text-sm font-semibold text-primary sm:flex">{user?.name?.slice(0, 1)}</span>
-            <span className="hidden text-sm text-ink-secondary sm:inline">{user?.name}</span>
-            <button onClick={logout} className="mr-1 rounded-full p-2 text-ink-mute hover:bg-canvas-soft hover:text-danger" aria-label="خروج" title="خروج"><LogOut size={18} /></button>
+            <div className="mx-2 hidden h-6 w-px bg-hairline sm:block" />
+            <span className="hidden h-7 w-7 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white sm:flex">{user?.name?.slice(0, 1)}</span>
+            <span className="mr-2 hidden text-sm text-ink-secondary sm:inline">{user?.name}</span>
+            <button onClick={logout} className="mr-2 rounded-lg p-2 text-ink-mute hover:bg-canvas-soft hover:text-danger" aria-label="خروج" title="خروج"><LogOut size={17} /></button>
           </div>
         </header>
-        <main className="mx-auto max-w-7xl p-4 sm:p-6">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-8 sm:py-8">{children}</main>
       </div>
     </div>
   );

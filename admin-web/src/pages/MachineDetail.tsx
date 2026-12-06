@@ -31,7 +31,7 @@ export default function MachineDetail() {
         actions={
           <>
             {(m.status === 'PENDING' || m.status === 'REJECTED') && <Button variant="success" onClick={() => setModal('approve')}>موافقة</Button>}
-            {m.status === 'PENDING' && <Button variant="danger" onClick={() => setModal('reject')}>رفض</Button>}
+            {m.status === 'PENDING' && <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('reject')}>رفض</Button>}
             {m.status === 'ACTIVE' && <Button onClick={() => setModal('ticket')}>بلاغ جديد</Button>}
             {m.status === 'ACTIVE' && m.ownership === 'RENTAL' && <Button variant="secondary" onClick={() => nav(`/rental-billing?machineId=${m.id}`)}>فاتورة إيجار</Button>}
             <Button variant="secondary" onClick={() => setModal('reading')}>قراءة عداد</Button>
@@ -42,11 +42,11 @@ export default function MachineDetail() {
         }
       />
       {m.status === 'PENDING' && (
-        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+        <div className="mb-4 rounded-lg border border-warning/20 bg-[#fdf4e3] px-4 py-3 text-sm text-warning">
           العميل سجّل الماكينة كـ <b>{ownershipLabel[m.ownership]}</b>. راجع ورقة التست والبيانات، وبعدين وافق ({m.ownership === 'RENTAL' ? 'هتدخل بيانات عقد الإيجار' : 'هتدخل تواريخ الضمان'}) أو ارفض.
         </div>
       )}
-      {m.status === 'REJECTED' && m.rejectReason && <div className="mb-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">سبب الرفض: {m.rejectReason}</div>}
+      {m.status === 'REJECTED' && m.rejectReason && <div className="mb-4 rounded-lg bg-[#fcecee] px-4 py-3 text-sm text-danger">سبب الرفض: {m.rejectReason}</div>}
 
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4">

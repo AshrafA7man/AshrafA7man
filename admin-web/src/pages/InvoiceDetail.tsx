@@ -22,7 +22,7 @@ export default function InvoiceDetail() {
           <div className="no-print flex gap-2">
             <Button variant="secondary" onClick={() => window.print()}>طباعة</Button>
             {inv.status === 'UNPAID' && <Button variant="success" onClick={() => setModal('pay')}>تسجيل الدفع</Button>}
-            {inv.status !== 'CANCELLED' && <Button variant="danger" onClick={() => setModal('cancel')}>إلغاء الفاتورة</Button>}
+            {inv.status !== 'CANCELLED' && <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('cancel')}>إلغاء الفاتورة</Button>}
           </div>
         }
       />
@@ -72,7 +72,7 @@ export default function InvoiceDetail() {
           {Number(inv.discount) > 0 && <div className="flex justify-between"><span>الخصم</span><span>− {money(inv.discount)}</span></div>}
           <div className="flex justify-between border-t border-hairline pt-2 text-lg font-bold"><span>الإجمالي</span><span>{money(inv.total)}</span></div>
           {inv.type === 'SERVICE' && inv.status !== 'CANCELLED' && (
-            <div className={`text-xs ${inv.customerApprovedAt ? 'text-emerald-600' : 'text-amber-600'}`}>
+            <div className={`text-xs ${inv.customerApprovedAt ? 'text-emerald-600' : 'text-warning'}`}>
               {inv.customerApprovedAt ? `وافق العميل ${dateTime(inv.customerApprovedAt)}` : 'في انتظار موافقة العميل'}
             </div>
           )}

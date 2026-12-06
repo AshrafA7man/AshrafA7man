@@ -8,7 +8,7 @@ import type { CustomerType, TicketStatus, TicketType } from '../lib/types';
 
 const RANGES = [7, 30, 90];
 
-const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('ar-EG', { day: 'numeric', month: 'short' });
+const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
 const hours = (h: number | null) => (h === null ? '—' : h < 24 ? `${num(h)} ساعة` : `${num(Math.round((h / 24) * 10) / 10)} يوم`);
 
 export default function Reports() {
