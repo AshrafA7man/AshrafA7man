@@ -151,6 +151,10 @@ describe('دورة العمل الكاملة', () => {
       .send({ technicianId: techId, lines: [{ itemId, qty: 5 }] }).expect(201);
     const mine = await http.get('/api/custody/me').set(auth(techToken)).expect(200);
     expect(mine.body[0].qty).toBe(5);
+    const summary = await http.get('/api/custody/summary').set(auth(adminToken)).expect(200);
+    expect(summary.body[0].totalQty).toBe(5);
+    expect(summary.body[0].value).toBe(2500);
+    await http.get('/api/custody/summary').set(auth(techToken)).expect(403);
     expect((await prisma.item.findUnique({ where: { id: itemId } }))!.warehouseQty).toBe(5);
   });
 

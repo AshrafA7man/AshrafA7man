@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import CustodyModal from '../components/CustodyModal';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../components/ui';
 import { api } from '../lib/api';
 import { money, num } from '../lib/format';
@@ -13,10 +14,11 @@ export default function Items() {
   const { data, isLoading } = useApi<Item[]>('/items', { search, kind, includeInactive: showInactive ? 'true' : undefined });
   const [editing, setEditing] = useState<Item | 'new' | null>(null);
   const [stock, setStock] = useState<Item | null>(null);
+  const [issue, setIssue] = useState<Item | null>(null);
 
   return (
     <>
-      <PageHeader title="المخزن" subtitle="قطع الغيار والحبر" actions={<Button onClick={() => setEditing('new')}>+ صنف جديد</Button>} />
+      <PageHeader title="المخزن" subtitle="قطع الغيار والحبر. ضيف الصنف ورصيده، وبعدين اصرفه للفنيين" actions={<Button onClick={() => setEditing('new')}>+ صنف جديد</Button>} />
       <Card>
         <div className="mb-4 flex flex-wrap gap-2">
           <input className="input max-w-xs" placeholder="بحث بالاسم أو الكود" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -40,6 +42,7 @@ export default function Items() {
                     <td><Badge tone={i.warehouseQty === 0 ? 'red' : i.warehouseQty <= 5 ? 'amber' : 'green'}>{num(i.warehouseQty)} {i.unit}</Badge></td>
                     <td>{num(i.inCustodyQty)}</td>
                     <td className="whitespace-nowrap">
+                      <Button size="sm" onClick={() => setIssue(i)} disabled={!i.active || i.warehouseQty <= 0}>صرف لفني</Button>{' '}
                       <Button size="sm" variant="secondary" onClick={() => setStock(i)}>رصيد</Button>{' '}
                       <Button size="sm" variant="ghost" onClick={() => setEditing(i)}>تعديل</Button>
                     </td>
@@ -52,6 +55,7 @@ export default function Items() {
       </Card>
       <ItemModal open={!!editing} onClose={() => setEditing(null)} item={editing === 'new' ? undefined : editing ?? undefined} />
       <StockModal item={stock} onClose={() => setStock(null)} />
+      <CustodyModal open={!!issue} onClose={() => setIssue(null)} mode="issue" initialItemId={issue?.id} />
     </>
   );
 }

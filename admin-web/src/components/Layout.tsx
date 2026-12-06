@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, Package, Printer, Receipt, TrendingUp, Users, Wallet, Wrench,
+  BarChart3, Bell, ClipboardList, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, Package, Printer, Receipt, TrendingUp, Users, Wallet, Wrench,
 } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -19,6 +19,7 @@ const nav = [
   { to: '/map', label: 'مواقع الفنيين', Icon: MapPin },
   { section: 'المالية والمخزن' },
   { to: '/items', label: 'المخزن', Icon: Package },
+  { to: '/custody', label: 'العهد', Icon: ClipboardList },
   { to: '/invoices', label: 'الفواتير', Icon: Receipt },
   { to: '/rental-billing', label: 'فواتير الإيجار', Icon: TrendingUp },
   { to: '/cash', label: 'النقدية مع الفنيين', Icon: Wallet },

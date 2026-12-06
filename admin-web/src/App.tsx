@@ -4,6 +4,7 @@ import { Loading } from './components/ui';
 import { useAuth } from './lib/auth';
 import Broadcast from './pages/Broadcast';
 import CashPage from './pages/Cash';
+import Custody from './pages/Custody';
 import CustomerDetail from './pages/CustomerDetail';
 import Customers from './pages/Customers';
 import Dashboard from './pages/Dashboard';
@@ -38,6 +39,7 @@ export default function App() {
         <Route path="/technicians" element={<Technicians />} />
         <Route path="/technicians/:id" element={<TechnicianDetail />} />
         <Route path="/items" element={<Items />} />
+        <Route path="/custody" element={<Custody />} />
         <Route path="/invoices" element={<Invoices />} />
         <Route path="/invoices/:id" element={<InvoiceDetail />} />
         <Route path="/rental-billing" element={<RentalBilling />} />
