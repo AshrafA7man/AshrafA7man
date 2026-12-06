@@ -44,8 +44,20 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter analyze --no-fatal-infos
+      - name: Signing key
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/wecan.jks"
+            echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/wecan.jks" >> "$GITHUB_ENV"
+            echo "توقيع ثابت: مفعّل"
+          else
+            echo "::warning::مفيش مفتاح توقيع ثابت (ANDROID_KEYSTORE_B64)، كل نسخة هتحتاج مسح القديمة قبل التسطيب"
+          fi
       - name: Build APK
         env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           API_URL: ${{ inputs.api_url || vars.API_URL || 'https://srv1781090.hstgr.cloud' }}
           FB_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FB_APP_ID: ${{ vars[matrix.firebase_app_id_var] }}

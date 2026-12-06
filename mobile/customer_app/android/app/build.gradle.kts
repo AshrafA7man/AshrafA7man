@@ -29,11 +29,25 @@ android {
         versionName = flutter.versionName
     }
 
+    // مفتاح توقيع ثابت (من أسرار GitHub) عشان التحديثات تتسطّب فوق النسخة القديمة.
+    // لو مش موجود، بنوقّع بمفتاح الـ debug زي الأول.
+    val ksFile = System.getenv("ANDROID_KEYSTORE_PATH")?.let { file(it) }
+    val ksPass = System.getenv("ANDROID_KEYSTORE_PASSWORD")
+    val hasReleaseKey = ksFile != null && ksFile.exists() && !ksPass.isNullOrEmpty()
+    signingConfigs {
+        if (hasReleaseKey) {
+            create("release") {
+                storeFile = ksFile
+                storePassword = ksPass
+                keyAlias = System.getenv("ANDROID_KEY_ALIAS") ?: "wecan"
+                keyPassword = ksPass
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName(if (hasReleaseKey) "release" else "debug")
         }
     }
 }
