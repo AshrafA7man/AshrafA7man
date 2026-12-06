@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "882609647980",
+    "project_id": "wecan-8f0a9",
+    "storage_bucket": "wecan-8f0a9.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:882609647980:android:1d14325a0b0ff0a012c349",
+        "android_client_info": {
+          "package_name": "com.maintenance.customer_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyASE0cS-zXLuEZj8Lwh5zt9h8yyRw5DfUI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
