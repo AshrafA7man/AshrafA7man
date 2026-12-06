@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Pagination } from '../components/ui';
-import { api } from '../lib/api';
+import { Link, useSearchParams } from 'react-router-dom';
+import { NewTicketModal } from '../components/NewTicketModal';
+import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
 import { dateTime } from '../lib/format';
-import { useAction, useApi } from '../lib/hooks';
+import { useApi } from '../lib/hooks';
 import { ownershipLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
-import type { Machine, Paged, Ticket, TicketStatus, TicketType, User } from '../lib/types';
+import type { Paged, Ticket, TicketStatus, User } from '../lib/types';
 
 export default function Tickets() {
   const [params, setParams] = useSearchParams();
@@ -81,69 +81,3 @@ export default function Tickets() {
     </>
   );
 }
-
-function NewTicketModal({ open, onClose, techs, machine }: { open: boolean; onClose: () => void; techs: User[]; machine?: Machine }) {
-  const nav = useNavigate();
-  const [serial, setSerial] = useState('');
-  const [found, setFound] = useState<Machine | null>(machine ?? null);
-  const [lookupError, setLookupError] = useState<unknown>(null);
-  const [type, setType] = useState<TicketType>('MAINTENANCE');
-  const [description, setDescription] = useState('');
-  const [technicianId, setTechnicianId] = useState('');
-  useEffect(() => { if (open) { setFound(machine ?? null); setSerial(''); setDescription(''); setTechnicianId(''); setLookupError(null); } }, [open, machine]);
-  const create = useAction((body: object) => api<Ticket>('/tickets', { body }), 'تم إنشاء البلاغ');
-
-  const lookup = async () => {
-    setLookupError(null);
-    try { setFound(await api<Machine>(`/machines/by-serial/${encodeURIComponent(serial)}`)); } catch (e) { setFound(null); setLookupError(e); }
-  };
-
-  return (
-    <Modal open={open} onClose={onClose} title="بلاغ جديد">
-      <div className="space-y-3">
-        {!machine && (
-          <Field label="رقم الشاسيه">
-            <div className="flex gap-2">
-              <input className="input" dir="ltr" value={serial} onChange={(e) => setSerial(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && lookup()} />
-              <Button variant="secondary" onClick={lookup} disabled={!serial}>بحث</Button>
-            </div>
-          </Field>
-        )}
-        <ErrorBox error={lookupError} />
-        {found && (
-          <div className="rounded-lg bg-canvas-soft p-3 text-sm">
-            <div className="font-medium">{found.model} — {found.serialNumber}</div>
-            <div className="text-ink-mute">{found.customer?.name} · {ownershipLabel[found.ownership]}</div>
-          </div>
-        )}
-        <Field label="النوع">
-          <select className="input" value={type} onChange={(e) => setType(e.target.value as TicketType)}>
-            <option value="MAINTENANCE">صيانة</option><option value="INK">حبر</option>
-          </select>
-        </Field>
-        <Field label="الوصف"><textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
-        <Field label="تعيين فني (اختياري)">
-          <select className="input" value={technicianId} onChange={(e) => setTechnicianId(e.target.value)}>
-            <option value="">بدون تعيين الآن</option>
-            {techs.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-          </select>
-        </Field>
-        <div className="flex justify-end gap-2">
-          <Button variant="secondary" onClick={onClose}>إلغاء</Button>
-          <Button
-            disabled={!found || description.trim().length < 2}
-            loading={create.isPending}
-            onClick={() => create.mutate(
-              { machineId: found!.id, type, description, technicianId: technicianId ? Number(technicianId) : undefined },
-              { onSuccess: (t) => { onClose(); nav(`/tickets/${t.id}`); } },
-            )}
-          >
-            إنشاء
-          </Button>
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
-export { NewTicketModal };

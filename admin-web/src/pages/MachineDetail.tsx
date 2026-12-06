@@ -8,7 +8,7 @@ import { useAction, useApi } from '../lib/hooks';
 import {
   machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
 } from '../lib/labels';
-import { NewTicketModal } from './Tickets';
+import { NewTicketModal } from '../components/NewTicketModal';
 import type { Machine, Paged, Reading, Ticket, User } from '../lib/types';
 
 export default function MachineDetail() {
