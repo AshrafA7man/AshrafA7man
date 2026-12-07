@@ -12,7 +12,14 @@ extra="$(grep '^EXTRA_DOMAINS=' .env | cut -d= -f2 || true)"
 
 # 1) الدومين لازم يكون موجّه للسيرفر ده
 server_ips="$(hostname -I)"
-dns_ip="$(getent ahostsv4 "$new" | awk 'NR==1{print $1}' || true)"
+# بنسأل DNS عام مش /etc/hosts (اسم السيرفر نفسه ممكن يكون متسجل هناك على 127.0.1.1)
+dns_ip=""
+if command -v dig >/dev/null 2>&1; then
+  dns_ip="$(dig +short A "$new" @1.1.1.1 2>/dev/null | grep -E '^[0-9.]+$' | tail -1 || true)"
+fi
+if [ -z "$dns_ip" ]; then
+  dns_ip="$(curl -s -m 10 "https://dns.google/resolve?name=${new}&type=A" | grep -oE '"data":"[0-9.]+"' | tail -1 | grep -oE '[0-9.]+' || true)"
+fi
 if [ -z "$dns_ip" ]; then
   echo "⚠️ ${new} لسه مش موجّه لأي IP. اعمل سجل A في DNS الدومين برقم IP السيرفر، واستنى شوية وجرّب تاني."; exit 1
 fi
