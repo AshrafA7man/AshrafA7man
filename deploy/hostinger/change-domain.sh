@@ -41,7 +41,10 @@ for f in /etc/nginx/sites-enabled/wecan.conf /etc/nginx/conf.d/wecan.conf /etc/n
   [ -e "$f" ] && { conf="$(readlink -f "$f")"; break; }
 done
 [ -n "$conf" ] || { echo "⚠️ مش لاقي إعدادات nginx بتاعة wecan"; exit 1; }
-cp -a "$conf" "${conf}.bak.$(date +%s)"
+# النسخة الاحتياطية برّه مجلدات nginx (أي ملف في sites-enabled بيتقري)
+mkdir -p /root/wecan-nginx-backups
+cp -a "$conf" "/root/wecan-nginx-backups/wecan.conf.$(date +%s)"
+mv -f /etc/nginx/sites-enabled/wecan.conf.bak.* /etc/nginx/conf.d/wecan.conf.bak.* /root/wecan-nginx-backups/ 2>/dev/null || true
 if ! grep -qE "server_name[^;]*\b${new//./\\.}\b" "$conf"; then
   sed -i -E "s|^(\s*server_name\s+)([^;]*);|\1\2 ${new};|" "$conf"
 fi
