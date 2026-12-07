@@ -36,8 +36,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
   @override
   void initState() {
     super.initState();
-    final m = widget.ticket.obj('machine') ?? {};
-    _covered = widget.ticket['underWarranty'] == true || m['ownership'] == 'RENTAL';
+    _covered = widget.ticket['underWarranty'] == true;
     // العهدة المحفوظة (لو مفيش نت) ناقص الأصناف اللي في فواتير لسه متبعتتش
     _custody = Api.instance.getCached('/custody/me').then((v) {
       final reserved = Outbox.instance.reservedQty();

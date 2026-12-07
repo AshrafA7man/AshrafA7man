@@ -30,7 +30,7 @@ class _RequestDetailScreenState extends State<RequestDetailScreen> {
             final invoices = t.list('invoices');
             return ListView(padding: const EdgeInsets.all(12), children: [
               SectionCard(
-                title: 'طلب ${ticketTypeLabel[t['type']]}',
+                title: 'صيانة عند العميل',
                 trailing: StatusChip(ticketStatusLabel[status] ?? '', ticketStatusColor[status] ?? Colors.grey),
                 children: [
                   InfoRow('الماكينة', '${m.str('brand')} ${m.str('model')}'),

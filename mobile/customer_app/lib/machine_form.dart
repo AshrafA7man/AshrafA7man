@@ -20,16 +20,15 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
   LatLng? _pos;
 
   static const _hints = {
-    'OWNED': 'ماكينتك الخاصة (اشتريتها من مكان تاني). الصيانة والحبر بمقابل.',
+    'OWNED': 'ماكينتك الخاصة (اشتريتها من مكان تاني). الصيانة بمقابل.',
     'WARRANTY': 'اشتريتها مننا ولسه في الضمان. الإدارة هتراجع البيانات وتفعّلها.',
-    'RENTAL': 'ماكينة مؤجرة مننا. الإدارة هتراجع البيانات وتفعّلها.',
   };
 
   void _submit() {
     final serial = _serial.text.trim();
     if (_model.text.trim().isEmpty) return showMsg(context, 'اكتب الموديل', error: true);
     if (_ownership != 'OWNED' && serial.length < 3) {
-      return showMsg(context, 'رقم الشاسيه مطلوب لماكينات الضمان والإيجار', error: true);
+      return showMsg(context, 'رقم الشاسيه مطلوب لماكينات الضمان', error: true);
     }
     if (serial.isNotEmpty && serial.length < 3) return showMsg(context, 'رقم الشاسيه قصير', error: true);
     if (_ownership != 'OWNED' && _testSheet == null) {
@@ -58,7 +57,6 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
             segments: const [
               ButtonSegment(value: 'OWNED', label: Text('ملكي')),
               ButtonSegment(value: 'WARRANTY', label: Text('ضمان')),
-              ButtonSegment(value: 'RENTAL', label: Text('إيجار')),
             ],
             selected: {_ownership},
             onSelectionChanged: (s) => setState(() => _ownership = s.first),

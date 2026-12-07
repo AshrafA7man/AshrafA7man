@@ -89,9 +89,9 @@ class TicketCard extends StatelessWidget {
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Icon(t['type'] == 'INK' ? Icons.water_drop : Icons.build, size: 18, color: Theme.of(context).colorScheme.primary),
+              Icon(Icons.build, size: 18, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 6),
-              Expanded(child: Text('${ticketTypeLabel[t['type']]} #${t['id']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
+              Expanded(child: Text('صيانة #${t['id']}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))),
               StatusChip(ticketStatusLabel[t['status']] ?? '', ticketStatusColor[t['status']] ?? Colors.grey),
             ]),
             const SizedBox(height: 8),

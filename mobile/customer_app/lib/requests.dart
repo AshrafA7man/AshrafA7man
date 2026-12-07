@@ -2,6 +2,7 @@ import 'package:maintenance_core/maintenance_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'request_detail.dart';
+import 'workshop.dart';
 
 class RequestsScreen extends StatelessWidget {
   const RequestsScreen({super.key});
@@ -20,7 +21,7 @@ class RequestsScreen extends StatelessWidget {
             ),
           ),
           body: const TabBarView(children: [
-            _List(scope: 'open', empty: 'مفيش طلبات حالية.\nتقدر تطلب صيانة أو حبر من صفحة الماكينة.'),
+            _List(scope: 'open', empty: 'مفيش طلبات حالية.\nتقدر تطلب صيانة من صفحة الماكينة.'),
             _List(scope: 'closed', empty: 'مفيش طلبات منتهية'),
           ]),
         ),
@@ -34,7 +35,19 @@ class _List extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => AsyncView<List<Json>>(
-        load: () async => (await Api.instance.get('/tickets', {'scope': scope, 'pageSize': 100}) as Json).list('items'),
+        load: () async {
+          // البلاغات (فني بيروح للعميل) + الصيانة الداخلية، مترتبين بالأحدث
+          final res = await Future.wait([
+            Api.instance.get('/tickets', {'scope': scope, 'pageSize': 100}),
+            Api.instance.get('/workshop', {'scope': scope == 'open' ? 'open' : 'all', 'pageSize': 100}),
+          ]);
+          final tickets = (res[0] as Json).list('items');
+          var orders = (res[1] as Json).list('items');
+          if (scope != 'open') orders = orders.where((o) => const ['DELIVERED', 'REJECTED', 'CANCELLED'].contains(o['status'])).toList();
+          final all = [...tickets, for (final o in orders) {...o, '_workshop': true}];
+          all.sort((a, b) => b.str('createdAt').compareTo(a.str('createdAt')));
+          return all;
+        },
         builder: (context, items, reload) {
           if (items.isEmpty) return EmptyView(empty, icon: Icons.task_alt);
           return ListView.separated(
@@ -43,14 +56,20 @@ class _List extends StatelessWidget {
             separatorBuilder: (_, _) => const SizedBox(height: 8),
             itemBuilder: (context, i) {
               final t = items[i];
+              if (t['_workshop'] == true) {
+                return WorkshopTile(t, onTap: () async {
+                  await Navigator.push(context, MaterialPageRoute(builder: (_) => WorkshopDetailScreen(id: t.intOf('id'))));
+                  reload();
+                });
+              }
               final m = t.obj('machine') ?? {};
               final needsAction = t['status'] == 'DONE';
               return Card(
                 color: needsAction ? Colors.orange.shade50 : null,
                 child: ListTile(
                   contentPadding: const EdgeInsets.all(12),
-                  leading: Icon(t['type'] == 'INK' ? Icons.water_drop : Icons.build, color: Theme.of(context).colorScheme.primary),
-                  title: Text('${ticketTypeLabel[t['type']]} #${t['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                  leading: Icon(Icons.directions_car, color: Theme.of(context).colorScheme.primary),
+                  title: Text('صيانة عند العميل #${t['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
                   subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${m.str('model')} · ${dateFmt(t['createdAt'])}'),
                     if (t.obj('technician') != null) Text('الفني: ${t.obj('technician')!.str('name')}'),

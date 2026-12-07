@@ -13,7 +13,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
   final _desc = TextEditingController();
   Json? _machine;
   List<Json>? _results;
-  String _type = 'MAINTENANCE';
+  static const _type = 'MAINTENANCE';
   String? _image;
   bool _busy = false;
 
@@ -102,15 +102,6 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
             InfoRow('الحالة', machineStatusLabel[m['status']] ?? ''),
           ]),
           const SizedBox(height: 16),
-          SegmentedButton<String>(
-            segments: const [
-              ButtonSegment(value: 'MAINTENANCE', label: Text('صيانة'), icon: Icon(Icons.build)),
-              ButtonSegment(value: 'INK', label: Text('حبر'), icon: Icon(Icons.water_drop)),
-            ],
-            selected: {_type},
-            onSelectionChanged: (s) => setState(() => _type = s.first),
-          ),
-          const SizedBox(height: 12),
           TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'الوصف')),
           const SizedBox(height: 12),
           ImagePickField(label: 'صورة', value: _image, onChanged: (v) => setState(() => _image = v)),

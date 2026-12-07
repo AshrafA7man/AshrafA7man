@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'new_request.dart';
 import 'reading_screen.dart';
-import 'request_detail.dart';
 
 class MachineDetailScreen extends StatelessWidget {
   const MachineDetailScreen({super.key, required this.id});
@@ -17,14 +16,11 @@ class MachineDetailScreen extends StatelessWidget {
           builder: (context, m, reload) {
             final status = m.str('status');
             final active = status == 'ACTIVE';
-            final contract = m.obj('contract');
             final readings = m.list('meterReadings');
 
-            Future<void> request(String type) async {
-              final ticketId = await Navigator.push<int>(context, MaterialPageRoute(builder: (_) => NewRequestScreen(machine: m, type: type)));
-              if (ticketId != null && context.mounted) {
-                Navigator.push(context, MaterialPageRoute(builder: (_) => RequestDetailScreen(id: ticketId)));
-              }
+            Future<void> request() async {
+              await Navigator.push(context, MaterialPageRoute(builder: (_) => NewRequestScreen(machine: m)));
+              reload();
             }
 
             return ListView(padding: const EdgeInsets.all(12), children: [
@@ -56,7 +52,7 @@ class MachineDetailScreen extends StatelessWidget {
                   child: const ListTile(
                     leading: Icon(Icons.hourglass_top, color: Colors.orange),
                     title: Text('في انتظار موافقة الإدارة'),
-                    subtitle: Text('هيوصلك إشعار أول ما تتفعّل، وبعدها تقدر تطلب صيانة أو حبر.'),
+                    subtitle: Text('هيوصلك إشعار أول ما تتفعّل، وبعدها تقدر تطلب صيانة.'),
                   ),
                 ),
               ],
@@ -69,25 +65,16 @@ class MachineDetailScreen extends StatelessWidget {
               ],
               if (active) ...[
                 const SizedBox(height: 12),
-                Row(children: [
-                  Expanded(child: FilledButton.icon(onPressed: () => request('MAINTENANCE'), icon: const Icon(Icons.build), label: const Text('طلب صيانة'))),
-                  const SizedBox(width: 8),
-                  Expanded(child: FilledButton.tonalIcon(onPressed: () => request('INK'), icon: const Icon(Icons.water_drop), label: const Text('طلب حبر'))),
-                ]),
+                FilledButton.icon(onPressed: request, icon: const Icon(Icons.build), label: const Text('طلب صيانة')),
+                const Padding(
+                  padding: EdgeInsets.only(top: 4),
+                  child: Text('فني يجيلك، أو تسلّم الماكينة في أقرب معرض أو مركز خدمة.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                ),
                 if (m['ownership'] == 'OWNED' || (m['ownership'] == 'WARRANTY' && m['underWarranty'] != true))
                   const Padding(
                     padding: EdgeInsets.only(top: 6),
-                    child: Text('الصيانة والحبر للماكينة دي بمقابل.', style: TextStyle(color: Colors.grey, fontSize: 12)),
+                    child: Text('الصيانة للماكينة دي بمقابل.', style: TextStyle(color: Colors.grey, fontSize: 12)),
                   ),
-              ],
-              if (contract != null) ...[
-                const SizedBox(height: 10),
-                SectionCard(title: 'عقد الإيجار', children: [
-                  InfoRow('المبلغ الثابت', money(contract['baseFee'])),
-                  InfoRow('النسخ الأساسية', '${numFmt(contract['baseCopies'])} نسخة'),
-                  InfoRow('سعر النسخة الزيادة', money(contract['extraCopyPrice'])),
-                  InfoRow('بداية العقد', dateFmt(contract['startDate'])),
-                ]),
               ],
               if (active || readings.isNotEmpty) ...[
                 const SizedBox(height: 10),

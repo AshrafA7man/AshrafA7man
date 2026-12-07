@@ -79,7 +79,6 @@ class InvoiceDetailScreen extends StatelessWidget {
           builder: (context, inv, reload) {
             final m = inv.obj('machine');
             final lines = inv.list('lines');
-            final rental = inv['type'] == 'RENTAL';
             return ListView(padding: const EdgeInsets.all(12), children: [
               SectionCard(
                 title: 'فاتورة ${invoiceTypeLabel[inv['type']]} #${inv['number'] ?? inv['id']}',
@@ -88,17 +87,11 @@ class InvoiceDetailScreen extends StatelessWidget {
                   InfoRow('العميل', inv.obj('customer')?.str('name') ?? ''),
                   if (m != null) InfoRow('الماكينة', [m.str('model'), if (m.str('serialNumber').isNotEmpty) m.str('serialNumber')].join(' - ')),
                   if (inv.obj('ticket') != null) InfoRow('البلاغ', '#${inv.obj('ticket')!['id']}'),
+                  if (inv.obj('workshopOrder') != null) InfoRow('صيانة داخلية', 'طلب #${inv.obj('workshopOrder')!['id']} · ${inv.obj('workshopOrder')!.obj('location')?.str('name') ?? ''}'),
                   if (inv.obj('technician') != null) InfoRow('الفني', inv.obj('technician')!.str('name')),
                   InfoRow('التاريخ', dateTimeFmt(inv['createdAt'])),
-                  if (inv['type'] == 'SERVICE' && inv['status'] != 'CANCELLED')
+                  if (inv['ticketId'] != null && inv['status'] != 'CANCELLED')
                     InfoRow('موافقة العميل', inv['customerApprovedAt'] != null ? 'تمت ${dateTimeFmt(inv['customerApprovedAt'])}' : 'في الانتظار'),
-                  if (rental) ...[
-                    InfoRow('الفترة', '${dateFmt(inv['periodStart'])} - ${dateFmt(inv['periodEnd'])}'),
-                    InfoRow('العداد', '${numFmt(inv['previousCounter'])} ← ${numFmt(inv['currentCounter'])}'),
-                    InfoRow('عدد النسخ', numFmt(inv['copies'])),
-                    InfoRow('النسخ الأساسية', numFmt(inv['baseCopies'])),
-                    InfoRow('النسخ الزيادة', numFmt(inv['extraCopies'])),
-                  ],
                 ],
               ),
               const SizedBox(height: 10),

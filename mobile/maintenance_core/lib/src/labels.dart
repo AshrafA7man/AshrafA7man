@@ -1,8 +1,8 @@
 import 'theme.dart';
 
-const ownershipLabel = {'OWNED': 'ملك', 'WARRANTY': 'ضمان', 'RENTAL': 'إيجار'};
+const ownershipLabel = {'OWNED': 'ملك', 'WARRANTY': 'ضمان'};
 const machineStatusLabel = {'PENDING': 'قيد المراجعة', 'ACTIVE': 'مفعّلة', 'REJECTED': 'مرفوضة', 'INACTIVE': 'موقوفة'};
-const ticketTypeLabel = {'MAINTENANCE': 'صيانة', 'INK': 'حبر'};
+const ticketTypeLabel = {'MAINTENANCE': 'صيانة'};
 const ticketStatusLabel = {
   'NEW': 'جديد',
   'ASSIGNED': 'تم تحديد فني',
@@ -13,17 +13,9 @@ const ticketStatusLabel = {
 };
 const paymentMethodLabel = {'CASH': 'كاش', 'VODAFONE_CASH': 'فودافون كاش', 'INSTAPAY': 'إنستاباي', 'BANK_TRANSFER': 'تحويل بنكي', 'OTHER': 'أخرى'};
 const invoiceStatusLabel = {'UNPAID': 'غير مدفوعة', 'PAID': 'مدفوعة', 'CANCELLED': 'ملغية'};
-const invoiceTypeLabel = {'SERVICE': 'صيانة / حبر', 'RENTAL': 'إيجار'};
+const invoiceTypeLabel = {'SERVICE': 'صيانة'};
 const custodyTypeLabel = {'ISSUE': 'صرف', 'RETURN': 'مرتجع', 'CONSUME': 'خصم بفاتورة', 'REVERSE': 'إرجاع (إلغاء فاتورة)'};
 const cashTypeLabel = {'COLLECT': 'تحصيل', 'HANDOVER': 'تسليم للإدارة', 'REVERSE': 'إلغاء تحصيل'};
-
-const customerTypeLabel = {'INDIVIDUAL': 'فردي', 'GOVERNMENT': 'حكومي', 'COMMERCIAL': 'تجاري', 'OTHER': 'أخرى'};
-
-String customerTypeText(dynamic type, dynamic other) {
-  if (type == null) return 'غير محدد';
-  if (type == 'OTHER' && (other?.toString() ?? '').isNotEmpty) return 'أخرى: $other';
-  return customerTypeLabel[type] ?? 'غير محدد';
-}
 
 const ticketStatusColor = {
   'NEW': Brand.danger,
@@ -35,4 +27,27 @@ const ticketStatusColor = {
 };
 const machineStatusColor = {'PENDING': Brand.warning, 'ACTIVE': Brand.success, 'REJECTED': Brand.danger, 'INACTIVE': Brand.inkMute};
 const invoiceStatusColor = {'UNPAID': Brand.warning, 'PAID': Brand.success, 'CANCELLED': Brand.inkMute};
-const ownershipColor = {'OWNED': Brand.inkMute, 'WARRANTY': Brand.primary, 'RENTAL': Brand.progress};
+const ownershipColor = {'OWNED': Brand.inkMute, 'WARRANTY': Brand.primary};
+
+const workshopStatusLabel = {
+  'REQUESTED': 'في انتظار الموافقة',
+  'ACCEPTED': 'سلّم الماكينة في المكان',
+  'RECEIVED': 'الماكينة اتسلمت',
+  'IN_REPAIR': 'جاري الإصلاح',
+  'READY': 'جاهزة للاستلام',
+  'DELIVERED': 'اتسلمت لك',
+  'REJECTED': 'مرفوض',
+  'CANCELLED': 'ملغي',
+};
+const workshopStatusColor = {
+  'REQUESTED': Brand.danger,
+  'ACCEPTED': Brand.warning,
+  'RECEIVED': Brand.primary,
+  'IN_REPAIR': Brand.progress,
+  'READY': Brand.success,
+  'DELIVERED': Brand.inkMute,
+  'REJECTED': Brand.inkMute,
+  'CANCELLED': Brand.inkMute,
+};
+const depositStatusLabel = {'PENDING': 'في انتظار المراجعة', 'APPROVED': 'مؤكَّد', 'REJECTED': 'مرفوض', 'REFUNDED': 'اترد'};
+const depositStatusColor = {'PENDING': Brand.warning, 'APPROVED': Brand.success, 'REJECTED': Brand.danger, 'REFUNDED': Brand.inkMute};

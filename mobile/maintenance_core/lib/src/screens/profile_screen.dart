@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../api.dart';
-import '../labels.dart';
 import '../push.dart';
 import '../theme.dart';
 import '../session.dart';
@@ -33,7 +32,6 @@ class ProfileScreen extends StatelessWidget {
                   ]),
                 ),
               ]),
-              if (Session.instance.role == 'CUSTOMER') InfoRow('التصنيف', customerTypeText(u['customerType'], u['customerTypeOther'])),
               if (u.str('companyName').isNotEmpty) InfoRow('الشركة / الجهة', u.str('companyName')),
               if (u.str('address').isNotEmpty) InfoRow('العنوان', u.str('address')),
             ]),
@@ -102,32 +100,19 @@ class ProfileScreen extends StatelessWidget {
     final name = TextEditingController(text: u.str('name'));
     final company = TextEditingController(text: u.str('companyName'));
     final address = TextEditingController(text: u.str('address'));
-    final other = TextEditingController(text: u.str('customerTypeOther'));
-    String type = u.str('customerType').isEmpty ? 'INDIVIDUAL' : u.str('customerType');
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('تعديل بياناتي'),
-        content: StatefulBuilder(builder: (ctx, setD) => SingleChildScrollView(
+        content: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: const InputDecoration(labelText: 'الاسم')),
-            const SizedBox(height: 10),
-            DropdownButtonFormField<String>(
-              initialValue: type,
-              decoration: const InputDecoration(labelText: 'التصنيف'),
-              items: [for (final e in customerTypeLabel.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
-              onChanged: (v) => setD(() => type = v ?? type),
-            ),
-            if (type == 'OTHER') ...[
-              const SizedBox(height: 10),
-              TextField(controller: other, decoration: const InputDecoration(labelText: 'اكتب التصنيف')),
-            ],
             const SizedBox(height: 10),
             TextField(controller: company, decoration: const InputDecoration(labelText: 'الشركة')),
             const SizedBox(height: 10),
             TextField(controller: address, decoration: const InputDecoration(labelText: 'العنوان')),
           ]),
-        )),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('رجوع')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
@@ -140,8 +125,6 @@ class ProfileScreen extends StatelessWidget {
         'name': name.text.trim(),
         'companyName': company.text.trim(),
         'address': address.text.trim(),
-        'customerType': type,
-        if (type == 'OTHER') 'customerTypeOther': other.text.trim(),
       });
       await Session.instance.refresh();
     }, success: 'تم الحفظ');

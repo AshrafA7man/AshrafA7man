@@ -49,14 +49,13 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
           final open = ['ASSIGNED', 'IN_PROGRESS', 'DONE'].contains(status);
           final m = t.obj('machine') ?? {};
           final c = t.obj('customer') ?? {};
-          final contract = m.obj('contract');
           final images = (t['images'] as List?)?.cast<String>() ?? [];
           final invoices = t.list('invoices');
-          final covered = t['underWarranty'] == true || m['ownership'] == 'RENTAL';
+          final covered = t['underWarranty'] == true;
 
           return ListView(padding: const EdgeInsets.all(12), children: [
             SectionCard(
-              title: 'طلب ${ticketTypeLabel[t['type']]}',
+              title: 'طلب صيانة',
               trailing: StatusChip(ticketStatusLabel[status] ?? '', ticketStatusColor[status] ?? Colors.grey),
               children: [
                 Text(t.str('description'), style: const TextStyle(height: 1.6)),
@@ -95,13 +94,12 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
               InfoRow('النوع', ownershipLabel[m['ownership']] ?? ''),
               if (m['ownership'] == 'WARRANTY') InfoRow('الضمان', t['underWarranty'] == true ? 'ساري حتى ${dateFmt(m['warrantyEnd'])}' : 'منتهي'),
-              if (contract != null) InfoRow('العقد', '${money(contract['baseFee'])} / ${numFmt(contract['baseCopies'])} نسخة'),
               if (covered)
                 Container(
                   margin: const EdgeInsets.only(top: 8),
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(color: Colors.blue.shade50, borderRadius: BorderRadius.circular(8)),
-                  child: const Text('الماكينة مشمولة (ضمان ساري أو إيجار): البنود هتطلع بدون مقابل تلقائياً.', style: TextStyle(color: Colors.blue)),
+                  child: const Text('الماكينة في الضمان: البنود هتطلع بدون مقابل تلقائياً.', style: TextStyle(color: Colors.blue)),
                 ),
             ]),
             ListenableBuilder(

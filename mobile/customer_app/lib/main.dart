@@ -5,6 +5,7 @@ import 'home.dart';
 import 'machine_detail.dart';
 import 'register.dart';
 import 'request_detail.dart';
+import 'workshop.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -30,6 +31,7 @@ void openFromNotification(BuildContext? context, Map<String, dynamic> data) {
     'ticket' => RequestDetailScreen(id: id),
     'invoice' => InvoiceDetailScreen(id: id),
     'machine' => MachineDetailScreen(id: id),
+    'workshop' => WorkshopDetailScreen(id: id),
     _ => null,
   };
   if (page != null) Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
