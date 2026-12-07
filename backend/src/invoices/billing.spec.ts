@@ -1,44 +1,4 @@
-import { computeRental, invoiceTotals, lineTotal } from './billing';
-
-describe('computeRental', () => {
-  const contract = { baseFee: 1000, baseCopies: 1000, extraCopyPrice: 1.5 };
-
-  it('يحسب المبلغ الثابت فقط لو النسخ أقل من الأساسي', () => {
-    const r = computeRental({ ...contract, previousCounter: 5000, currentCounter: 5800 });
-    expect(r.copies).toBe(800);
-    expect(r.extraCopies).toBe(0);
-    expect(r.total.toString()).toBe('1000');
-  });
-
-  it('يحسب المبلغ الثابت فقط لو النسخ تساوي الأساسي بالظبط', () => {
-    const r = computeRental({ ...contract, previousCounter: 0, currentCounter: 1000 });
-    expect(r.extraCopies).toBe(0);
-    expect(r.total.toNumber()).toBe(1000);
-  });
-
-  it('يضيف سعر النسخ الزيادة', () => {
-    const r = computeRental({ ...contract, previousCounter: 5000, currentCounter: 6200 });
-    expect(r.copies).toBe(1200);
-    expect(r.extraCopies).toBe(200);
-    expect(r.extraAmount.toNumber()).toBe(300);
-    expect(r.total.toNumber()).toBe(1300);
-  });
-
-  it('يتعامل مع الكسور بدقة', () => {
-    const r = computeRental({ baseFee: '999.99', baseCopies: 0, extraCopyPrice: '0.1', previousCounter: 0, currentCounter: 3 });
-    expect(r.total.toString()).toBe('1000.29');
-  });
-
-  it('يرفض لو العداد الحالي أقل من السابق', () => {
-    expect(() => computeRental({ ...contract, previousCounter: 100, currentCounter: 50 })).toThrow();
-  });
-
-  it('يقبل صفر نسخ', () => {
-    const r = computeRental({ ...contract, previousCounter: 100, currentCounter: 100 });
-    expect(r.copies).toBe(0);
-    expect(r.total.toNumber()).toBe(1000);
-  });
-});
+import { invoiceTotals, lineTotal } from './billing';
 
 describe('invoice totals', () => {
   it('البند المشمول بالضمان إجماليه صفر', () => {

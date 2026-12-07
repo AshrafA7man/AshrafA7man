@@ -17,10 +17,10 @@ export const OPEN_STATUSES: TicketStatus[] = [
   TicketStatus.NEW, TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS, TicketStatus.DONE,
 ];
 
-const TYPE_AR: Record<TicketType, string> = { MAINTENANCE: 'صيانة', INK: 'حبر' };
+const TYPE_AR: Record<TicketType, string> = { MAINTENANCE: 'صيانة' };
 
 const ticketInclude = {
-  machine: { include: { contract: true } },
+  machine: true,
   customer: { select: { ...briefUserSelect, address: true, companyName: true } },
   technician: { select: briefUserSelect },
   createdBy: { select: { id: true, name: true, role: true } },
@@ -134,7 +134,7 @@ export class TicketsService {
         throw new BadRequestException('الماكينة لسه مش مفعّلة، استنى موافقة الإدارة');
       }
       const open = await this.prisma.ticket.findFirst({
-        where: { machineId: machine.id, type: dto.type, status: { in: OPEN_STATUSES } },
+        where: { machineId: machine.id, type: TicketType.MAINTENANCE, status: { in: OPEN_STATUSES } },
       });
       if (open) throw new BadRequestException(`في ${this.label(open)} مفتوح بالفعل على الماكينة دي`);
     } else if (machine.status === MachineStatus.REJECTED || machine.status === MachineStatus.INACTIVE) {
@@ -151,7 +151,7 @@ export class TicketsService {
     const ticket = await this.prisma.$transaction(async (tx) => {
       const t = await tx.ticket.create({
         data: {
-          type: dto.type,
+          type: TicketType.MAINTENANCE,
           status,
           machineId: machine.id,
           customerId: machine.customerId,
@@ -209,9 +209,6 @@ export class TicketsService {
     if (dto.newCustomer) {
       phone = normalizePhone(dto.newCustomer.phone);
       if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
-      if (dto.newCustomer.customerType === 'OTHER' && (dto.newCustomer.customerTypeOther?.trim().length ?? 0) < 2) {
-        throw new BadRequestException('اكتب التصنيف');
-      }
       if (await this.prisma.user.findUnique({ where: { phone } })) throw new ConflictException('رقم التليفون مستخدم بالفعل');
     } else {
       const c = await this.prisma.user.findFirst({ where: { id: dto.customerId, role: Role.CUSTOMER } });
@@ -236,8 +233,6 @@ export class TicketsService {
             name: dto.newCustomer.name.trim(),
             phone,
             address: dto.newCustomer.address || null,
-            customerType: dto.newCustomer.customerType,
-            customerTypeOther: dto.newCustomer.customerType === 'OTHER' ? dto.newCustomer.customerTypeOther!.trim() : null,
             passwordHash: passwordHash!,
             mustChangePassword: true,
           },
@@ -252,7 +247,7 @@ export class TicketsService {
       });
       const t = await tx.ticket.create({
         data: {
-          type: dto.type, status, machineId: m.id, customerId, createdById: user.id, technicianId,
+          type: TicketType.MAINTENANCE, status, machineId: m.id, customerId, createdById: user.id, technicianId,
           assignedAt: technicianId ? new Date() : null, description: dto.description.trim(),
         },
       });

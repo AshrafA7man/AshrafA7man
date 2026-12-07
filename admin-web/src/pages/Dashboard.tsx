@@ -61,6 +61,37 @@ export default function Dashboard() {
         </ol>
       </section>
 
+      {(() => {
+        const w = data.workshop ?? {};
+        const cells = [
+          { label: 'طلبات جديدة', hint: 'مستنية موافقتك', count: w.REQUESTED ?? 0, to: '/workshop?status=REQUESTED', urgent: true },
+          { label: 'في انتظار التسليم', hint: 'العميل لسه مسلّمش', count: w.ACCEPTED ?? 0, to: '/workshop?status=ACCEPTED' },
+          { label: 'في الصيانة', hint: 'اتسلمت أو جاري الإصلاح', count: (w.RECEIVED ?? 0) + (w.IN_REPAIR ?? 0), to: '/workshop' },
+          { label: 'جاهزة للاستلام', hint: 'مستنية العميل ييجي', count: w.READY ?? 0, to: '/workshop?status=READY' },
+          { label: 'عربون للمراجعة', hint: data.pendingDeposits?.count ? money(data.pendingDeposits.total) : 'إيصالات من العملاء', count: data.pendingDeposits?.count ?? 0, to: '/workshop?tab=deposits', urgent: true },
+        ];
+        return (
+          <section className="card mt-4 overflow-hidden" aria-label="الصيانة الداخلية">
+            <div className="flex items-baseline justify-between px-5 pt-4">
+              <h2 className="text-[15px] font-semibold">الصيانة الداخلية</h2>
+              <Link to="/workshop" className="text-sm font-medium text-primary">كل الطلبات</Link>
+            </div>
+            <div className="mt-3 grid grid-cols-2 border-t border-hairline sm:grid-cols-3 lg:grid-cols-5">
+              {cells.map((c) => {
+                const hot = c.urgent && c.count > 0;
+                return (
+                  <button key={c.label} onClick={() => nav(c.to)} className={`border-b border-l border-hairline px-5 py-4 text-right transition hover:bg-canvas-soft ${hot ? 'bg-[#fdf3f4]' : ''}`}>
+                    <div className={`text-[13px] font-medium ${hot ? 'text-danger' : 'text-ink-secondary'}`}>{c.label}</div>
+                    <div className={`num mt-1 text-2xl font-semibold leading-none ${hot ? 'text-danger' : c.count ? 'text-ink' : 'text-ink-mute'}`}>{num(c.count)}</div>
+                    <div className="mt-2 text-xs text-ink-mute">{c.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
+
       <section className="card mt-4 grid grid-cols-2 lg:grid-cols-5" aria-label="أرقام سريعة">
         {[
           { label: 'فواتير غير مدفوعة', value: money(data.unpaidInvoices.total), to: '/invoices?status=UNPAID' },

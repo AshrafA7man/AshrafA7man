@@ -11,7 +11,7 @@ interface Line { itemId?: number; description: string; qty: number; unitPrice: n
 export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: boolean; onClose: () => void; ticket: Ticket }) {
   const techId = ticket.technician?.id;
   const { data: custody } = useApi<CustodyBalance[]>(open && techId ? `/custody/technicians/${techId}` : null);
-  const covered = !!ticket.underWarranty || ticket.machine.ownership === 'RENTAL';
+  const covered = !!ticket.underWarranty;
   const [lines, setLines] = useState<Line[]>([]);
   const [discount, setDiscount] = useState(0);
   const [notes, setNotes] = useState('');
@@ -26,7 +26,7 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
   return (
     <Modal open={open} onClose={onClose} title={`فاتورة على البلاغ #${ticket.id}`} wide>
       <div className="space-y-3">
-        {covered && <div className="rounded-lg bg-brand-ice px-3 py-2 text-sm text-primary">الماكينة مشمولة ({ticket.machine.ownership === 'RENTAL' ? 'عقد إيجار' : 'ضمان ساري'}): البنود مجانية افتراضياً.</div>}
+        {covered && <div className="rounded-lg bg-brand-ice px-3 py-2 text-sm text-primary">الماكينة مشمولة (ضمان ساري): البنود مجانية افتراضياً.</div>}
         <div className="flex flex-wrap gap-2">
           <select
             className="input max-w-xs"

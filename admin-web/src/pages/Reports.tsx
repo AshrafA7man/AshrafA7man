@@ -7,8 +7,8 @@ import { GroupedBarChart, HBarList, InlineBar } from '../components/charts';
 import { Badge, Button, Card, DateInput, Empty, Loading, PageHeader, StatCard } from '../components/ui';
 import { money, num } from '../lib/format';
 import { useApi } from '../lib/hooks';
-import { customerTypeLabel, paymentMethodLabel, ticketStatusLabel, ticketTypeLabel } from '../lib/labels';
-import type { CustomerType, TicketStatus, TicketType } from '../lib/types';
+import { paymentMethodLabel, ticketStatusLabel } from '../lib/labels';
+import type { TicketStatus } from '../lib/types';
 
 const RANGES = [7, 30, 90];
 
@@ -69,14 +69,7 @@ function TicketsReport({ days }: { days: number }) {
           formatLabel={shortDay}
         />
       </Card>
-      <div className="grid gap-4 lg:grid-cols-3">
-        <Card title="حسب النوع">
-          <HBarList rows={(Object.keys(ticketTypeLabel) as TicketType[]).map((t) => ({ label: ticketTypeLabel[t], value: data.byType[t] ?? 0 }))} />
-        </Card>
-        <Card title="حسب تصنيف العميل">
-          <HBarList rows={[...(Object.keys(customerTypeLabel) as CustomerType[]).map((t) => ({ label: customerTypeLabel[t], value: data.byCustomerType[t] ?? 0 })),
-            ...(data.byCustomerType.UNKNOWN ? [{ label: 'غير محدد', value: data.byCustomerType.UNKNOWN }] : [])]} />
-        </Card>
+      <div className="grid gap-4">
         <Card title="الحالة الحالية لكل البلاغات">
           <HBarList rows={(Object.keys(ticketStatusLabel) as TicketStatus[]).map((s) => ({ label: ticketStatusLabel[s], value: data.byStatus[s] ?? 0 }))} />
         </Card>
@@ -224,8 +217,8 @@ function FinanceReport() {
               <table className="table-base">
                 <thead><tr><th>النوع</th><th>العدد</th><th>الإجمالي</th></tr></thead>
                 <tbody>
-                  <tr><td>صيانة / حبر</td><td>{num(data.byType.SERVICE.count)}</td><td>{money(data.byType.SERVICE.total)}</td></tr>
-                  <tr><td>إيجار</td><td>{num(data.byType.RENTAL.count)}</td><td>{money(data.byType.RENTAL.total)}</td></tr>
+                  <tr><td>صيانة عند العميل</td><td>{num(data.byType.FIELD.count)}</td><td>{money(data.byType.FIELD.total)}</td></tr>
+                  <tr><td>صيانة داخلية</td><td>{num(data.byType.WORKSHOP.count)}</td><td>{money(data.byType.WORKSHOP.total)}</td></tr>
                   {data.discounts > 0 && <tr><td className="text-ink-mute">الخصومات</td><td /><td className="text-ink-mute">− {money(data.discounts)}</td></tr>}
                 </tbody>
               </table>

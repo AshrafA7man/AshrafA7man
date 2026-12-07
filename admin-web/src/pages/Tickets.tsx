@@ -32,7 +32,7 @@ export default function Tickets() {
 
   return (
     <>
-      <PageHeader title="البلاغات" subtitle="طلبات الصيانة والحبر" actions={<Button onClick={() => setCreating(true)}>+ بلاغ جديد</Button>} />
+      <PageHeader title="البلاغات" subtitle="طلبات الصيانة عند العميل (الفني بيروح للعميل)" actions={<Button onClick={() => setCreating(true)}>+ بلاغ جديد</Button>} />
       <Card>
         <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
           <input className="input lg:col-span-2" placeholder="بحث: رقم البلاغ، الشاسيه، العميل، التليفون" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -47,11 +47,6 @@ export default function Tickets() {
             <option value="scope:all">الكل</option>
             {(Object.keys(ticketStatusLabel) as TicketStatus[]).map((s) => <option key={s} value={s}>{ticketStatusLabel[s]}</option>)}
             <option value="scope:closed">المغلقة والملغية</option>
-          </select>
-          <select className="input" value={type} onChange={(e) => set('type', e.target.value)}>
-            <option value="">كل الأنواع</option>
-            <option value="MAINTENANCE">صيانة</option>
-            <option value="INK">حبر</option>
           </select>
           <select className="input" value={technicianId} onChange={(e) => set('technicianId', e.target.value)}>
             <option value="">كل الفنيين</option>

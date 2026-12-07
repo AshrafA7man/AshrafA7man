@@ -77,8 +77,6 @@ export class AuthService {
           passwordHash,
           address: dto.address,
           companyName: dto.companyName,
-          customerType: dto.customerType,
-          customerTypeOther: dto.customerType === 'OTHER' ? dto.customerTypeOther?.trim() : null,
         },
       });
       for (const [i, m] of dto.machines.entries()) {
@@ -134,8 +132,6 @@ export class AuthService {
   }
 
   updateProfile(userId: number, dto: UpdateProfileDto) {
-    const data = { ...dto };
-    if (data.customerType && data.customerType !== 'OTHER') data.customerTypeOther = null as unknown as undefined;
-    return this.prisma.user.update({ where: { id: userId }, data, select: publicUserSelect });
+    return this.prisma.user.update({ where: { id: userId }, data: { ...dto }, select: publicUserSelect });
   }
 }

@@ -19,6 +19,7 @@ import { PrismaModule } from './prisma/prisma.service';
 import { TicketsModule } from './tickets/tickets.module';
 import { uploadDir, UploadsModule } from './uploads/uploads.module';
 import { UsersModule } from './users/users.module';
+import { WorkshopModule } from './workshop/workshop.module';
 
 /** لوحة الإدارة المبنية (admin-web/dist) بتتخدم من نفس السيرفر لو موجودة */
 const adminDir = resolve(process.env.ADMIN_WEB_DIR || '../admin-web/dist');
@@ -45,6 +46,7 @@ const adminStatic = existsSync(resolve(adminDir, 'index.html'))
     CustodyModule,
     InvoicesModule,
     CashModule,
+    WorkshopModule,
     DashboardModule,
     LocationModule,
     UploadsModule,

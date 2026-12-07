@@ -21,7 +21,7 @@ export default function Machines() {
 
   return (
     <>
-      <PageHeader title="الماكينات والطابعات" subtitle="الماكينات المسجلة والموافقة على ماكينات الضمان والإيجار"
+      <PageHeader title="الماكينات والطابعات" subtitle="الماكينات المسجلة والموافقة على ماكينات الضمان"
         actions={<Button onClick={() => setAdding(true)}><Plus size={16} /> ماكينة جديدة</Button>} />
       <MachineFormModal open={adding} onClose={() => setAdding(false)} />
       <Card>
@@ -50,7 +50,6 @@ export default function Machines() {
                     <td><Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge></td>
                     <td className="text-xs">
                       {m.ownership === 'WARRANTY' && m.warrantyEnd && (m.underWarranty ? `حتى ${date(m.warrantyEnd)}` : <span className="text-danger">منتهي</span>)}
-                      {m.ownership === 'RENTAL' && m.contract && `${Number(m.contract.baseFee)} ج.م / ${m.contract.baseCopies} نسخة`}
                     </td>
                     <td className="text-xs text-ink-mute">{date(m.createdAt)}</td>
                   </tr>

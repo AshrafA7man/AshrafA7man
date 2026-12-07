@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, Check, ClipboardList, Copy, ExternalLink, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, MessageCircle, Package, Printer, Receipt, TrendingUp, Trash2, Users, Wallet, Wrench,
+  BarChart3, Bell, Check, ClipboardList, Copy, ExternalLink, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, MessageCircle, Package, Printer, Receipt, Settings, Store, Trash2, Users, Wallet, Wrench,
 } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -14,6 +14,7 @@ const nav = [
   { section: 'التشغيل' },
   { to: '/', label: 'الرئيسية', Icon: LayoutDashboard, end: true },
   { to: '/tickets', label: 'البلاغات', Icon: Wrench, badge: 'tickets' },
+  { to: '/workshop', label: 'الصيانة الداخلية', Icon: Store, badge: 'workshop' },
   { to: '/machines', label: 'الماكينات', Icon: Printer, badge: 'machines' },
   { to: '/customers', label: 'العملاء', Icon: Users },
   { to: '/technicians', label: 'الفنيين', Icon: HardHat },
@@ -22,11 +23,11 @@ const nav = [
   { to: '/items', label: 'المخزن', Icon: Package },
   { to: '/custody', label: 'العهد', Icon: ClipboardList },
   { to: '/invoices', label: 'الفواتير', Icon: Receipt },
-  { to: '/rental-billing', label: 'فواتير الإيجار', Icon: TrendingUp },
   { to: '/cash', label: 'النقدية مع الفنيين', Icon: Wallet },
   { section: 'المتابعة' },
   { to: '/reports', label: 'التقارير', Icon: BarChart3 },
   { to: '/broadcast', label: 'إرسال إشعار', Icon: Megaphone },
+  { to: '/settings', label: 'الإعدادات', Icon: Settings },
 ] as const;
 
 function targetOf(n: Notification) {
@@ -36,6 +37,7 @@ function targetOf(n: Notification) {
     case 'machine': return `/machines/${id}`;
     case 'invoice': return `/invoices/${id}`;
     case 'customer': return `/customers/${id}`;
+    case 'workshop': return `/workshop/${id}`;
     default: return null;
   }
 }
@@ -115,7 +117,8 @@ export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
   const [menu, setMenu] = useState(false);
   const { data: stats } = useApi<any>('/dashboard', undefined, { refetchInterval: 60000 });
-  const badges: Record<string, number> = { tickets: stats?.tickets?.NEW ?? 0, machines: stats?.pendingMachines ?? 0 };
+  const badges: Record<string, number> = { tickets: stats?.tickets?.NEW ?? 0, machines: stats?.pendingMachines ?? 0,
+    workshop: (stats?.workshop?.REQUESTED ?? 0) + (stats?.pendingDeposits?.count ?? 0) };
 
   return (
     <div className="min-h-screen lg:flex">
@@ -176,7 +179,7 @@ export default function Layout({ children }: { children: ReactNode }) {
 
 /** روابط صفحات التطبيقات: تتنسخ وتتبعت للعملاء والفنيين (تحميل أندرويد أو نسخة المتصفح) */
 const appLinks = [
-  { path: '/customer/', label: 'تطبيق العملاء', Icon: Users, share: 'حمّل تطبيق wecan للعملاء عشان تطلب صيانة أو حبر وتتابع طلباتك:' },
+  { path: '/customer/', label: 'تطبيق العملاء', Icon: Users, share: 'حمّل تطبيق wecan للعملاء عشان تطلب صيانة وتتابع طلباتك:' },
   { path: '/technician/', label: 'تطبيق الفنيين', Icon: HardHat, share: 'تطبيق wecan للفنيين:' },
 ];
 

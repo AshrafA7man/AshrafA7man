@@ -6,7 +6,7 @@ import { api } from '../lib/api';
 import { date, money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
-  customerTypeText, customerTypeTone, invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone,
+  invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone,
   ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
 } from '../lib/labels';
 import type { Invoice, Machine, Paged, Ticket, User } from '../lib/types';
@@ -37,7 +37,6 @@ export default function CustomerDetail() {
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="البيانات">
-          <InfoRow label="التصنيف">{c.customerType ? <Badge tone={customerTypeTone[c.customerType]}>{customerTypeText(c.customerType, c.customerTypeOther)}</Badge> : 'غير محدد'}</InfoRow>
           <InfoRow label="التليفون"><a dir="ltr" href={`tel:${c.phone}`}>{c.phone}</a></InfoRow>
           <InfoRow label="العنوان">{c.address || '—'}</InfoRow>
           <InfoRow label="تاريخ التسجيل">{date(c.createdAt)}</InfoRow>

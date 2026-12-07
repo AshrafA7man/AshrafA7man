@@ -14,11 +14,11 @@ import { ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/lab
 interface TechLoc {
   id: number; name: string; phone?: string | null; trackLocation: boolean;
   lastLat?: number | null; lastLng?: number | null; lastAccuracy?: number | null; lastLocationAt?: string | null;
-  technicianTickets: { id: number; type: 'MAINTENANCE' | 'INK'; status: string; customer: { name: string; address?: string | null } }[];
+  technicianTickets: { id: number; type: 'MAINTENANCE'; status: string; customer: { name: string; address?: string | null } }[];
 }
 
 interface Site {
-  id: number; type: 'MAINTENANCE' | 'INK'; status: string; createdAt: string;
+  id: number; type: 'MAINTENANCE'; status: string; createdAt: string;
   customer: { id: number; name: string; phone: string; address?: string | null };
   technician?: { id: number; name: string } | null;
   machine: { id: number; brand?: string | null; model: string; serialNumber?: string | null; location?: string | null; lat: number; lng: number };

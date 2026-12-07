@@ -16,12 +16,14 @@ import Login from './pages/Login';
 import MachineDetail from './pages/MachineDetail';
 import NotFound from './pages/NotFound';
 import Machines from './pages/Machines';
-import RentalBilling from './pages/RentalBilling';
 import Reports from './pages/Reports';
+import Settings from './pages/Settings';
 import TechnicianDetail from './pages/TechnicianDetail';
 import Technicians from './pages/Technicians';
 import TicketDetail from './pages/TicketDetail';
 import Tickets from './pages/Tickets';
+import Workshop from './pages/Workshop';
+import WorkshopDetail from './pages/WorkshopDetail';
 
 export default function App() {
   const { user, loading } = useAuth();
@@ -33,6 +35,8 @@ export default function App() {
         <Route path="/" element={<Dashboard />} />
         <Route path="/tickets" element={<Tickets />} />
         <Route path="/tickets/:id" element={<TicketDetail />} />
+        <Route path="/workshop" element={<Workshop />} />
+        <Route path="/workshop/:id" element={<WorkshopDetail />} />
         <Route path="/machines" element={<Machines />} />
         <Route path="/machines/:id" element={<MachineDetail />} />
         <Route path="/customers" element={<Customers />} />
@@ -43,11 +47,11 @@ export default function App() {
         <Route path="/custody" element={<Custody />} />
         <Route path="/invoices" element={<Invoices />} />
         <Route path="/invoices/:id" element={<InvoiceDetail />} />
-        <Route path="/rental-billing" element={<RentalBilling />} />
         <Route path="/cash" element={<CashPage />} />
         <Route path="/reports" element={<Reports />} />
         <Route path="/broadcast" element={<Broadcast />} />
         <Route path="/map" element={<LiveMap />} />
+        <Route path="/settings" element={<Settings />} />
         {/* بعد الدخول من رابط /login نروح للرئيسية */}
         <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />

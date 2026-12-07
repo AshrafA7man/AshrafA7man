@@ -1,7 +1,7 @@
 /**
  * اختبار متكامل لدورة العمل الكاملة على قاعدة بيانات حقيقية:
  * تسجيل عميل ← موافقة الماكينة ← بلاغ ← تعيين ← فاتورة تخصم من العهدة
- * ← تأكيد العميل ← فاتورة إيجار ← إلغاء فاتورة ← تسليم النقدية
+ * ← تأكيد العميل ← إلغاء فاتورة ← تسليم النقدية ← الصيانة الداخلية والعربون
  */
 import { BadRequestException, INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -21,7 +21,7 @@ describe('دورة العمل الكاملة', () => {
   let techToken: string;
   let techId: number;
   let ownedMachineId: number;
-  let rentalMachineId: number;
+  let warrantyMachineId: number;
   let itemId: number;
   let ticketId: number;
   let serviceInvoiceId: number;
@@ -31,7 +31,7 @@ describe('دورة العمل الكاملة', () => {
   beforeAll(async () => {
     await prisma.$executeRawUnsafe(`
       TRUNCATE "Notification","DeviceToken","Payment","Counter","CashMovement","CustodyMovement","InvoiceLine","Invoice",
-      "CustodyBalance","Item","TicketEvent","MeterReading","Ticket","RentalContract","Machine","User"
+      "CustodyBalance","Item","TicketEvent","MeterReading","Ticket","Deposit","WorkshopEvent","WorkshopOrder","ServiceLocation","Machine","User"
       RESTART IDENTITY CASCADE`);
     await prisma.user.create({
       data: { role: Role.ADMIN, name: 'مدير', email: 'admin@test.com', passwordHash: await bcrypt.hash('admin123', 10) },
@@ -63,58 +63,52 @@ describe('دورة العمل الكاملة', () => {
 
   it('التسجيل بدون ماكينات مرفوض', async () => {
     await http.post('/api/auth/register')
-      .send({ name: 'عميل', phone: '01200000000', password: '123456', customerType: 'INDIVIDUAL', machines: [] })
+      .send({ name: 'عميل', phone: '01200000000', password: '123456', machines: [] })
       .expect(400);
   });
 
   it('رقم التليفون لازم يكون موبايل مصري 11 رقم', async () => {
     const m = [{ model: 'x', ownership: 'OWNED' }];
     for (const phone of ['0120000000', '01300000000', '012000000001', '1200000000']) {
-      await http.post('/api/auth/register').send({ name: 'عميل', phone, password: '123456', customerType: 'INDIVIDUAL', machines: m }).expect(400);
+      await http.post('/api/auth/register').send({ name: 'عميل', phone, password: '123456', machines: m }).expect(400);
     }
-  });
-
-  it('التسجيل محتاج تصنيف العميل، و"أخرى" محتاج كتابة التصنيف', async () => {
-    const m = [{ model: 'x', serialNumber: 'TYPE-1', ownership: 'OWNED' }];
-    await http.post('/api/auth/register').send({ name: 'عميل', phone: '01200000009', password: '123456', machines: m }).expect(400);
-    await http.post('/api/auth/register').send({ name: 'عميل', phone: '01200000009', password: '123456', customerType: 'OTHER', machines: m }).expect(400);
   });
 
   it('العميل يسجّل برقم التليفون مع ماكينتين', async () => {
     const res = await http.post('/api/auth/register').send({
-      name: 'شركة الأمل', phone: '0120 000 0000', password: '123456', address: 'الجيزة', customerType: 'GOVERNMENT',
+      name: 'شركة الأمل', phone: '0120 000 0000', password: '123456', address: 'الجيزة',
       machines: [
         { model: 'HP M402', serialNumber: 'hp-001', ownership: 'OWNED' },
-        { model: 'Ricoh MP2014', serialNumber: 'rc-002', ownership: 'RENTAL', testSheetUrl: '/uploads/x.jpg', counter: 5000 },
+        { model: 'Ricoh MP2014', serialNumber: 'rc-002', ownership: 'WARRANTY', testSheetUrl: '/uploads/x.jpg', counter: 5000 },
       ],
     }).expect(201);
     customerToken = res.body.token;
     const machines = await http.get('/api/machines').set(auth(customerToken)).expect(200);
     expect(machines.body.total).toBe(2);
     const owned = machines.body.items.find((m: any) => m.ownership === 'OWNED');
-    const rental = machines.body.items.find((m: any) => m.ownership === 'RENTAL');
+    const warranty = machines.body.items.find((m: any) => m.ownership === 'WARRANTY');
     expect(owned.status).toBe('ACTIVE');
     expect(owned.serialNumber).toBe('HP-001');
-    expect(rental.status).toBe('PENDING');
+    expect(warranty.status).toBe('PENDING');
     ownedMachineId = owned.id;
-    rentalMachineId = rental.id;
+    warrantyMachineId = warranty.id;
   });
 
   it('رقم تليفون أو شاسيه مكرر مرفوض', async () => {
     await http.post('/api/auth/register')
-      .send({ name: 'عميل مكرر', phone: '01200000000', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'a', serialNumber: 'zzz-1', ownership: 'OWNED' }] })
+      .send({ name: 'عميل مكرر', phone: '01200000000', password: '123456', machines: [{ model: 'a', serialNumber: 'zzz-1', ownership: 'OWNED' }] })
       .expect(409);
     await http.post('/api/auth/register')
-      .send({ name: 'عميل مكرر', phone: '01299999999', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'a', serialNumber: 'HP-001', ownership: 'OWNED' }] })
+      .send({ name: 'عميل مكرر', phone: '01299999999', password: '123456', machines: [{ model: 'a', serialNumber: 'HP-001', ownership: 'OWNED' }] })
       .expect(409);
   });
 
-  it('رقم الشاسيه اختياري للملك ومطلوب للضمان والإيجار', async () => {
+  it('رقم الشاسيه اختياري للملك ومطلوب للضمان', async () => {
     await http.post('/api/auth/register')
-      .send({ name: 'عميل إيجار', phone: '01277777777', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'r', ownership: 'RENTAL' }] })
+      .send({ name: 'عميل ضمان', phone: '01277777777', password: '123456', machines: [{ model: 'r', ownership: 'WARRANTY' }] })
       .expect(400);
     const res = await http.post('/api/auth/register')
-      .send({ name: 'عميل بدون شاسيه', phone: '01288888888', password: '123456', customerType: 'INDIVIDUAL', machines: [{ model: 'Canon', ownership: 'OWNED' }, { model: 'Canon 2', serialNumber: '', ownership: 'OWNED' }] })
+      .send({ name: 'عميل بدون شاسيه', phone: '01288888888', password: '123456', machines: [{ model: 'Canon', ownership: 'OWNED' }, { model: 'Canon 2', serialNumber: '', ownership: 'OWNED' }] })
       .expect(201);
     const ms = await prisma.machine.findMany({ where: { customerId: res.body.user.id } });
     expect(ms).toHaveLength(2);
@@ -128,17 +122,18 @@ describe('دورة العمل الكاملة', () => {
 
   it('مينفعش يطلب صيانة على ماكينة قيد المراجعة', async () => {
     await http.post('/api/tickets').set(auth(customerToken))
-      .send({ type: 'MAINTENANCE', machineId: rentalMachineId, description: 'عطل' })
+      .send({ type: 'MAINTENANCE', machineId: warrantyMachineId, description: 'عطل' })
       .expect(400);
   });
 
-  it('المدير يوافق على ماكينة الإيجار مع بيانات العقد', async () => {
-    await http.post(`/api/machines/${rentalMachineId}/approve`).set(auth(adminToken)).send({}).expect(400);
-    const res = await http.post(`/api/machines/${rentalMachineId}/approve`).set(auth(adminToken)).send({
-      contract: { baseFee: 1000, baseCopies: 1000, extraCopyPrice: 1.5, initialCounter: 5000, startDate: '2026-01-01' },
+  it('المدير يوافق على ماكينة الضمان بتواريخ الضمان، والإيجار اتلغى', async () => {
+    await http.post(`/api/machines/${warrantyMachineId}/approve`).set(auth(adminToken)).send({}).expect(400);
+    await http.post(`/api/machines/${warrantyMachineId}/approve`).set(auth(adminToken)).send({ ownership: 'RENTAL' }).expect(400);
+    const res = await http.post(`/api/machines/${warrantyMachineId}/approve`).set(auth(adminToken)).send({
+      warrantyStart: '2026-01-01', warrantyEnd: '2026-06-30',
     }).expect(201);
     expect(res.body.status).toBe('ACTIVE');
-    expect(res.body.contract.baseCopies).toBe(1000);
+    expect(res.body.contract).toBeUndefined();
   });
 
   it('المدير ينشئ حساب الفني والفني يدخل بالإيميل', async () => {
@@ -250,31 +245,6 @@ describe('دورة العمل الكاملة', () => {
     expect(detail.body.events.length).toBeGreaterThanOrEqual(7);
   });
 
-  it('فاتورة الإيجار: المبلغ الثابت + النسخ الزيادة', async () => {
-    await http.post(`/api/machines/${rentalMachineId}/readings`).set(auth(customerToken))
-      .send({ counter: 4000 }).expect(400); // أقل من آخر قراءة
-    await http.post(`/api/machines/${rentalMachineId}/readings`).set(auth(customerToken))
-      .send({ counter: 6200, imageUrl: '/uploads/test.jpg' }).expect(201);
-    const preview = await http.get(`/api/invoices/rental-preview?machineId=${rentalMachineId}`).set(auth(adminToken)).expect(200);
-    expect(preview.body.previousCounter).toBe(5000);
-    expect(preview.body.currentCounter).toBe(6200);
-    expect(preview.body.calculation.extraCopies).toBe(200);
-    expect(Number(preview.body.calculation.total)).toBe(1300);
-
-    const inv = await http.post('/api/invoices/rental').set(auth(adminToken)).send({
-      machineId: rentalMachineId, previousCounter: 5000, currentCounter: 6200,
-      periodStart: '2026-01-01', periodEnd: '2026-01-31',
-    }).expect(201);
-    expect(Number(inv.body.total)).toBe(1300);
-    expect(inv.body.lines).toHaveLength(2);
-    // الفاتورة الجاية بتبدأ من العداد ده
-    const next = await http.get(`/api/invoices/rental-preview?machineId=${rentalMachineId}`).set(auth(adminToken)).expect(200);
-    expect(next.body.previousCounter).toBe(6200);
-    // العميل يشوف فواتيره
-    const mine = await http.get('/api/invoices').set(auth(customerToken)).expect(200);
-    expect(mine.body.total).toBe(3); // فاتورة الصيانة + الفاتورة اللي الفني لغاها + الإيجار
-  });
-
   it('إلغاء الفاتورة يرجّع الأصناف للعهدة ويلغي التحصيل', async () => {
     await http.post(`/api/invoices/${serviceInvoiceId}/cancel`).set(auth(adminToken)).send({ reason: 'خطأ' }).expect(201);
     expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(5);
@@ -285,7 +255,7 @@ describe('دورة العمل الكاملة', () => {
 
   it('تسليم النقدية مينفعش يكون أكبر من الرصيد', async () => {
     const t = await http.post('/api/tickets').set(auth(techToken))
-      .send({ type: 'INK', serialNumber: 'hp-001', description: 'طلب حبر' }).expect(201);
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'طلب حبر' }).expect(201);
     expect(t.body.status).toBe('ASSIGNED');
     expect(t.body.technician.id).toBe(techId);
     const inv = await http.post('/api/invoices/service').set(auth(techToken))
@@ -353,7 +323,6 @@ describe('دورة العمل الكاملة', () => {
     const tickets = await http.get('/api/dashboard/tickets?days=7').set(auth(adminToken)).expect(200);
     expect(tickets.body.perDay).toHaveLength(7);
     expect(tickets.body.totalCreated).toBeGreaterThanOrEqual(3);
-    expect(tickets.body.byCustomerType.GOVERNMENT).toBeGreaterThanOrEqual(1);
   });
 
   it('لوحة التحكم', async () => {
@@ -375,7 +344,7 @@ describe('دورة العمل الكاملة', () => {
   });
 
   it('إلغاء فاتورة الفني لسه شايل فلوسها: بيترد من رصيده', async () => {
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر تاني' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر تاني' }).expect(201);
     const inv = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
     await http.post(`/api/tickets/${t.body.id}/complete`).set(auth(techToken)).send({}).expect(201);
     await http.post(`/api/tickets/${t.body.id}/confirm`).set(auth(customerToken)).send({}).expect(201);
@@ -386,7 +355,7 @@ describe('دورة العمل الكاملة', () => {
   });
 
   it('أرقام الفواتير متسلسلة من غير فجوات حتى لو حفظ فشل', async () => {
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
     // محاولة فاشلة (كمية أكبر من العهدة) مبتاخدش رقم
     await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 999 }] }).expect(400);
     await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
@@ -432,25 +401,10 @@ describe('دورة العمل الكاملة', () => {
     expect(login.body.user.mustChangePassword).toBe(true);
   });
 
-  it('عقد بنهاية قبل البداية، وعداد أقل من عداد البداية: مرفوضين', async () => {
-    const c = await prisma.user.findFirst({ where: { phone: '01200000000' } });
-    await http.post('/api/machines/admin').set(auth(adminToken)).send({
-      customerId: c!.id, model: 'R', serialNumber: 'RENT-BAD', ownership: 'RENTAL',
-      contract: { baseFee: 100, baseCopies: 100, extraCopyPrice: 1, startDate: '2026-12-07', endDate: '2026-01-01' },
-    }).expect(400);
-    const m = await http.post('/api/machines/admin').set(auth(adminToken)).send({
-      customerId: c!.id, model: 'R', serialNumber: 'RENT-OK', ownership: 'RENTAL',
-      contract: { baseFee: 100, baseCopies: 100, extraCopyPrice: 1, initialCounter: 5000, startDate: '2026-01-01' },
-    }).expect(201);
-    const r = await http.post(`/api/machines/${m.body.id}/readings`).set(auth(adminToken)).send({ counter: 3000 }).expect(400);
-    expect(r.body.message).toContain('عداد بداية العقد');
-    await http.post(`/api/machines/${m.body.id}/readings`).set(auth(adminToken)).send({ counter: 5100 }).expect(201);
-  });
-
   it('سعر التكلفة بيتسجل على بند الفاتورة والربح بيتحسب', async () => {
     await http.patch(`/api/items/${itemId}`).set(auth(adminToken)).send({ cost: 300 }).expect(200);
     await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 1 }] }).expect(201);
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
     const inv = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
     const line = await prisma.invoiceLine.findFirst({ where: { invoiceId: inv.body.id } });
     expect(Number(line!.unitCost)).toBe(300);
@@ -461,7 +415,7 @@ describe('دورة العمل الكاملة', () => {
 
   it('فاتورة من غير نت: المزامنة المتكررة متعملش فاتورة تانية ولا تخصم العهدة مرتين', async () => {
     await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 1 }] }).expect(201);
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر أوفلاين' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر أوفلاين' }).expect(201);
     const qty = async () => (await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))?.qty ?? 0;
     const before = await qty();
     const body = { ticketId: t.body.id, lines: [{ itemId, qty: 1 }], clientRef: 'off_abc123XYZ789', offlineCreatedAt: new Date(Date.now() - 3600_000).toISOString() };
@@ -492,7 +446,7 @@ describe('دورة العمل الكاملة', () => {
     await http.delete(`/api/tickets/${withInv!.ticketId}`).set(auth(adminToken)).expect(409);
     await http.delete(`/api/machines/${withInv!.machineId}`).set(auth(adminToken)).expect(409);
     // بلاغ من غير فواتير
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'هيتمسح' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'هيتمسح' }).expect(201);
     await http.delete(`/api/tickets/${t.body.id}`).set(auth(techToken)).expect(403);
     await http.delete(`/api/tickets/${t.body.id}`).set(auth(adminToken)).expect(200);
     expect(await prisma.ticket.count({ where: { id: t.body.id } })).toBe(0);
@@ -555,6 +509,131 @@ describe('دورة العمل الكاملة', () => {
     await http.delete(`/api/machines/${ownedMachineId}/location`).set(auth(customerToken)).expect(200);
     expect((await prisma.machine.findUniqueOrThrow({ where: { id: ownedMachineId } })).lat).toBeNull();
     await prisma.ticket.delete({ where: { id: t.id } });
+  });
+
+  // ---------- الصيانة الداخلية والعربون ----------
+  it('أماكن الصيانة: المدير بس يضيف، والمقفول مبيظهرش للعميل', async () => {
+    await http.post('/api/service-locations').set(auth(customerToken)).send({ name: 'x' }).expect(403);
+    const qena = await http.post('/api/service-locations').set(auth(adminToken)).send({ name: 'معرض قنا', address: 'قنا', phone: '01000000001' }).expect(201);
+    await http.post('/api/service-locations').set(auth(adminToken)).send({ name: 'معرض قنا' }).expect(409);
+    const qus = await http.post('/api/service-locations').set(auth(adminToken)).send({ name: 'معرض قوص' }).expect(201);
+    await http.patch(`/api/service-locations/${qus.body.id}`).set(auth(adminToken)).send({ active: false }).expect(200);
+    const forCustomer = await http.get('/api/service-locations').set(auth(customerToken)).expect(200);
+    expect(forCustomer.body.map((l: any) => l.name)).toEqual(['معرض قنا']);
+    const all = await http.get('/api/service-locations?all=true').set(auth(adminToken)).expect(200);
+    expect(all.body).toHaveLength(2);
+    expect(qena.body.active).toBe(true);
+  });
+
+  it('الصيانة الداخلية: طلب العميل ← موافقة ← استلام ← فاتورة بتخصم العربون والمخزن ← تسليم', async () => {
+    const [loc, closed] = await prisma.serviceLocation.findMany({ orderBy: { id: 'asc' } });
+    // مكان مقفول مرفوض
+    await http.post('/api/workshop').set(auth(customerToken)).send({ machineId: ownedMachineId, locationId: closed.id, description: 'x' }).expect(400);
+    // الفني ميقدرش يعمل طلب
+    await http.post('/api/workshop').set(auth(techToken)).send({ machineId: ownedMachineId, locationId: loc.id, description: 'x' }).expect(403);
+    const req = await http.post('/api/workshop').set(auth(customerToken))
+      .send({ machineId: ownedMachineId, locationId: loc.id, description: 'الورق بيتزنق', dropOffAt: '2026-12-10' }).expect(201);
+    expect(req.body.status).toBe('REQUESTED');
+    const id = req.body.id;
+    // طلب تاني على نفس الماكينة مرفوض
+    await http.post('/api/workshop').set(auth(customerToken)).send({ machineId: ownedMachineId, locationId: loc.id, description: 'تاني' }).expect(409);
+    // مينفعش تتغير الحالة قبل الموافقة، ولا الفاتورة
+    await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'RECEIVED' }).expect(400);
+    await http.post(`/api/workshop/${id}/invoice`).set(auth(adminToken)).send({ lines: [{ description: 'مصنعية', qty: 1, unitPrice: 100 }] }).expect(400);
+    await http.post(`/api/workshop/${id}/accept`).set(auth(customerToken)).send({}).expect(403);
+    const acc = await http.post(`/api/workshop/${id}/accept`).set(auth(adminToken)).send({}).expect(201);
+    expect(acc.body.status).toBe('ACCEPTED');
+
+    // العربون: العميل محتاج صورة إيصال لو مش كاش، وبيبقى في انتظار المراجعة
+    await http.post(`/api/workshop/${id}/deposits`).set(auth(customerToken)).send({ amount: 300, method: 'VODAFONE_CASH' }).expect(400);
+    const d1 = await http.post(`/api/workshop/${id}/deposits`).set(auth(customerToken))
+      .send({ amount: 300, method: 'VODAFONE_CASH', receiptUrl: '/uploads/r.jpg' }).expect(201);
+    expect(d1.body.status).toBe('PENDING');
+    const d2 = await http.post(`/api/workshop/${id}/deposits`).set(auth(customerToken))
+      .send({ amount: 50, method: 'INSTAPAY', receiptUrl: '/uploads/r2.jpg' }).expect(201);
+    await http.post(`/api/workshop/deposits/${d1.body.id}/approve`).set(auth(customerToken)).send({}).expect(403);
+    expect((await http.post(`/api/workshop/deposits/${d1.body.id}/approve`).set(auth(adminToken)).send({}).expect(201)).body.status).toBe('APPROVED');
+    await http.post(`/api/workshop/deposits/${d1.body.id}/approve`).set(auth(adminToken)).send({}).expect(400);
+    const rej = await http.post(`/api/workshop/deposits/${d2.body.id}/reject`).set(auth(adminToken)).send({ reason: 'الإيصال مش واضح' }).expect(201);
+    expect(rej.body.status).toBe('REJECTED');
+    const pending = await http.get('/api/workshop/deposits?status=PENDING').set(auth(adminToken)).expect(200);
+    expect(pending.body.total).toBe(0);
+
+    // العميل ميقدرش يلغي بعد الاستلام
+    const rec = await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'RECEIVED', accessories: 'كابل باور' }).expect(201);
+    expect(rec.body.status).toBe('RECEIVED');
+    expect(rec.body.accessories).toBe('كابل باور');
+    await http.post(`/api/workshop/${id}/cancel`).set(auth(customerToken)).send({ reason: 'غيرت رأيي' }).expect(400);
+    await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'ACCEPTED' }).expect(400);
+
+    // الفاتورة: صنف من المخزن الرئيسي + مصنعية، والعربون المؤكد بيتخصم تلقائي
+    const stock = async () => (await prisma.item.findUniqueOrThrow({ where: { id: itemId } })).warehouseQty;
+    const before = await stock();
+    await http.post(`/api/workshop/${id}/invoice`).set(auth(adminToken)).send({ lines: [{ itemId, qty: before + 1 }] }).expect(400);
+    expect(await stock()).toBe(before);
+    const inv = await http.post(`/api/workshop/${id}/invoice`).set(auth(adminToken))
+      .send({ lines: [{ itemId, qty: 1 }, { description: 'مصنعية', qty: 1, unitPrice: 200 }] }).expect(201);
+    expect(Number(inv.body.total)).toBe(700);
+    expect(Number(inv.body.paidAmount)).toBe(300);
+    expect(inv.body.status).toBe('UNPAID');
+    expect(inv.body.workshopOrderId).toBe(id);
+    expect(await stock()).toBe(before - 1);
+
+    // عربون من المدير بيتأكد على طول ويتخصم من الفاتورة المفتوحة
+    const d3 = await http.post(`/api/workshop/${id}/deposits`).set(auth(adminToken)).send({ amount: 100, method: 'CASH' }).expect(201);
+    expect(d3.body.status).toBe('APPROVED');
+    const inv2 = await http.get(`/api/invoices/${inv.body.id}`).set(auth(adminToken)).expect(200);
+    expect(Number(inv2.body.paidAmount)).toBe(400);
+
+    // التسليم ممنوع والفاتورة مش مدفوعة، إلا بتأكيد
+    await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'READY' }).expect(201);
+    await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'DELIVERED' }).expect(409);
+    // إلغاء الفاتورة بيرجّع الصنف للمخزن والعربون يرجع رصيد على الطلب
+    const cancelled = await http.post(`/api/invoices/${inv.body.id}/cancel`).set(auth(adminToken)).send({ reason: 'تعديل' }).expect(201);
+    expect(Number(cancelled.body.refundedAmount)).toBe(0);
+    expect(await stock()).toBe(before);
+    expect((await prisma.deposit.findMany({ where: { orderId: id, status: 'APPROVED' } })).every((d) => Number(d.appliedAmount) === 0)).toBe(true);
+    // فاتورة جديدة بتاخد العربون تاني وتدفع الباقي على طول
+    const inv3 = await http.post(`/api/workshop/${id}/invoice`).set(auth(adminToken))
+      .send({ lines: [{ description: 'مصنعية', qty: 1, unitPrice: 600 }], collectNow: true, method: 'CASH' }).expect(201);
+    expect(inv3.body.status).toBe('PAID');
+    expect(Number(inv3.body.paidAmount)).toBe(600);
+    const done = await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'DELIVERED' }).expect(201);
+    expect(done.body.status).toBe('DELIVERED');
+    expect(done.body.events.length).toBeGreaterThanOrEqual(5);
+    // الطلب المقفول مبيقبلش عربون
+    await http.post(`/api/workshop/${id}/deposits`).set(auth(adminToken)).send({ amount: 10, method: 'CASH' }).expect(400);
+    // العميل يشوف طلبه، وعميل تاني لأ
+    await http.get(`/api/workshop/${id}`).set(auth(customerToken)).expect(200);
+    const mine = await http.get('/api/workshop').set(auth(customerToken)).expect(200);
+    expect(mine.body.items.some((o: any) => o.id === id)).toBe(true);
+  });
+
+  it('الصيانة الداخلية من لوحة التحكم مباشرة، والإلغاء، ورد العربون، والمكان عليه طلبات ميتمسحش', async () => {
+    const loc = await prisma.serviceLocation.findFirstOrThrow({ where: { active: true } });
+    const m = await prisma.machine.findUniqueOrThrow({ where: { id: ownedMachineId } });
+    await http.post('/api/workshop/admin').set(auth(customerToken)).send({}).expect(403);
+    const o = await http.post('/api/workshop/admin').set(auth(adminToken))
+      .send({ customerId: m.customerId, machineId: m.id, locationId: loc.id, description: 'مستلمة في المعرض', technicianId: techId }).expect(201);
+    expect(o.body.status).toBe('RECEIVED');
+    // الفني المتعيّن يشوفه
+    await http.get(`/api/workshop/${o.body.id}`).set(auth(techToken)).expect(200);
+    const d = await http.post(`/api/workshop/${o.body.id}/deposits`).set(auth(adminToken)).send({ amount: 250, method: 'CASH' }).expect(201);
+    const ref = await http.post(`/api/workshop/deposits/${d.body.id}/refund`).set(auth(adminToken)).send({ reason: 'العميل لغى' }).expect(201);
+    expect(ref.body.status).toBe('REFUNDED');
+    const c = await http.post(`/api/workshop/${o.body.id}/cancel`).set(auth(adminToken)).send({ reason: 'العميل لغى' }).expect(201);
+    expect(c.body.status).toBe('CANCELLED');
+    await http.delete(`/api/service-locations/${loc.id}`).set(auth(adminToken)).expect(409);
+    // الماكينة اللي عليها طلبات صيانة داخلية متتمسحش
+    await http.delete(`/api/machines/${m.id}`).set(auth(adminToken)).expect(409);
+    const stats = await http.get('/api/dashboard').set(auth(adminToken)).expect(200);
+    expect(stats.body.workshop).toBeDefined();
+    expect(stats.body.pendingDeposits.count).toBe(0);
+  });
+
+  it('طلبات الحبر اتلغت', async () => {
+    const r = await http.post('/api/tickets').set(auth(customerToken)).send({ type: 'INK', machineId: warrantyMachineId, description: 'حبر' }).expect(400);
+    expect(r.body.message).toContain('الحبر');
   });
 
   // ---------- الأمان ----------

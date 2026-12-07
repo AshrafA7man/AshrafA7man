@@ -48,14 +48,8 @@ export default function InvoiceDetail() {
         <div className="mb-4 grid gap-2 text-sm sm:grid-cols-2">
           {inv.machine && <div><span className="text-ink-mute">الماكينة: </span>{inv.machine.brand} {inv.machine.model}{inv.machine.serialNumber && <> — <span dir="ltr">{inv.machine.serialNumber}</span></>} ({ownershipLabel[inv.machine.ownership]})</div>}
           {inv.ticket && <div><span className="text-ink-mute">البلاغ: </span><Link className="text-primary" to={`/tickets/${inv.ticket.id}`}>#{inv.ticket.id}</Link></div>}
+          {inv.workshopOrder && <div><span className="text-ink-mute">صيانة داخلية: </span><Link className="text-primary" to={`/workshop/${inv.workshopOrder.id}`}>طلب #{inv.workshopOrder.id}</Link> · {inv.workshopOrder.location.name}</div>}
           {inv.technician && <div><span className="text-ink-mute">الفني: </span>{inv.technician.name}</div>}
-          {inv.type === 'RENTAL' && (
-            <>
-              <div><span className="text-ink-mute">الفترة: </span>{date(inv.periodStart)} — {date(inv.periodEnd)}</div>
-              <div><span className="text-ink-mute">العداد: </span>{num(inv.previousCounter)} ← {num(inv.currentCounter)} ({num(inv.copies)} نسخة)</div>
-              <div><span className="text-ink-mute">الأساسي: </span>{num(inv.baseCopies)} نسخة · الزيادة: {num(inv.extraCopies)} نسخة × {money(inv.extraCopyPrice)}</div>
-            </>
-          )}
         </div>
 
         <table className="table-base">

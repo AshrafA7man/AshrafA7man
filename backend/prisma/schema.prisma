@@ -16,15 +16,6 @@ enum Role {
   CUSTOMER
 }
 
-/// نوع علاقة العميل بالماكينة
-/// تصنيف العميل عند التسجيل
-enum CustomerType {
-  INDIVIDUAL // فردي
-  GOVERNMENT // حكومي
-  COMMERCIAL // تجاري
-  OTHER // أخرى (بيكتب التصنيف)
-}
-
 /// جمهور الإشعار اللي بيبعته المدير
 enum NotificationAudience {
   ALL_TECHNICIANS
@@ -36,19 +27,18 @@ enum NotificationAudience {
 enum MachineOwnership {
   OWNED // ملك العميل (اشتراها من برة) - صيانة بفلوس
   WARRANTY // اشتراها من الشركة وفي الضمان
-  RENTAL // إيجار
 }
 
 enum MachineStatus {
-  PENDING // قيد مراجعة المدير (ضمان أو إيجار)
+  PENDING // قيد مراجعة المدير (ضمان)
   ACTIVE
   REJECTED
   INACTIVE
 }
 
+/// البلاغ = صيانة خارجية (الفني بيروح للعميل). الصيانة الداخلية في WorkshopOrder
 enum TicketType {
   MAINTENANCE // صيانة
-  INK // حبر
 }
 
 enum TicketStatus {
@@ -74,8 +64,7 @@ enum CustodyMovementType {
 }
 
 enum InvoiceType {
-  SERVICE // صيانة أو حبر (يعملها الفني)
-  RENTAL // إيجار (يعملها المدير)
+  SERVICE // صيانة (خارجية على بلاغ أو داخلية على طلب صيانة داخلية)
 }
 
 enum InvoiceStatus {
@@ -99,26 +88,24 @@ enum CashMovementType {
 }
 
 model User {
-  id                 Int           @id @default(autoincrement())
+  id                 Int       @id @default(autoincrement())
   role               Role
   name               String
-  email              String?       @unique
-  phone              String?       @unique
+  email              String?   @unique
+  phone              String?   @unique
   passwordHash       String
-  mustChangePassword Boolean       @default(false)
-  active             Boolean       @default(true)
+  mustChangePassword Boolean   @default(false)
+  active             Boolean   @default(true)
   address            String?
   companyName        String?
-  customerType       CustomerType?
-  customerTypeOther  String?
   /// تتبع الموقع المباشر للفني (المدير بيفعّله لفني معين)
-  trackLocation      Boolean       @default(false)
+  trackLocation      Boolean   @default(false)
   lastLat            Float?
   lastLng            Float?
   lastAccuracy       Float?
   lastLocationAt     DateTime?
-  createdAt          DateTime      @default(now())
-  updatedAt          DateTime      @updatedAt
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   machines           Machine[]         @relation("CustomerMachines")
   customerTickets    Ticket[]          @relation("CustomerTickets")
@@ -140,6 +127,13 @@ model User {
   deviceTokens       DeviceToken[]
   broadcasts         Broadcast[]
   locationPoints     LocationPoint[]
+  workshopCustomer   WorkshopOrder[]   @relation("WorkshopCustomer")
+  workshopTechnician WorkshopOrder[]   @relation("WorkshopTechnician")
+  workshopCreated    WorkshopOrder[]   @relation("WorkshopCreatedBy")
+  workshopEvents     WorkshopEvent[]
+  deposits           Deposit[]         @relation("DepositCustomer")
+  depositsCreated    Deposit[]         @relation("DepositCreatedBy")
+  depositsReviewed   Deposit[]         @relation("DepositReviewedBy")
 }
 
 model Machine {
@@ -163,26 +157,10 @@ model Machine {
   createdAt     DateTime         @default(now())
   updatedAt     DateTime         @updatedAt
 
-  contract      RentalContract?
   tickets       Ticket[]
+  workshop      WorkshopOrder[]
   meterReadings MeterReading[]
   invoices      Invoice[]
-}
-
-/// عقد إيجار: مبلغ ثابت يغطي عدد نسخ أساسي + سعر لكل نسخة زيادة
-model RentalContract {
-  id             Int       @id @default(autoincrement())
-  machineId      Int       @unique
-  machine        Machine   @relation(fields: [machineId], references: [id], onDelete: Cascade)
-  baseFee        Decimal   @db.Decimal(12, 2)
-  baseCopies     Int
-  extraCopyPrice Decimal   @db.Decimal(12, 4)
-  initialCounter Int       @default(0)
-  startDate      DateTime
-  endDate        DateTime?
-  active         Boolean   @default(true)
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
 }
 
 /// قراءة عداد (ورقة التست)
@@ -323,16 +301,9 @@ model Invoice {
   offlineCreatedAt DateTime?
   notes            String?
 
-  // بيانات فاتورة الإيجار
-  periodStart     DateTime?
-  periodEnd       DateTime?
-  previousCounter Int?
-  currentCounter  Int?
-  copies          Int?
-  baseCopies      Int?
-  extraCopies     Int?
-  baseFee         Decimal?  @db.Decimal(12, 2)
-  extraCopyPrice  Decimal?  @db.Decimal(12, 4)
+  /// فاتورة صيانة داخلية (بدل البلاغ)
+  workshopOrderId Int?
+  workshopOrder   WorkshopOrder? @relation(fields: [workshopOrderId], references: [id])
 
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
@@ -348,6 +319,7 @@ model Invoice {
 
   @@index([customerId])
   @@index([technicianId])
+  @@index([workshopOrderId])
 }
 
 model InvoiceLine {
@@ -359,7 +331,7 @@ model InvoiceLine {
   description String
   qty         Int
   unitPrice   Decimal @db.Decimal(12, 2)
-  covered     Boolean @default(false) // مشمول بالضمان / العقد = بدون مقابل
+  covered     Boolean @default(false) // مشمول بالضمان = بدون مقابل
   total       Decimal @db.Decimal(12, 2)
   /// تكلفة الوحدة وقت الفاتورة (من سعر تكلفة الصنف)
   unitCost    Decimal @default(0) @db.Decimal(12, 2)
@@ -377,6 +349,9 @@ model Payment {
   collectedById Int?
   collectedBy   User?         @relation("PaymentCollector", fields: [collectedById], references: [id])
   note          String?
+  /// الدفعة جاية من عربون اتدفع قبل الفاتورة
+  depositId     Int?
+  deposit       Deposit?      @relation(fields: [depositId], references: [id])
   createdById   Int
   createdBy     User          @relation("PaymentCreatedBy", fields: [createdById], references: [id])
   createdAt     DateTime      @default(now())
@@ -452,4 +427,121 @@ model LocationPoint {
   createdAt    DateTime @default(now())
 
   @@index([technicianId, createdAt])
+}
+
+// ---------- الصيانة الداخلية ----------
+
+/// أماكن استلام الماكينات للصيانة (معرض قنا، معرض قوص، مركز الخدمة...) — بتتعدل من الإعدادات
+model ServiceLocation {
+  id        Int      @id @default(autoincrement())
+  name      String   @unique
+  address   String?
+  phone     String?
+  lat       Float?
+  lng       Float?
+  active    Boolean  @default(true)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  orders WorkshopOrder[]
+}
+
+enum WorkshopStatus {
+  REQUESTED // العميل بعت طلب من التطبيق - مستني موافقة الإدارة
+  ACCEPTED // الإدارة وافقت - مستنيين العميل يسلّم الماكينة
+  RECEIVED // الماكينة اتسلمت في مكان الصيانة
+  IN_REPAIR // جاري الإصلاح
+  READY // جاهزة للاستلام
+  DELIVERED // اتسلمت للعميل
+  REJECTED // الإدارة رفضت الطلب
+  CANCELLED // اتلغى
+}
+
+/// طلب صيانة داخلية: العميل بيسلّم الماكينة في مكان من أماكن الصيانة
+model WorkshopOrder {
+  id            Int             @id @default(autoincrement())
+  status        WorkshopStatus  @default(REQUESTED)
+  customerId    Int
+  customer      User            @relation("WorkshopCustomer", fields: [customerId], references: [id])
+  machineId     Int
+  machine       Machine         @relation(fields: [machineId], references: [id])
+  locationId    Int
+  location      ServiceLocation @relation(fields: [locationId], references: [id])
+  technicianId  Int?
+  technician    User?           @relation("WorkshopTechnician", fields: [technicianId], references: [id])
+  createdById   Int
+  createdBy     User            @relation("WorkshopCreatedBy", fields: [createdById], references: [id])
+  description   String
+  images        String[]        @default([])
+  /// الحاجات اللي اتسلمت مع الماكينة (كابل، درج، خرطوشة...)
+  accessories   String?
+  /// تكلفة تقريبية بتبلغها الإدارة للعميل
+  estimatedCost Decimal?        @db.Decimal(12, 2)
+  /// العميل ناوي يسلّم الماكينة امتى
+  dropOffAt     DateTime?
+  rejectReason  String?
+  createdAt     DateTime        @default(now())
+  updatedAt     DateTime        @updatedAt
+  acceptedAt    DateTime?
+  receivedAt    DateTime?
+  readyAt       DateTime?
+  deliveredAt   DateTime?
+
+  events   WorkshopEvent[]
+  deposits Deposit[]
+  invoices Invoice[]
+
+  @@index([status])
+  @@index([customerId])
+  @@index([locationId, status])
+}
+
+model WorkshopEvent {
+  id         Int             @id @default(autoincrement())
+  orderId    Int
+  order      WorkshopOrder   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  actorId    Int
+  actor      User            @relation(fields: [actorId], references: [id])
+  fromStatus WorkshopStatus?
+  toStatus   WorkshopStatus?
+  note       String?
+  createdAt  DateTime        @default(now())
+
+  @@index([orderId])
+}
+
+enum DepositStatus {
+  PENDING // العميل بعته من التطبيق - مستني مراجعة الإدارة
+  APPROVED // الإدارة أكدت استلام الفلوس
+  REJECTED // الإدارة رفضت (التحويل موصلش مثلاً)
+  REFUNDED // رجع للعميل
+}
+
+/// عربون على طلب صيانة داخلية. بعد الموافقة بيتخصم تلقائياً من فاتورة الطلب.
+model Deposit {
+  id            Int           @id @default(autoincrement())
+  orderId       Int
+  order         WorkshopOrder @relation(fields: [orderId], references: [id])
+  customerId    Int
+  customer      User          @relation("DepositCustomer", fields: [customerId], references: [id])
+  amount        Decimal       @db.Decimal(12, 2)
+  method        PaymentMethod
+  receiptUrl    String?
+  status        DepositStatus @default(PENDING)
+  note          String?
+  rejectReason  String?
+  /// اللي اتخصم منه على فواتير الطلب لحد دلوقتي
+  appliedAmount Decimal       @default(0) @db.Decimal(12, 2)
+  createdById   Int
+  createdBy     User          @relation("DepositCreatedBy", fields: [createdById], references: [id])
+  reviewedById  Int?
+  reviewedBy    User?         @relation("DepositReviewedBy", fields: [reviewedById], references: [id])
+  reviewedAt    DateTime?
+  createdAt     DateTime      @default(now())
+
+  payments Payment[]
+
+  @@index([orderId])
+  @@index([status])
 }

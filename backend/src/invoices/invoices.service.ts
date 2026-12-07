@@ -11,10 +11,8 @@ import { decrementCustody, incrementCustody, recordMovement } from '../custody/c
 import { isCovered, machineName } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { computeRental, invoiceTotals } from './billing';
-import {
-  CreateRentalInvoiceDto, CreateServiceInvoiceDto, InvoiceQuery, PayDto, RentalPreviewQuery,
-} from './invoices.dto';
+import { invoiceTotals } from './billing';
+import { CreateServiceInvoiceDto, InvoiceQuery, PayDto, WorkshopInvoiceDto } from './invoices.dto';
 
 const invoiceInclude = {
   lines: { include: { item: { select: { id: true, name: true, unit: true } } } },
@@ -23,6 +21,7 @@ const invoiceInclude = {
   createdBy: { select: { id: true, name: true, role: true } },
   machine: { select: { id: true, model: true, brand: true, serialNumber: true, ownership: true } },
   ticket: { select: { id: true, type: true, status: true } },
+  workshopOrder: { select: { id: true, status: true, location: { select: { id: true, name: true } } } },
   payments: {
     orderBy: { paidAt: 'asc' },
     include: { collectedBy: { select: { id: true, name: true } }, createdBy: { select: { id: true, name: true } } },
@@ -64,6 +63,7 @@ export class InvoicesService {
     if (q.status) where.status = q.status;
     if (q.machineId) where.machineId = q.machineId;
     if (q.ticketId) where.ticketId = q.ticketId;
+    if (q.workshopOrderId) where.workshopOrderId = q.workshopOrderId;
     if (q.from || q.to) {
       where.createdAt = { ...(q.from ? { gte: new Date(q.from) } : {}), ...(q.to ? { lte: new Date(q.to) } : {}) };
     }
@@ -90,7 +90,7 @@ export class InvoicesService {
     return inv;
   }
 
-  // ---------- فاتورة صيانة / حبر ----------
+  // ---------- فاتورة صيانة خارجية (على بلاغ) ----------
   /**
    * الفني يعمل فاتورة على بلاغ. كل بند صنف بيتخصم من عهدة الفني
    * في نفس الـ transaction، ولو الكمية مش كفاية الفاتورة كلها بتترفض.
@@ -245,112 +245,121 @@ export class InvoicesService {
     return this.get({ ...user, role: Role.ADMIN }, invoice.id);
   }
 
-  // ---------- فاتورة إيجار ----------
-  private async rentalContext(machineId: number) {
-    const machine = await this.prisma.machine.findUnique({ where: { id: machineId }, include: { contract: true, customer: true } });
-    if (!machine) throw new NotFoundException('الماكينة غير موجودة');
-    if (machine.ownership !== MachineOwnership.RENTAL || !machine.contract) {
-      throw new BadRequestException('الماكينة مش إيجار أو مفيش عقد مسجل لها');
+  // ---------- فاتورة صيانة داخلية (على طلب صيانة داخلية) ----------
+  /**
+   * المدير يعمل فاتورة لماكينة في مكان الصيانة. الأصناف بتتخصم من المخزن الرئيسي،
+   * والعربون اللي اتأكد بيتخصم تلقائياً كدفعات على الفاتورة.
+   */
+  async createWorkshop(user: AuthUser, orderId: number, dto: WorkshopInvoiceDto) {
+    const order = await this.prisma.workshopOrder.findUnique({ where: { id: orderId }, include: { machine: true } });
+    if (!order) throw new NotFoundException('الطلب غير موجود');
+    if (['REQUESTED', 'REJECTED', 'CANCELLED'].includes(order.status)) {
+      throw new BadRequestException('مينفعش تعمل فاتورة قبل استلام الماكينة أو على طلب ملغي/مرفوض');
     }
-    const lastInvoice = await this.prisma.invoice.findFirst({
-      where: { machineId, type: InvoiceType.RENTAL, status: { not: InvoiceStatus.CANCELLED } },
-      orderBy: [{ periodEnd: 'desc' }, { createdAt: 'desc' }],
+    const machineCovered = isCovered(order.machine);
+    const itemIds = dto.lines.filter((l) => l.itemId).map((l) => l.itemId!);
+    const items = new Map((await this.prisma.item.findMany({ where: { id: { in: itemIds } } })).map((i) => [i.id, i]));
+    const lines = dto.lines.map((l) => {
+      const covered = l.covered ?? machineCovered;
+      if (l.itemId) {
+        const item = items.get(l.itemId);
+        if (!item) throw new BadRequestException('صنف غير موجود');
+        const unitPrice = l.unitPrice !== undefined ? l.unitPrice : item.price;
+        return { itemId: item.id, description: l.description?.trim() || item.name, qty: l.qty, unitPrice, unitCost: item.cost, covered, itemName: item.name };
+      }
+      if (!l.description?.trim()) throw new BadRequestException('وصف بند الخدمة مطلوب');
+      if (l.unitPrice === undefined) throw new BadRequestException(`سعر البند "${l.description}" مطلوب`);
+      return { itemId: null, description: l.description.trim(), qty: l.qty, unitPrice: l.unitPrice, unitCost: new Prisma.Decimal(0), covered, itemName: '' };
     });
-    return { machine, contract: machine.contract, lastInvoice };
-  }
-
-  /** حساب مقترح لفاتورة الإيجار من آخر قراءة عداد - المدير يراجعه ويعدّله */
-  async rentalPreview(q: RentalPreviewQuery) {
-    const { machine, contract, lastInvoice } = await this.rentalContext(q.machineId);
-    const previousCounter = lastInvoice?.currentCounter ?? contract.initialCounter;
-    const periodStart = lastInvoice?.periodEnd ?? contract.startDate;
-    const latestReading = await this.prisma.meterReading.findFirst({
-      where: { machineId: machine.id },
-      orderBy: { createdAt: 'desc' },
-    });
-    const currentCounter = q.currentCounter ?? latestReading?.counter ?? previousCounter;
-    const warnings: string[] = [];
-    if (!latestReading) warnings.push('مفيش قراءة عداد مسجلة للماكينة');
-    else if (lastInvoice && latestReading.createdAt <= lastInvoice.createdAt && q.currentCounter === undefined) {
-      warnings.push('مفيش قراءة عداد جديدة من بعد آخر فاتورة');
-    }
-    let calc = null;
-    try {
-      calc = computeRental({ ...contract, previousCounter, currentCounter });
-    } catch (e) {
-      warnings.push((e as Error).message);
-    }
-    return {
-      machine: { id: machine.id, model: machine.model, serialNumber: machine.serialNumber },
-      customer: { id: machine.customer.id, name: machine.customer.name },
-      contract,
-      lastInvoiceId: lastInvoice?.id ?? null,
-      lastInvoiceNumber: lastInvoice?.number ?? null,
-      latestReading,
-      periodStart,
-      periodEnd: new Date(),
-      previousCounter,
-      currentCounter,
-      calculation: calc,
-      warnings,
-    };
-  }
-
-  async createRental(user: AuthUser, dto: CreateRentalInvoiceDto) {
-    const { machine, contract } = await this.rentalContext(dto.machineId);
-    if (new Date(dto.periodStart) > new Date(dto.periodEnd)) {
-      throw new BadRequestException('بداية الفترة بعد نهايتها');
-    }
-    if (dto.currentCounter < dto.previousCounter) {
-      throw new BadRequestException(`العداد الحالي (${dto.currentCounter}) أقل من العداد السابق (${dto.previousCounter})`);
-    }
-    const baseFee = dto.baseFee ?? contract.baseFee;
-    const baseCopies = dto.baseCopies ?? contract.baseCopies;
-    const extraCopyPrice = dto.extraCopyPrice ?? contract.extraCopyPrice;
-    const calc = computeRental({ baseFee, baseCopies, extraCopyPrice, previousCounter: dto.previousCounter, currentCounter: dto.currentCounter });
-
-    const lines = [
-      { description: `إيجار أساسي (حتى ${baseCopies} نسخة)`, qty: 1, unitPrice: calc.baseFee, covered: false },
-    ];
-    if (calc.extraCopies > 0) {
-      lines.push({ description: `نسخ زيادة (${calc.extraCopies} نسخة × ${Number(extraCopyPrice)})`, qty: 1, unitPrice: calc.extraAmount, covered: false });
-    }
-    for (const e of dto.extraLines ?? []) {
-      lines.push({ description: e.description, qty: e.qty, unitPrice: new Prisma.Decimal(e.unitPrice), covered: false });
-    }
     const totals = invoiceTotals(lines, dto.discount ?? 0);
 
-    const invoice = await this.prisma.$transaction(async (tx) => tx.invoice.create({
-      data: {
-        number: await nextInvoiceNumber(tx),
-        type: InvoiceType.RENTAL,
-        customerId: machine.customerId,
-        machineId: machine.id,
-        createdById: user.id,
-        subtotal: totals.subtotal,
-        discount: totals.discount,
-        total: totals.total,
-        notes: dto.notes,
-        periodStart: new Date(dto.periodStart),
-        periodEnd: new Date(dto.periodEnd),
-        previousCounter: dto.previousCounter,
-        currentCounter: dto.currentCounter,
-        copies: calc.copies,
-        baseCopies,
-        extraCopies: calc.extraCopies,
-        baseFee: calc.baseFee,
-        extraCopyPrice,
-        lines: {
-          create: lines.map((l, i) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, covered: false, total: totals.lineTotals[i] })),
+    const invoice = await this.prisma.$transaction(async (tx) => {
+      const number = await nextInvoiceNumber(tx);
+      const free = totals.total.isZero();
+      const inv = await tx.invoice.create({
+        data: {
+          number,
+          type: InvoiceType.SERVICE,
+          status: free ? InvoiceStatus.PAID : InvoiceStatus.UNPAID,
+          paidAt: free ? new Date() : null,
+          customerId: order.customerId,
+          machineId: order.machineId,
+          workshopOrderId: order.id,
+          createdById: user.id,
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          total: totals.total,
+          notes: dto.notes,
+          // اتعملت في المعرض قدام العميل
+          customerApprovedAt: new Date(),
+          lines: {
+            create: lines.map((l, i) => ({
+              itemId: l.itemId, description: l.description, qty: l.qty, unitPrice: l.unitPrice,
+              unitCost: l.unitCost, covered: l.covered, total: totals.lineTotals[i],
+            })),
+          },
         },
-      },
-    }));
-    await this.notifications.notifyUsers([machine.customerId], {
-      title: `فاتورة إيجار #${invoice.number}`,
-      body: `${machineName(machine)}: ${calc.copies} نسخة - الإجمالي ${money(totals.total)}`,
+      });
+      // الخصم من المخزن الرئيسي (ذرّي: لو الكمية مش كفاية الفاتورة كلها بتترفض)
+      for (const l of lines) {
+        if (!l.itemId) continue;
+        const r = await tx.item.updateMany({ where: { id: l.itemId, warehouseQty: { gte: l.qty } }, data: { warehouseQty: { decrement: l.qty } } });
+        if (r.count === 0) throw new BadRequestException(`الكمية في المخزن من "${l.itemName}" مش كفاية`);
+      }
+      await tx.workshopEvent.create({
+        data: { orderId: order.id, actorId: user.id, fromStatus: order.status, toStatus: order.status, note: `فاتورة #${inv.number} بإجمالي ${money(totals.total)}` },
+      });
+      if (!free) await this.applyDeposits(tx, inv.id, user.id);
+      if (dto.collectNow && !free) {
+        const cur = await tx.invoice.findUniqueOrThrow({ where: { id: inv.id } });
+        const remaining = new Prisma.Decimal(cur.total).sub(cur.paidAmount);
+        if (remaining.gt(0)) {
+          await tx.payment.create({
+            data: { invoiceId: inv.id, amount: remaining, method: dto.method ?? PaymentMethod.CASH, createdById: user.id, note: 'دفع في مكان الصيانة وقت عمل الفاتورة' },
+          });
+          await tx.invoice.update({ where: { id: inv.id }, data: { paidAmount: cur.total, status: InvoiceStatus.PAID, paidAt: new Date() } });
+        }
+      }
+      return inv;
+    });
+
+    const fresh = await this.get({ ...user, role: Role.ADMIN }, invoice.id);
+    const remaining = new Prisma.Decimal(fresh.total).sub(fresh.paidAmount);
+    await this.notifications.notifyUsers([order.customerId], {
+      title: `فاتورة صيانة #${invoice.number}`,
+      body: `الإجمالي ${money(fresh.total)}${new Prisma.Decimal(fresh.paidAmount).gt(0) ? `، المدفوع ${money(fresh.paidAmount)}` : ''}${remaining.gt(0) ? `، الباقي ${money(remaining)}` : ' - تم الدفع'}`,
       data: { type: 'invoice', id: String(invoice.id) },
     });
-    return this.get(user, invoice.id);
+    return fresh;
+  }
+
+  /**
+   * يخصم العربون المؤكَّد (اللي لسه ليه رصيد) من فاتورة طلب الصيانة الداخلية المفتوحة.
+   * بيتنادى جوه transaction: وقت عمل الفاتورة، ووقت تأكيد عربون جديد.
+   */
+  async applyDeposits(tx: Prisma.TransactionClient, invoiceId: number, userId: number) {
+    await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${invoiceId} FOR UPDATE`;
+    const inv = await tx.invoice.findUniqueOrThrow({ where: { id: invoiceId } });
+    if (inv.status !== InvoiceStatus.UNPAID || !inv.workshopOrderId) return;
+    let remaining = new Prisma.Decimal(inv.total).sub(inv.paidAmount);
+    const deposits = await tx.deposit.findMany({ where: { orderId: inv.workshopOrderId, status: 'APPROVED' }, orderBy: { createdAt: 'asc' } });
+    let paid = new Prisma.Decimal(inv.paidAmount);
+    for (const d of deposits) {
+      if (remaining.lte(0)) break;
+      const free = new Prisma.Decimal(d.amount).sub(d.appliedAmount);
+      if (free.lte(0)) continue;
+      const use = Prisma.Decimal.min(free, remaining);
+      await tx.payment.create({
+        data: { invoiceId, amount: use, method: d.method, depositId: d.id, createdById: userId, note: `خصم من العربون #${d.id}` },
+      });
+      await tx.deposit.update({ where: { id: d.id }, data: { appliedAmount: new Prisma.Decimal(d.appliedAmount).add(use) } });
+      remaining = remaining.sub(use);
+      paid = paid.add(use);
+    }
+    if (paid.gt(inv.paidAmount)) {
+      const full = paid.gte(inv.total);
+      await tx.invoice.update({ where: { id: invoiceId }, data: { paidAmount: paid, ...(full ? { status: InvoiceStatus.PAID, paidAt: new Date() } : {}) } });
+    }
   }
 
   // ---------- الدفع والإلغاء ----------
@@ -366,13 +375,14 @@ export class InvoicesService {
     let collectorId: number | null = null;
     if (user.role === Role.TECHNICIAN) {
       if (inv.technicianId !== user.id) throw new ForbiddenException();
-      if (inv.type === InvoiceType.SERVICE && !inv.customerApprovedAt) {
+      if (inv.ticketId && !inv.customerApprovedAt) {
         throw new BadRequestException('العميل لسه موافقش على الفاتورة من التطبيق');
       }
       collectorId = user.id;
     } else {
       // ترتيب المراحل: فاتورة الصيانة بتتدفع بعد موافقة العميل، إلا لو المدير أكّد إنه استلم فعلاً
-      if (inv.type === InvoiceType.SERVICE && !inv.customerApprovedAt && !dto.confirmUnapproved) {
+      // فاتورة الصيانة الداخلية بتتعمل قدام العميل في المعرض، فمش محتاجة موافقة من التطبيق
+      if (inv.ticketId && !inv.customerApprovedAt && !dto.confirmUnapproved) {
         throw new BadRequestException('العميل لسه موافقش على الفاتورة. لو استلمت الفلوس فعلاً، أكّد إن الدفع اتعمل قبل موافقته');
       }
       if (dto.collectedByTechnicianId) {
@@ -442,7 +452,12 @@ export class InvoicesService {
       await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
       const cur = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { cashMovements: true } });
       if (cur.status === InvoiceStatus.CANCELLED) throw new BadRequestException('الفاتورة ملغية بالفعل');
-      if (cur.technicianId) {
+      if (cur.workshopOrderId) {
+        // أصناف الصيانة الداخلية بترجع للمخزن الرئيسي
+        for (const l of inv.lines) {
+          if (l.itemId) await tx.item.update({ where: { id: l.itemId }, data: { warehouseQty: { increment: l.qty } } });
+        }
+      } else if (cur.technicianId) {
         for (const l of inv.lines) {
           if (!l.itemId) continue;
           await incrementCustody(tx, cur.technicianId, l.itemId, l.qty);
@@ -477,11 +492,19 @@ export class InvoicesService {
           fromTechs = fromTechs.add(back);
         }
       }
-      const paid = new Prisma.Decimal(cur.paidAmount);
+      // الجزء اللي جه من العربون مبيترجعش: بيرجع رصيد في العربون لفاتورة تانية على نفس الطلب
+      const depositPays = await tx.payment.findMany({ where: { invoiceId: id, depositId: { not: null } } });
+      let fromDeposits = new Prisma.Decimal(0);
+      for (const dp of depositPays) {
+        await tx.deposit.update({ where: { id: dp.depositId! }, data: { appliedAmount: { decrement: dp.amount } } });
+        fromDeposits = fromDeposits.add(dp.amount);
+      }
+      const paid = new Prisma.Decimal(cur.paidAmount).sub(fromDeposits);
       const fromAdmin = Prisma.Decimal.max(paid.sub(fromTechs), 0);
-      const refundNote = paid.gt(0)
-        ? `المرتجع للعميل: ${money(fromTechs)} من الفني، و${money(fromAdmin)} من خزنة الإدارة`
-        : null;
+      const refundNote = [
+        paid.gt(0) ? `المرتجع للعميل: ${money(fromTechs)} من الفني، و${money(fromAdmin)} من خزنة الإدارة` : null,
+        fromDeposits.gt(0) ? `${money(fromDeposits)} من العربون رجعت رصيد على الطلب` : null,
+      ].filter(Boolean).join('\n') || null;
       await tx.invoice.update({
         where: { id },
         data: {

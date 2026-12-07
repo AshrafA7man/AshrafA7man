@@ -31,7 +31,7 @@ async function main() {
     data: { role: Role.TECHNICIAN, name: 'محمد الفني', email: 'tech@example.com', phone: '01000000001', passwordHash: hash },
   });
   const customer = await prisma.user.create({
-    data: { role: Role.CUSTOMER, name: 'شركة النور', phone: '01100000000', passwordHash: hash, address: 'القاهرة - مدينة نصر', customerType: 'COMMERCIAL' },
+    data: { role: Role.CUSTOMER, name: 'شركة النور', phone: '01100000000', passwordHash: hash, address: 'القاهرة - مدينة نصر' },
   });
   const now = new Date();
   const nextYear = new Date(now.getFullYear() + 1, now.getMonth(), now.getDate());
@@ -40,8 +40,7 @@ async function main() {
   });
   await prisma.machine.create({
     data: {
-      customerId: customer.id, brand: 'Ricoh', model: 'MP 2014', serialNumber: 'RC-2002', ownership: MachineOwnership.RENTAL, status: MachineStatus.ACTIVE,
-      contract: { create: { baseFee: 1000, baseCopies: 1000, extraCopyPrice: 1.5, initialCounter: 10000, startDate: now } },
+      customerId: customer.id, brand: 'Ricoh', model: 'MP 2014', serialNumber: 'RC-2002', ownership: MachineOwnership.WARRANTY, status: MachineStatus.ACTIVE, warrantyStart: now, warrantyEnd: new Date(now.getTime() + 365 * 86400_000),
     },
   });
   await prisma.machine.create({

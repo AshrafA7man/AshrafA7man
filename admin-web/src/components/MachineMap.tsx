@@ -36,13 +36,13 @@ export function parseCoords(text: string): [number, number] | null {
   return [lat, lng];
 }
 
-function Recenter({ pos, zoom }: { pos: [number, number]; zoom?: number }) {
+export function Recenter({ pos, zoom }: { pos: [number, number]; zoom?: number }) {
   const map = useMap();
   useEffect(() => { map.setView(pos, zoom ?? map.getZoom()); }, [pos[0], pos[1]]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
-function ClickToSet({ onPick }: { onPick: (p: [number, number]) => void }) {
+export function ClickToSet({ onPick }: { onPick: (p: [number, number]) => void }) {
   useMapEvents({ click: (e) => onPick([e.latlng.lat, e.latlng.lng]) });
   return null;
 }

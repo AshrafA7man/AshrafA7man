@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApproveModal, MachineFormModal } from '../components/MachineForms';
 import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader, ReasonModal, Thumb, ImageUpload, ModalActions, useConfirm, useToast } from '../components/ui';
 import { api, fileUrl } from '../lib/api';
-import { date, dateTime, money, num } from '../lib/format';
+import { date, dateTime, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
   machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
@@ -46,7 +46,6 @@ export default function MachineDetail() {
             {(m.status === 'PENDING' || m.status === 'REJECTED') && <Button variant="success" onClick={() => setModal('approve')}>موافقة</Button>}
             {m.status === 'PENDING' && <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('reject')}>رفض</Button>}
             {m.status === 'ACTIVE' && <Button onClick={() => setModal('ticket')}>بلاغ جديد</Button>}
-            {m.status === 'ACTIVE' && m.ownership === 'RENTAL' && <Button variant="secondary" onClick={() => nav(`/rental-billing?machineId=${m.id}`)}>فاتورة إيجار</Button>}
             <Button variant="secondary" onClick={() => setModal('reading')}>قراءة عداد</Button>
             <Button variant="secondary" onClick={() => setModal('edit')}>تعديل</Button>
             {m.status === 'ACTIVE' && <Button variant="ghost" onClick={() => toggle.mutate('INACTIVE')}>إيقاف</Button>}
@@ -57,7 +56,7 @@ export default function MachineDetail() {
       />
       {m.status === 'PENDING' && (
         <div className="mb-4 rounded-lg border border-warning/20 bg-[#fdf4e3] px-4 py-3 text-sm text-warning">
-          العميل سجّل الماكينة كـ <b>{ownershipLabel[m.ownership]}</b>. راجع ورقة التست والبيانات، وبعدين وافق ({m.ownership === 'RENTAL' ? 'هتدخل بيانات عقد الإيجار' : 'هتدخل تواريخ الضمان'}) أو ارفض.
+          العميل سجّل الماكينة كـ <b>{ownershipLabel[m.ownership]}</b>. راجع ورقة التست والبيانات، وبعدين وافق (هتدخل تواريخ الضمان) أو ارفض.
         </div>
       )}
       {m.status === 'REJECTED' && m.rejectReason && <div className="mb-4 rounded-lg bg-[#fcecee] px-4 py-3 text-sm text-danger">سبب الرفض: {m.rejectReason}</div>}
@@ -78,16 +77,6 @@ export default function MachineDetail() {
             {m.testSheetUrl && <div className="pt-3"><div className="mb-1 text-xs text-ink-mute">ورقة التست عند التسجيل</div><Thumb src={m.testSheetUrl} /></div>}
           </Card>
           <MachineLocationCard machine={m} />
-          {m.contract && (
-            <Card title="عقد الإيجار">
-              <InfoRow label="المبلغ الثابت">{money(m.contract.baseFee)}</InfoRow>
-              <InfoRow label="النسخ الأساسية">{num(m.contract.baseCopies)} نسخة</InfoRow>
-              <InfoRow label="سعر النسخة الزيادة">{money(m.contract.extraCopyPrice)}</InfoRow>
-              <InfoRow label="عداد البداية">{num(m.contract.initialCounter)}</InfoRow>
-              <InfoRow label="بداية العقد">{date(m.contract.startDate)}</InfoRow>
-              {m.contract.endDate && <InfoRow label="نهاية العقد">{date(m.contract.endDate)}</InfoRow>}
-            </Card>
-          )}
         </div>
         <div className="space-y-4 lg:col-span-2">
           <Card title="البلاغات">

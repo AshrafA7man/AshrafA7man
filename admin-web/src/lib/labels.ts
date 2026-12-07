@@ -1,15 +1,15 @@
-import type { Audience, CustomerType, InvoiceStatus, InvoiceType, ItemKind, MachineStatus, Ownership, TicketStatus, TicketType } from './types';
+import type { Audience, DepositStatus, InvoiceStatus, InvoiceType, ItemKind, MachineStatus, Ownership, TicketStatus, TicketType, WorkshopStatus } from './types';
 
-export const ownershipLabel: Record<Ownership, string> = { OWNED: 'ملك العميل', WARRANTY: 'ضمان', RENTAL: 'إيجار' };
+export const ownershipLabel: Record<Ownership, string> = { OWNED: 'ملك العميل', WARRANTY: 'ضمان' };
 export const machineStatusLabel: Record<MachineStatus, string> = {
   PENDING: 'قيد المراجعة', ACTIVE: 'مفعّلة', REJECTED: 'مرفوضة', INACTIVE: 'موقوفة',
 };
-export const ticketTypeLabel: Record<TicketType, string> = { MAINTENANCE: 'صيانة', INK: 'حبر' };
+export const ticketTypeLabel: Record<TicketType, string> = { MAINTENANCE: 'صيانة' };
 export const ticketStatusLabel: Record<TicketStatus, string> = {
   NEW: 'جديد', ASSIGNED: 'تم التعيين', IN_PROGRESS: 'جاري العمل', DONE: 'بانتظار موافقة العميل', CLOSED: 'مغلق', CANCELLED: 'ملغي',
 };
 export const invoiceStatusLabel: Record<InvoiceStatus, string> = { UNPAID: 'غير مدفوعة', PAID: 'مدفوعة', CANCELLED: 'ملغية' };
-export const invoiceTypeLabel: Record<InvoiceType, string> = { SERVICE: 'صيانة / حبر', RENTAL: 'إيجار' };
+export const invoiceTypeLabel: Record<InvoiceType, string> = { SERVICE: 'صيانة' };
 export const itemKindLabel: Record<ItemKind, string> = { PART: 'قطعة غيار', INK: 'حبر', OTHER: 'أخرى' };
 export const custodyTypeLabel: Record<string, string> = { ISSUE: 'صرف', RETURN: 'مرتجع', CONSUME: 'خصم بفاتورة', REVERSE: 'إرجاع (إلغاء فاتورة)' };
 export const cashTypeLabel: Record<string, string> = { COLLECT: 'تحصيل', HANDOVER: 'تسليم للإدارة', REVERSE: 'إلغاء تحصيل' };
@@ -21,18 +21,29 @@ export const ticketStatusTone: Record<TicketStatus, Tone> = {
 };
 export const machineStatusTone: Record<MachineStatus, Tone> = { PENDING: 'amber', ACTIVE: 'green', REJECTED: 'red', INACTIVE: 'gray' };
 export const invoiceStatusTone: Record<InvoiceStatus, Tone> = { UNPAID: 'amber', PAID: 'green', CANCELLED: 'gray' };
-export const ownershipTone: Record<Ownership, Tone> = { OWNED: 'gray', WARRANTY: 'blue', RENTAL: 'violet' };
+export const ownershipTone: Record<Ownership, Tone> = { OWNED: 'gray', WARRANTY: 'blue' };
 
-export const customerTypeLabel: Record<CustomerType, string> = { INDIVIDUAL: 'فردي', GOVERNMENT: 'حكومي', COMMERCIAL: 'تجاري', OTHER: 'أخرى' };
-export const customerTypeTone: Record<CustomerType, Tone> = { INDIVIDUAL: 'gray', GOVERNMENT: 'violet', COMMERCIAL: 'blue', OTHER: 'amber' };
 export const audienceLabel: Record<Audience, string> = {
   ALL_TECHNICIANS: 'كل الفنيين', ALL_CUSTOMERS: 'كل العملاء', EVERYONE: 'الفنيين والعملاء', SELECTED: 'أشخاص محددين',
 };
 
-/** نص التصنيف للعرض: لو "أخرى" بيعرض اللي العميل كتبه */
-export const customerTypeText = (t?: CustomerType | null, other?: string | null) =>
-  !t ? 'غير محدد' : t === 'OTHER' && other ? `أخرى: ${other}` : customerTypeLabel[t];
-
 export const paymentMethodLabel: Record<string, string> = {
   CASH: 'كاش', VODAFONE_CASH: 'فودافون كاش / محفظة', INSTAPAY: 'إنستاباي', BANK_TRANSFER: 'تحويل بنكي', OTHER: 'أخرى',
 };
+
+export const workshopStatusLabel: Record<WorkshopStatus, string> = {
+  REQUESTED: 'في انتظار الموافقة', ACCEPTED: 'في انتظار تسليم الماكينة', RECEIVED: 'الماكينة اتسلمت', IN_REPAIR: 'جاري الإصلاح',
+  READY: 'جاهزة للاستلام', DELIVERED: 'اتسلمت للعميل', REJECTED: 'مرفوض', CANCELLED: 'ملغي',
+};
+export const workshopStatusTone: Record<WorkshopStatus, Tone> = {
+  REQUESTED: 'red', ACCEPTED: 'amber', RECEIVED: 'blue', IN_REPAIR: 'violet', READY: 'green', DELIVERED: 'gray', REJECTED: 'gray', CANCELLED: 'gray',
+};
+/** الخطوة الجاية في الصيانة الداخلية */
+export const workshopNext: Partial<Record<WorkshopStatus, { status: WorkshopStatus; label: string }>> = {
+  ACCEPTED: { status: 'RECEIVED', label: 'تسجيل استلام الماكينة' },
+  RECEIVED: { status: 'IN_REPAIR', label: 'بدء الإصلاح' },
+  IN_REPAIR: { status: 'READY', label: 'جاهزة للاستلام' },
+  READY: { status: 'DELIVERED', label: 'تسليم للعميل' },
+};
+export const depositStatusLabel: Record<DepositStatus, string> = { PENDING: 'في انتظار المراجعة', APPROVED: 'مؤكَّد', REJECTED: 'مرفوض', REFUNDED: 'اترد' };
+export const depositStatusTone: Record<DepositStatus, Tone> = { PENDING: 'amber', APPROVED: 'green', REJECTED: 'red', REFUNDED: 'gray' };

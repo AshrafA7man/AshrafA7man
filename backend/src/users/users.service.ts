@@ -116,8 +116,6 @@ export class UsersService {
         phone,
         address: dto.address,
         companyName: dto.companyName,
-        customerType: dto.customerType,
-        customerTypeOther: dto.customerType === 'OTHER' ? dto.customerTypeOther : null,
         passwordHash: await hashPassword(dto.password),
       },
       select: publicUserSelect,
@@ -127,7 +125,6 @@ export class UsersService {
   async listCustomers(q: UserQuery) {
     const { skip, take, page, pageSize } = pageArgs(q);
     const where = this.searchWhere(Role.CUSTOMER, q.search);
-    if (q.customerType) where.customerType = q.customerType;
     const [items, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
@@ -150,7 +147,7 @@ export class UsersService {
       where: { id, role: Role.CUSTOMER },
       select: {
         ...publicUserSelect,
-        machines: { include: { contract: true }, orderBy: { createdAt: 'desc' } },
+        machines: { orderBy: { createdAt: 'desc' } },
       },
     });
     if (!c) throw new NotFoundException('العميل غير موجود');
@@ -167,7 +164,6 @@ export class UsersService {
     await this.assertUnique(email, phone, id);
     const data: Prisma.UserUpdateInput = { ...dto, email, phone };
     if (role !== Role.TECHNICIAN) delete data.trackLocation;
-    if (dto.customerType && dto.customerType !== 'OTHER') data.customerTypeOther = null;
     const updated = await this.prisma.user.update({ where: { id }, data, select: publicUserSelect });
     if (role === Role.TECHNICIAN && dto.trackLocation !== undefined && dto.trackLocation !== user.trackLocation) {
       await this.notifications.notifyUsers([id], {

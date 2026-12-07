@@ -10,11 +10,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   AdminCreateMachineDto, ApproveMachineDto, MachineLocationDto, MachineQuery, NewMachineDto, UpdateMachineDto,
 } from './machine.dto';
-import { assertCounterNotBack, assertSerialForOwnership, contractData, initialStatus, isUnderWarranty, machineName, normalizeSerial, validateWarranty } from './machine.helpers';
+import { assertCounterNotBack, assertSerialForOwnership, initialStatus, isUnderWarranty, machineName, normalizeSerial, validateWarranty } from './machine.helpers';
 import { NewReadingDto } from './reading.dto';
 
 const OWNERSHIP_AR: Record<MachineOwnership, string> = {
-  OWNED: 'ملك', WARRANTY: 'ضمان', RENTAL: 'إيجار',
+  OWNED: 'ملك', WARRANTY: 'ضمان',
 };
 
 @Injectable()
@@ -44,7 +44,7 @@ export class MachinesService {
     const [items, total] = await Promise.all([
       this.prisma.machine.findMany({
         where,
-        include: { customer: { select: briefUserSelect }, contract: true },
+        include: { customer: { select: briefUserSelect } },
         orderBy: { createdAt: 'desc' },
         skip,
         take,
@@ -59,7 +59,6 @@ export class MachinesService {
       where: { id },
       include: {
         customer: { select: { ...briefUserSelect, address: true, companyName: true } },
-        contract: true,
         meterReadings: { orderBy: { createdAt: 'desc' }, take: 10, include: { uploadedBy: { select: briefUserSelect } } },
       },
     });
@@ -73,7 +72,7 @@ export class MachinesService {
     if (!sn) throw new NotFoundException('مفيش ماكينة بالرقم ده');
     const m = await this.prisma.machine.findUnique({
       where: { serialNumber: sn },
-      include: { customer: { select: { ...briefUserSelect, address: true } }, contract: true },
+      include: { customer: { select: { ...briefUserSelect, address: true } } },
     });
     if (!m) throw new NotFoundException('مفيش ماكينة بالرقم ده');
     return this.withComputed(m);
@@ -129,7 +128,7 @@ export class MachinesService {
     await this.assertSerialFree(serialNumber);
     const customer = await this.prisma.user.findFirst({ where: { id: dto.customerId, role: Role.CUSTOMER } });
     if (!customer) throw new NotFoundException('العميل غير موجود');
-    this.validateOwnershipData(dto.ownership, dto.warrantyStart, dto.warrantyEnd, !!dto.contract);
+    this.validateOwnershipData(dto.ownership, dto.warrantyStart, dto.warrantyEnd);
     return this.prisma.machine.create({
       data: {
         customerId: dto.customerId,
@@ -143,26 +142,22 @@ export class MachinesService {
         testSheetUrl: dto.testSheetUrl,
         warrantyStart: dto.warrantyStart ? new Date(dto.warrantyStart) : null,
         warrantyEnd: dto.warrantyEnd ? new Date(dto.warrantyEnd) : null,
-        contract: dto.contract ? { create: contractData(dto.contract) } : undefined,
+        ...(dto.lat != null && dto.lng != null ? { lat: dto.lat, lng: dto.lng, locationSetAt: new Date() } : {}),
       },
-      include: { contract: true },
     });
   }
 
-  private validateOwnershipData(ownership: MachineOwnership, wStart?: string | null, wEnd?: string | null, hasContract = false) {
+  private validateOwnershipData(ownership: MachineOwnership, wStart?: string | null, wEnd?: string | null) {
     if (ownership === MachineOwnership.WARRANTY) validateWarranty(wStart, wEnd);
-    if (ownership === MachineOwnership.RENTAL && !hasContract) {
-      throw new BadRequestException('بيانات عقد الإيجار مطلوبة');
-    }
   }
 
   async approve(id: number, dto: ApproveMachineDto) {
-    const m = await this.prisma.machine.findUnique({ where: { id }, include: { contract: true } });
+    const m = await this.prisma.machine.findUnique({ where: { id } });
     if (!m) throw new NotFoundException('الماكينة غير موجودة');
     if (m.status === MachineStatus.ACTIVE) throw new BadRequestException('الماكينة مفعّلة بالفعل');
     const ownership = dto.ownership ?? m.ownership;
     assertSerialForOwnership(ownership, m.serialNumber);
-    this.validateOwnershipData(ownership, dto.warrantyStart, dto.warrantyEnd, !!dto.contract || !!m.contract);
+    this.validateOwnershipData(ownership, dto.warrantyStart, dto.warrantyEnd);
 
     const updated = await this.prisma.machine.update({
       where: { id },
@@ -172,16 +167,11 @@ export class MachinesService {
         rejectReason: null,
         warrantyStart: ownership === MachineOwnership.WARRANTY && dto.warrantyStart ? new Date(dto.warrantyStart) : undefined,
         warrantyEnd: ownership === MachineOwnership.WARRANTY && dto.warrantyEnd ? new Date(dto.warrantyEnd) : undefined,
-        contract:
-          ownership === MachineOwnership.RENTAL && dto.contract
-            ? { upsert: { create: contractData(dto.contract), update: contractData(dto.contract) } }
-            : undefined,
       },
-      include: { contract: true },
     });
     await this.notifications.notifyUsers([m.customerId], {
       title: 'تمت الموافقة على الماكينة',
-      body: `تم تفعيل ماكينة ${machineName(m)} كـ ${OWNERSHIP_AR[ownership]}. تقدر تطلب صيانة أو حبر دلوقتي`,
+      body: `تم تفعيل ماكينة ${machineName(m)} كـ ${OWNERSHIP_AR[ownership]}. تقدر تطلب صيانة دلوقتي`,
       data: { type: 'machine', id: String(id) },
     });
     return updated;
@@ -209,7 +199,7 @@ export class MachinesService {
     const serialNumber = dto.serialNumber === undefined ? undefined : normalizeSerial(dto.serialNumber);
     assertSerialForOwnership(dto.ownership ?? m.ownership, serialNumber === undefined ? m.serialNumber : serialNumber);
     if (serialNumber) await this.assertSerialFree(serialNumber, id);
-    const { contract, warrantyStart, warrantyEnd, ...rest } = dto;
+    const { warrantyStart, warrantyEnd, ...rest } = dto;
     return this.prisma.machine.update({
       where: { id },
       data: {
@@ -217,9 +207,7 @@ export class MachinesService {
         serialNumber,
         warrantyStart: warrantyStart === undefined ? undefined : warrantyStart ? new Date(warrantyStart) : null,
         warrantyEnd: warrantyEnd === undefined ? undefined : warrantyEnd ? new Date(warrantyEnd) : null,
-        contract: contract ? { upsert: { create: contractData(contract), update: contractData(contract) } } : undefined,
       },
-      include: { contract: true },
     });
   }
 
@@ -278,13 +266,6 @@ export class MachinesService {
         uploadedById: user.id,
       },
     });
-    if (user.role !== Role.ADMIN && machine.ownership === MachineOwnership.RENTAL) {
-      await this.notifications.notifyAdmins({
-        title: 'قراءة عداد جديدة',
-        body: `${machineName(machine)}: ${dto.counter} - ${machine.customer.name}`,
-        data: { type: 'machine', id: String(machineId) },
-      });
-    }
     return reading;
   }
 
@@ -293,8 +274,11 @@ export class MachinesService {
    * لو عليها فواتير (حتى الملغية) مينفعش تتمسح عشان الحسابات: تتوقف بدل كده.
    */
   async remove(id: number) {
-    const m = await this.prisma.machine.findUnique({ where: { id }, include: { _count: { select: { invoices: true, tickets: true } } } });
+    const m = await this.prisma.machine.findUnique({ where: { id }, include: { _count: { select: { invoices: true, tickets: true, workshop: true } } } });
     if (!m) throw new NotFoundException('الماكينة غير موجودة');
+    if (m._count.workshop > 0) {
+      throw new ConflictException(`الماكينة عليها ${m._count.workshop} طلب صيانة داخلية، فمينفعش تتمسح. غيّر حالتها لـ "موقوفة" بدل الحذف.`);
+    }
     if (m._count.invoices > 0) {
       throw new ConflictException(`الماكينة عليها ${m._count.invoices} فاتورة، فمينفعش تتمسح عشان الحسابات تفضل مظبوطة. غيّر حالتها لـ "موقوفة" بدل الحذف.`);
     }

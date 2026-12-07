@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAction, useApi, useSameNameCustomers } from '../lib/hooks';
-import { customerTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel } from '../lib/labels';
-import type { CustomerType, Machine, Paged, Ticket, TicketType, User } from '../lib/types';
+import { machineStatusLabel, machineStatusTone, ownershipLabel } from '../lib/labels';
+import type { Machine, Paged, Ticket, TicketType, User } from '../lib/types';
 import { Badge, Button, Combo, ErrorBox, Field, Modal, ModalActions, PhoneInput } from './ui';
 import { normalizePhone, phoneError } from '../lib/phone';
 
@@ -25,7 +25,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   const [q, setQ] = useState('');
   const query = useDebounced(q.trim());
   const [picked, setPicked] = useState<Machine | null>(machine ?? null);
-  const [type, setType] = useState<TicketType>('MAINTENANCE');
+  const type: TicketType = 'MAINTENANCE';
   const [description, setDescription] = useState('');
   const [technicianId, setTechnicianId] = useState('');
   const [showErrors, setShowErrors] = useState(false);
@@ -35,14 +35,14 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   const [custQ, setCustQ] = useState('');
   const custQuery = useDebounced(custQ.trim());
   const [existingCustomer, setExistingCustomer] = useState<User | null>(null);
-  const [nc, setNc] = useState({ name: '', phone: '', customerType: 'INDIVIDUAL' as CustomerType, customerTypeOther: '', address: '' });
+  const [nc, setNc] = useState({ name: '', phone: '', address: '' });
   const [nm, setNm] = useState({ brand: '', model: '', serialNumber: '' });
 
   useEffect(() => {
     if (!open) return;
-    setMode('search'); setQ(''); setPicked(machine ?? null); setType('MAINTENANCE'); setDescription(''); setTechnicianId('');
+    setMode('search'); setQ(''); setPicked(machine ?? null); setDescription(''); setTechnicianId('');
     setCreated(null); setCustQ(''); setExistingCustomer(null); setShowErrors(false);
-    setNc({ name: '', phone: '', customerType: 'INDIVIDUAL', customerTypeOther: '', address: '' }); setNm({ brand: '', model: '', serialNumber: '' });
+    setNc({ name: '', phone: '', address: '' }); setNm({ brand: '', model: '', serialNumber: '' });
   }, [open, machine]);
 
   const { data: results, isFetching } = useApi<Paged<Machine>>(open && mode === 'search' && !picked && query.length >= 2 ? '/machines' : null, { search: query, pageSize: 8 });
@@ -58,8 +58,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
           type, description, technicianId: tech,
           customerId: existingCustomer?.id,
           newCustomer: existingCustomer ? undefined : {
-            name: nc.name, phone: normalizePhone(nc.phone), customerType: nc.customerType,
-            customerTypeOther: nc.customerType === 'OTHER' ? nc.customerTypeOther : undefined, address: nc.address || undefined,
+            name: nc.name, phone: normalizePhone(nc.phone), address: nc.address || undefined,
           },
           newMachine: { brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined },
         },
@@ -76,7 +75,6 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
     machine: mode === 'search' && !picked ? 'اختار الماكينة من نتايج البحث' : null,
     name: newCustomer && nc.name.trim().length < 2 ? 'اسم العميل مطلوب' : null,
     phone: newCustomer ? phoneError(nc.phone) : null,
-    typeOther: newCustomer && nc.customerType === 'OTHER' && nc.customerTypeOther.trim().length < 2 ? 'اكتب التصنيف' : null,
     model: mode === 'new' && !nm.model.trim() ? 'الموديل مطلوب' : null,
     serial: mode === 'new' && nm.serialNumber.trim() && nm.serialNumber.trim().length < 3 ? 'رقم الشاسيه 3 حروف على الأقل' : null,
     description: description.trim().length < 2 ? 'وصف المشكلة مطلوب' : null,
@@ -180,14 +178,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
                 <div className="grid gap-3 sm:grid-cols-2">
                   <Field label="اسم العميل الجديد *" error={err('name')} hint={sameName.length ? <span className="text-warning">⚠ فيه عميل بنفس الاسم ({sameName.map((c) => c.phone).filter(Boolean).join('، ')}). لو هو نفسه، اختاره من البحث فوق.</span> : undefined}><input className="input" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} /></Field>
                   <Field label="رقم التليفون *" error={err('phone')}><PhoneInput value={nc.phone} invalid={!!err('phone')} onChange={(v) => setNc({ ...nc, phone: v })} /></Field>
-                  <Field label="التصنيف">
-                    <select className="input" value={nc.customerType} onChange={(e) => setNc({ ...nc, customerType: e.target.value as CustomerType })}>
-                      {(Object.keys(customerTypeLabel) as CustomerType[]).map((t) => <option key={t} value={t}>{customerTypeLabel[t]}</option>)}
-                    </select>
-                  </Field>
-                  {nc.customerType === 'OTHER'
-                    ? <Field label="اكتب التصنيف *" error={err('typeOther')}><input className="input" value={nc.customerTypeOther} onChange={(e) => setNc({ ...nc, customerTypeOther: e.target.value })} /></Field>
-                    : <Field label="العنوان"><input className="input" value={nc.address} onChange={(e) => setNc({ ...nc, address: e.target.value })} /></Field>}
+                  <div className="sm:col-span-2"><Field label="العنوان"><input className="input" value={nc.address} onChange={(e) => setNc({ ...nc, address: e.target.value })} /></Field></div>
                 </div>
               </>
             )}
@@ -197,16 +188,11 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
               <Field label="الموديل *" error={err('model')}><input className="input" value={nm.model} onChange={(e) => setNm({ ...nm, model: e.target.value })} /></Field>
               <Field label="رقم الشاسيه (اختياري)" error={err('serial')}><input className="input" dir="ltr" value={nm.serialNumber} onChange={(e) => setNm({ ...nm, serialNumber: e.target.value })} /></Field>
             </div>
-            <p className="text-xs text-ink-mute">الماكينة بتتسجل "ملك العميل". لو ضمان أو إيجار، عدّلها بعدين من صفحة الماكينة وحط تاريخ الضمان أو بيانات العقد.</p>
+            <p className="text-xs text-ink-mute">الماكينة بتتسجل "ملك العميل". لو ضمان، عدّلها بعدين من صفحة الماكينة وحط تاريخ الضمان.</p>
           </div>
         )}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="النوع">
-            <select className="input" value={type} onChange={(e) => setType(e.target.value as TicketType)}>
-              <option value="MAINTENANCE">صيانة</option><option value="INK">حبر</option>
-            </select>
-          </Field>
           <Field label="تعيين فني (اختياري)">
             <select className="input" value={technicianId} onChange={(e) => setTechnicianId(e.target.value)}>
               <option value="">بدون تعيين الآن</option>

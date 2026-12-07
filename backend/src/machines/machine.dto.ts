@@ -25,9 +25,9 @@ export class NewMachineDto {
   @IsString() @MinLength(1, { message: 'الموديل مطلوب' })
   model!: string;
 
-  /** مطلوب للضمان والإيجار، واختياري للماكينات الملك */
+  /** مطلوب للضمان، واختياري للماكينات الملك */
   @ValidateIf((o) => o.ownership !== MachineOwnership.OWNED || !!o.serialNumber)
-  @IsString({ message: 'رقم الشاسيه مطلوب لماكينات الضمان والإيجار' })
+  @IsString({ message: 'رقم الشاسيه مطلوب لماكينات الضمان' })
   @MinLength(3, { message: 'رقم الشاسيه لازم يكون 3 حروف على الأقل' })
   serialNumber?: string;
 
@@ -57,27 +57,7 @@ export class NewMachineDto {
   counter?: number;
 }
 
-export class ContractDto {
-  @Type(() => Number) @IsNumber() @Min(0)
-  baseFee!: number;
-
-  @Type(() => Number) @IsInt() @Min(0)
-  baseCopies!: number;
-
-  @Type(() => Number) @IsNumber() @Min(0)
-  extraCopyPrice!: number;
-
-  @IsOptional() @Type(() => Number) @IsInt() @Min(0)
-  initialCounter?: number;
-
-  @IsDateString()
-  startDate!: string;
-
-  @IsOptional() @IsDateString()
-  endDate?: string;
-}
-
-/** موافقة المدير على ماكينة ضمان أو إيجار */
+/** موافقة المدير على ماكينة ضمان */
 export class ApproveMachineDto {
   /** المدير يقدر يغيّر النوع لو العميل اختار غلط */
   @IsOptional() @IsEnum(MachineOwnership)
@@ -89,8 +69,6 @@ export class ApproveMachineDto {
   @IsOptional() @IsDateString()
   warrantyEnd?: string;
 
-  @IsOptional() @ValidateNested() @Type(() => ContractDto)
-  contract?: ContractDto;
 }
 
 export class RejectMachineDto {
@@ -109,8 +87,6 @@ export class AdminCreateMachineDto extends NewMachineDto {
   @IsOptional() @IsDateString()
   warrantyEnd?: string;
 
-  @IsOptional() @ValidateNested() @Type(() => ContractDto)
-  contract?: ContractDto;
 }
 
 export class UpdateMachineDto {
@@ -123,7 +99,6 @@ export class UpdateMachineDto {
   @IsOptional() @IsString() notes?: string;
   @IsOptional() @IsDateString() warrantyStart?: string | null;
   @IsOptional() @IsDateString() warrantyEnd?: string | null;
-  @IsOptional() @ValidateNested() @Type(() => ContractDto) contract?: ContractDto;
 }
 
 export class MachineQuery {

@@ -31,7 +31,7 @@ class DashboardController {
     startOfMonth.setDate(1);
     startOfMonth.setHours(0, 0, 0, 0);
 
-    const [ticketsByStatus, pendingMachines, customers, technicians, unpaid, monthPaid, lowStock, cash, recentTickets] =
+    const [ticketsByStatus, pendingMachines, customers, technicians, unpaid, monthPaid, lowStock, cash, recentTickets, workshopByStatus, pendingDeposits] =
       await Promise.all([
         this.prisma.ticket.groupBy({ by: ['status'], _count: true }),
         this.prisma.machine.count({ where: { status: MachineStatus.PENDING } }),
@@ -47,6 +47,8 @@ class DashboardController {
           orderBy: { createdAt: 'desc' },
           take: 10,
         }),
+        this.prisma.workshopOrder.groupBy({ by: ['status'], _count: true }),
+        this.prisma.deposit.aggregate({ where: { status: 'PENDING' }, _count: true, _sum: { amount: true } }),
       ]);
 
     const byStatus = Object.fromEntries(Object.values(TicketStatus).map((s) => [s, 0])) as Record<TicketStatus, number>;
@@ -69,6 +71,9 @@ class DashboardController {
       cashWithTechnicians,
       lowStock,
       recentTickets,
+      // الصيانة الداخلية
+      workshop: Object.fromEntries(workshopByStatus.map((r) => [r.status, r._count])),
+      pendingDeposits: { count: pendingDeposits._count, total: Number(pendingDeposits._sum.amount ?? 0) },
     };
   }
 }
@@ -151,7 +156,7 @@ class StatsController {
       this.prisma.invoice.findMany({
         where: invWhere,
         select: {
-          id: true, type: true, total: true, discount: true, paidAmount: true, technicianId: true, createdAt: true,
+          id: true, type: true, total: true, discount: true, paidAmount: true, technicianId: true, workshopOrderId: true, createdAt: true,
           lines: { select: { qty: true, unitCost: true } },
         },
       }),
@@ -171,11 +176,13 @@ class StatsController {
     const r2 = (x: number) => Math.round(x * 100) / 100;
     const costOf = (i: (typeof invoices)[number]) => i.lines.reduce((s, l) => s + l.qty * n(l.unitCost), 0);
 
-    const byType = { SERVICE: { count: 0, total: 0 }, RENTAL: { count: 0, total: 0 } } as Record<InvoiceType, { count: number; total: number }>;
+    // صيانة عند العميل (بلاغ + فني) مقابل صيانة داخلية (في مكان الصيانة)
+    const byType = { FIELD: { count: 0, total: 0 }, WORKSHOP: { count: 0, total: 0 } };
     let revenue = 0, cost = 0, discounts = 0;
     for (const i of invoices) {
-      byType[i.type].count++;
-      byType[i.type].total += n(i.total);
+      const k = i.workshopOrderId ? 'WORKSHOP' : 'FIELD';
+      byType[k].count++;
+      byType[k].total += n(i.total);
       revenue += n(i.total);
       discounts += n(i.discount);
       cost += costOf(i);
@@ -234,7 +241,7 @@ class StatsController {
     const [created, closedTickets, byStatus, openOld, machines] = await Promise.all([
       this.prisma.ticket.findMany({
         where: { createdAt: { gte: since } },
-        select: { createdAt: true, type: true, customer: { select: { customerType: true } } },
+        select: { createdAt: true, type: true },
       }),
       this.prisma.ticket.findMany({
         where: { status: TicketStatus.CLOSED, closedAt: { gte: since } },
@@ -264,7 +271,6 @@ class StatsController {
       avgResolutionHours: avg(closedTickets.map((t) => hoursBetween(t.createdAt, t.closedAt!))),
       openOlderThan3Days: openOld,
       byType: count(created.map((t) => t.type)),
-      byCustomerType: count(created.map((t) => t.customer.customerType ?? 'UNKNOWN')),
       byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count])),
       topMachines: machines.map((m) => ({ ...machineInfo.find((x) => x.id === m.machineId), tickets: m._count })),
     };

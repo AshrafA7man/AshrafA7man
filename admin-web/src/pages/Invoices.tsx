@@ -68,7 +68,7 @@ export default function Invoices() {
             {(Object.keys(invoiceStatusLabel) as InvoiceStatus[]).map((s) => <option key={s} value={s}>{invoiceStatusLabel[s]}</option>)}
           </select>
           <select className="input" value={type} onChange={(e) => set('type', e.target.value)}>
-            <option value="">كل الأنواع</option><option value="SERVICE">صيانة / حبر</option><option value="RENTAL">إيجار</option>
+            <option value="">كل الأنواع</option><option value="SERVICE">صيانة</option>
           </select>
           <select className="input" value={technicianId} onChange={(e) => set('technicianId', e.target.value)}>
             <option value="">كل الفنيين</option>

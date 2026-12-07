@@ -1,10 +1,11 @@
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsEnum, IsInt, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
-import { CustomerType, TicketStatus, TicketType } from '@prisma/client';
+import { TicketStatus, TicketType } from '@prisma/client';
 
 export class CreateTicketDto {
-  @IsEnum(TicketType, { message: 'نوع الطلب غير صحيح' })
-  type!: TicketType;
+  /** البلاغ دايماً صيانة (طلبات الحبر اتلغت) */
+  @IsOptional() @IsEnum(TicketType, { message: 'طلبات الحبر اتلغت، اطلب صيانة بدلها' })
+  type?: TicketType;
 
   /** رقم الماكينة أو رقم الشاسيه (واحد منهم مطلوب) */
   @IsOptional() @Type(() => Number) @IsInt()
@@ -73,8 +74,6 @@ export class TicketQuery {
 export class QuickCustomerDto {
   @IsString() @MinLength(2, { message: 'اسم العميل مطلوب' }) name!: string;
   @IsString() phone!: string;
-  @IsOptional() @IsEnum(CustomerType) customerType?: CustomerType;
-  @IsOptional() @IsString() customerTypeOther?: string;
   @IsOptional() @IsString() address?: string;
 }
 
@@ -86,7 +85,7 @@ export class QuickMachineDto {
 
 /** المدير: بلاغ مع عميل و/أو ماكينة جديدة في عملية واحدة */
 export class QuickTicketDto {
-  @IsEnum(TicketType, { message: 'نوع الطلب غير صحيح' }) type!: TicketType;
+  @IsOptional() @IsEnum(TicketType, { message: 'طلبات الحبر اتلغت، اطلب صيانة بدلها' }) type?: TicketType;
   @IsString() @MinLength(2, { message: 'وصف المشكلة مطلوب' }) description!: string;
   @IsOptional() @Type(() => Number) @IsInt() technicianId?: number;
   /** عميل موجود، أو newCustomer */

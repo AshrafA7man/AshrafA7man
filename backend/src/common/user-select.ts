@@ -7,8 +7,6 @@ export const publicUserSelect = {
   phone: true,
   address: true,
   companyName: true,
-  customerType: true,
-  customerTypeOther: true,
   trackLocation: true,
   active: true,
   mustChangePassword: true,
