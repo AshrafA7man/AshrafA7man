@@ -1,3 +1,4 @@
+import { Transform } from 'class-transformer';
 import { Type } from 'class-transformer';
 import { IsArray, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { TicketStatus, TicketType } from '@prisma/client';
@@ -46,6 +47,7 @@ export class NoteDto {
 }
 
 export class ReasonDto {
+  @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
   @IsString() @MinLength(2, { message: 'السبب مطلوب' })
   reason!: string;
 }

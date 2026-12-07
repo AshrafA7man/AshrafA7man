@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import type { CustodyBalance, Ticket } from '../lib/types';
-import { Button, ErrorBox, Field, Modal } from './ui';
+import { Button, ErrorBox, Field, Modal, ModalActions } from './ui';
 
 interface Line { itemId?: number; description: string; qty: number; unitPrice: number; covered: boolean }
 
@@ -75,7 +75,7 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
           <span className="text-lg font-bold">{money(Math.max(0, total))}</span>
         </div>
         <ErrorBox error={create.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button
             disabled={lines.length === 0}
@@ -93,7 +93,7 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
           >
             حفظ الفاتورة
           </Button>
-        </div>
+        </ModalActions>
       </div>
     </Modal>
   );

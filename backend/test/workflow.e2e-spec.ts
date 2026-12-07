@@ -67,6 +67,13 @@ describe('دورة العمل الكاملة', () => {
       .expect(400);
   });
 
+  it('رقم التليفون لازم يكون موبايل مصري 11 رقم', async () => {
+    const m = [{ model: 'x', ownership: 'OWNED' }];
+    for (const phone of ['0120000000', '01300000000', '012000000001', '1200000000']) {
+      await http.post('/api/auth/register').send({ name: 'عميل', phone, password: '123456', customerType: 'INDIVIDUAL', machines: m }).expect(400);
+    }
+  });
+
   it('التسجيل محتاج تصنيف العميل، و"أخرى" محتاج كتابة التصنيف', async () => {
     const m = [{ model: 'x', serialNumber: 'TYPE-1', ownership: 'OWNED' }];
     await http.post('/api/auth/register').send({ name: 'عميل', phone: '01200000009', password: '123456', machines: m }).expect(400);

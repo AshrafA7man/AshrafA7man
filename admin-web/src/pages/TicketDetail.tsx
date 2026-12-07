@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { MoreHorizontal, XCircle } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import ServiceInvoiceModal from '../components/ServiceInvoiceModal';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb } from '../components/ui';
@@ -32,8 +33,8 @@ export default function TicketDetail() {
           <>
             <Button variant="secondary" onClick={() => setModal('note')}>إضافة ملاحظة</Button>
             {isOpen && <Button variant="secondary" onClick={() => setModal('invoice')}>فاتورة جديدة</Button>}
-            {isOpen && <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('cancel')}>إلغاء البلاغ</Button>}
             {isOpen && <Button onClick={() => setModal('close')}>إغلاق يدوي</Button>}
+            {isOpen && <MoreMenu onCancel={() => setModal('cancel')} />}
           </>
         }
       />
@@ -148,5 +149,33 @@ export default function TicketDetail() {
         onConfirm={(reason) => api(`/tickets/${id}/notes`, { body: { reason } })} />
       <ServiceInvoiceModal open={modal === 'invoice'} onClose={() => setModal(null)} ticket={t} />
     </>
+  );
+}
+
+/** "إلغاء البلاغ" بعيد عن "إغلاق يدوي" عشان محدش يدوس عليه بالغلط */
+function MoreMenu({ onCancel }: { onCancel: () => void }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', off);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div ref={ref} className="relative">
+      <Button variant="secondary" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        المزيد <MoreHorizontal size={15} />
+      </Button>
+      {open && (
+        <div role="menu" className="absolute left-0 top-full z-30 mt-1 w-44 rounded-lg border border-hairline bg-white p-1 shadow-level-2">
+          <button role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-danger hover:bg-[#fcecee]" onClick={() => { setOpen(false); onCancel(); }}>
+            <XCircle size={15} /> إلغاء البلاغ
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

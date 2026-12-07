@@ -34,12 +34,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (m != null) setState(() => _machines.add(m));
   }
 
+  // أرقام عربي ← إنجليزي، وشيل المسافات والشرط، و+20 ← 0
+  String get _cleanPhone {
+    const ar = '٠١٢٣٤٥٦٧٨٩';
+    var p = _phone.text.trim().split('').map((c) => ar.contains(c) ? '${ar.indexOf(c)}' : c).join();
+    p = p.replaceAll(RegExp(r'[\s\-()]'), '');
+    return p.replaceFirst(RegExp(r'^(\+|00)20(?=1)'), '0');
+  }
+
   Future<void> _submit() async {
     String? err;
     if (_name.text.trim().length < 2) {
       err = 'اكتب الاسم';
-    } else if (_phone.text.trim().length < 8) {
-      err = 'اكتب رقم التليفون';
+    } else if (!RegExp(r'^01[0125]\d{8}$').hasMatch(_cleanPhone)) {
+      err = 'رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015';
     } else if (_pw.text.length < 6) {
       err = 'كلمة السر لازم تكون 6 حروف على الأقل';
     } else if (_pw.text != _pw2.text) {
@@ -56,7 +64,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     setState(() => _busy = true);
     final ok = await runAction(context, () => Session.instance.register({
           'name': _name.text.trim(),
-          'phone': _phone.text.trim(),
+          'phone': _cleanPhone,
           'password': _pw.text,
           'customerType': _type,
           if (_type == 'OTHER') 'customerTypeOther': _typeOther.text.trim(),
@@ -110,7 +118,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
           SectionCard(title: 'بياناتك', children: [
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم *')),
             const SizedBox(height: 12),
-            TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم التليفون *')),
+            TextField(controller: _phone, keyboardType: TextInputType.phone, maxLength: 14, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم التليفون *', hintText: '01xxxxxxxxx', counterText: '')),
             const SizedBox(height: 12),
             TextField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر *')),
             const SizedBox(height: 12),

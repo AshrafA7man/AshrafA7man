@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApproveModal, MachineFormModal } from '../components/MachineForms';
-import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader, ReasonModal, Thumb, ImageUpload } from '../components/ui';
+import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader, ReasonModal, Thumb, ImageUpload, ModalActions } from '../components/ui';
 import { api, fileUrl } from '../lib/api';
 import { date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -139,10 +139,10 @@ function ReadingModal({ open, onClose, machineId }: { open: boolean; onClose: ()
         <Field label="رقم العداد"><input className="input" type="number" min={0} required value={counter} onChange={(e) => setCounter(e.target.value)} /></Field>
         <Field label="صورة ورقة التست"><ImageUpload value={imageUrl} onChange={setImageUrl} /></Field>
         <Field label="ملاحظات"><input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" loading={add.isPending}>حفظ</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

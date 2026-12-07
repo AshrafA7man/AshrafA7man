@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { Badge, Button, Field, Loading, Modal, PageHeader, ReasonModal } from '../components/ui';
+import { Badge, Button, Field, Loading, Modal, PageHeader, ReasonModal, ModalActions } from '../components/ui';
 import { api } from '../lib/api';
 import { date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -102,10 +102,10 @@ function PayModal({ open, onClose, invoice }: { open: boolean; onClose: () => vo
             {techs?.map((t) => <option key={t.id} value={t.id}>الفني: {t.name}</option>)}
           </select>
         </Field>
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button variant="success" loading={pay.isPending} onClick={() => pay.mutate({ collectedByTechnicianId: by ? Number(by) : undefined }, { onSuccess: onClose })}>تأكيد الدفع</Button>
-        </div>
+        </ModalActions>
       </div>
     </Modal>
   );

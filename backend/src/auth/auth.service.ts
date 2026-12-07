@@ -41,7 +41,7 @@ export class AuthService {
   /** تسجيل عميل جديد برقم التليفون مع ماكينة واحدة على الأقل */
   async registerCustomer(dto: RegisterCustomerDto) {
     const phone = normalizePhone(dto.phone);
-    if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون غير صحيح');
+    if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     if (await this.prisma.user.findUnique({ where: { phone } })) {
       throw new ConflictException('رقم التليفون مسجل بالفعل');
     }

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Pagination } from '../components/ui';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Pagination, ModalActions, PhoneInput, PasswordInput } from '../components/ui';
+import { normalizePhone, phoneError } from '../lib/phone';
+import { rowClick } from '../lib/rowClick';
 import { api } from '../lib/api';
 import { date } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -10,6 +12,7 @@ import type { CustomerType, Paged, User } from '../lib/types';
 type CustomerRow = User & { _count: { machines: number; customerTickets: number }; machines: { ownership: string; status: string }[] };
 
 export default function Customers() {
+  const nav = useNavigate();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [type, setType] = useState('');
@@ -36,7 +39,7 @@ export default function Customers() {
                 {data.items.map((c) => {
                   const pending = c.machines.filter((m) => m.status === 'PENDING').length;
                   return (
-                    <tr key={c.id}>
+                    <tr key={c.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/customers/${c.id}`))}>
                       <td><Link className="font-medium text-primary" to={`/customers/${c.id}`}>{c.name}</Link>{c.companyName && <div className="text-xs text-ink-mute">{c.companyName}</div>}</td>
                       <td>{c.customerType ? <Badge tone={customerTypeTone[c.customerType]}>{customerTypeText(c.customerType, c.customerTypeOther)}</Badge> : <span className="text-ink-mute">—</span>}</td>
                       <td dir="ltr" className="text-right">{c.phone}</td>
@@ -72,33 +75,48 @@ export function CustomerFormModal({ open, onClose, customer }: { open: boolean; 
     customer ? 'تم الحفظ' : 'تمت إضافة العميل',
   );
   const set = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value }) });
+  const [showErrors, setShowErrors] = useState(false);
+  useEffect(() => { if (open) setShowErrors(false); }, [open]);
+  const errors = {
+    name: f.name.trim().length < 2 ? 'الاسم مطلوب' : null,
+    // التعديل: الرقم القديم يفضل مقبول حتى لو مش بالصيغة الجديدة
+    phone: customer && normalizePhone(f.phone) === customer.phone ? null : phoneError(f.phone),
+    password: !customer && f.password.length < 6 ? 'كلمة السر 6 حروف على الأقل' : null,
+    typeOther: f.customerType === 'OTHER' && f.customerTypeOther.trim().length < 2 ? 'اكتب التصنيف' : null,
+  };
+  const err = (k: keyof typeof errors) => (showErrors ? errors[k] : null);
   return (
     <Modal open={open} onClose={onClose} title={customer ? 'تعديل بيانات العميل' : 'عميل جديد'}>
-      <form className="space-y-3" onSubmit={(e) => {
+      <form className="space-y-3" noValidate onSubmit={(e) => {
         e.preventDefault();
-        const { password, ...rest } = f;
-        const body = { ...f, customerTypeOther: f.customerType === 'OTHER' ? f.customerTypeOther : undefined };
+        if (Object.values(errors).some(Boolean)) { setShowErrors(true); return; }
+        const { password, ...rest } = { ...f, phone: normalizePhone(f.phone) };
+        const body = { ...rest, password, customerTypeOther: f.customerType === 'OTHER' ? f.customerTypeOther : undefined };
         const restBody = { ...rest, customerTypeOther: f.customerType === 'OTHER' ? f.customerTypeOther : undefined };
         save.mutate(customer ? restBody : body, { onSuccess: (u: any) => { onClose(); if (!customer) nav(`/customers/${u.id}`); } });
       }}>
-        <Field label="الاسم *"><input className="input" required {...set('name')} /></Field>
-        <Field label="رقم التليفون *" hint="العميل بيدخل التطبيق بيه"><input className="input" dir="ltr" required {...set('phone')} /></Field>
-        {!customer && <Field label="كلمة السر *"><input className="input" dir="ltr" required minLength={6} {...set('password')} /></Field>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="التصنيف">
-            <select className="input" value={f.customerType} onChange={(e) => setF({ ...f, customerType: e.target.value })}>
-              {(Object.keys(customerTypeLabel) as CustomerType[]).map((t) => <option key={t} value={t}>{customerTypeLabel[t]}</option>)}
-            </select>
+        <Field label="الاسم *" error={err('name')}><input className="input" autoFocus {...set('name')} /></Field>
+        <Field label="رقم التليفون *" hint="العميل بيدخل التطبيق بيه" error={err('phone')}>
+          <PhoneInput value={f.phone} invalid={!!err('phone')} onChange={(v) => setF({ ...f, phone: v })} />
+        </Field>
+        {!customer && (
+          <Field label="كلمة السر *" error={err('password')}>
+            <PasswordInput value={f.password} onChange={(v) => setF({ ...f, password: v })} />
           </Field>
-          {f.customerType === 'OTHER' && <Field label="اكتب التصنيف *"><input className="input" required minLength={2} {...set('customerTypeOther')} /></Field>}
-        </div>
+        )}
+        <Field label="التصنيف">
+          <select className="input" value={f.customerType} onChange={(e) => setF({ ...f, customerType: e.target.value })}>
+            {(Object.keys(customerTypeLabel) as CustomerType[]).map((t) => <option key={t} value={t}>{customerTypeLabel[t]}</option>)}
+          </select>
+        </Field>
+        {f.customerType === 'OTHER' && <Field label="اكتب التصنيف *" error={err('typeOther')}><input className="input" {...set('customerTypeOther')} /></Field>}
         <Field label="اسم الشركة / الجهة"><input className="input" {...set('companyName')} /></Field>
         <Field label="العنوان"><input className="input" {...set('address')} /></Field>
         <ErrorBox error={save.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" loading={save.isPending}>حفظ</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );
@@ -111,10 +129,10 @@ export function ResetPasswordModal({ open, onClose, path }: { open: boolean; onC
     <Modal open={open} onClose={onClose} title="إعادة تعيين كلمة السر">
       <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); reset.mutate(password, { onSuccess: () => { setPassword(''); onClose(); } }); }}>
         <Field label="كلمة السر الجديدة (مؤقتة)"><input className="input" dir="ltr" required minLength={6} value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" loading={reset.isPending}>حفظ</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

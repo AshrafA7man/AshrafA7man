@@ -4,7 +4,7 @@ import { api } from '../lib/api';
 import { num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import type { CustodyBalance, Item, User } from '../lib/types';
-import { Button, ErrorBox, Field, Modal } from './ui';
+import { Button, ErrorBox, Field, Modal, ModalActions } from './ui';
 
 /**
  * صرف أصناف من المخزن لعهدة فني، أو مرتجع من عهدته للمخزن.
@@ -87,12 +87,12 @@ export default function CustodyModal({
 
         <Field label="ملاحظة (اختياري)"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ErrorBox error={act.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button disabled={!techId || !lines.length || invalid} loading={act.isPending} onClick={() => act.mutate({ technicianId: techId, lines, note: note || undefined }, { onSuccess: onClose })}>
             {mode === 'issue' ? 'صرف للفني' : 'تسجيل المرتجع'}
           </Button>
-        </div>
+        </ModalActions>
       </div>
     </Modal>
   );

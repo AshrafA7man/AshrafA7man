@@ -4,7 +4,7 @@ import { isoDate } from '../lib/format';
 import { useAction } from '../lib/hooks';
 import { ownershipLabel } from '../lib/labels';
 import type { Machine, Ownership } from '../lib/types';
-import { Button, ErrorBox, Field, ImageUpload, Modal } from './ui';
+import { Button, ErrorBox, Field, ImageUpload, Modal, ModalActions } from './ui';
 
 export interface ContractForm { baseFee: string; baseCopies: string; extraCopyPrice: string; initialCounter: string; startDate: string; endDate: string }
 
@@ -90,10 +90,10 @@ export function ApproveModal({ open, onClose, machine }: { open: boolean; onClos
         </Field>
         <OwnershipFields ownership={ownership} contract={contract} setContract={setContract} warranty={warranty} setWarranty={setWarranty} />
         <ErrorBox error={approve.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" variant="success" loading={approve.isPending}>موافقة وتفعيل</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );
@@ -158,10 +158,10 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
         <Field label="ملاحظات"><input className="input" {...set('notes')} /></Field>
         <Field label="ورقة التست"><ImageUpload value={f.testSheetUrl} onChange={(u) => setF({ ...f, testSheetUrl: u })} /></Field>
         <ErrorBox error={save.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" loading={save.isPending}>حفظ</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

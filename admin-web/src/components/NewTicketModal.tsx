@@ -5,7 +5,8 @@ import { api } from '../lib/api';
 import { useAction, useApi } from '../lib/hooks';
 import { customerTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel } from '../lib/labels';
 import type { CustomerType, Machine, Paged, Ticket, TicketType, User } from '../lib/types';
-import { Badge, Button, ErrorBox, Field, Modal } from './ui';
+import { Badge, Button, Combo, ErrorBox, Field, Modal, ModalActions, PhoneInput } from './ui';
+import { normalizePhone, phoneError } from '../lib/phone';
 
 /** كلمة سر مؤقتة للعميل الجديد (المدير يقدر يغيّرها من صفحة العميل) */
 const tempPassword = () => Math.random().toString(36).slice(2, 6) + Math.floor(1000 + Math.random() * 9000);
@@ -29,6 +30,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   const [type, setType] = useState<TicketType>('MAINTENANCE');
   const [description, setDescription] = useState('');
   const [technicianId, setTechnicianId] = useState('');
+  const [showErrors, setShowErrors] = useState(false);
   const [created, setCreated] = useState<{ ticketId: number; phone?: string; password?: string } | null>(null);
 
   // بيانات العميل / الماكينة الجديدة
@@ -41,7 +43,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   useEffect(() => {
     if (!open) return;
     setMode('search'); setQ(''); setPicked(machine ?? null); setType('MAINTENANCE'); setDescription(''); setTechnicianId('');
-    setCreated(null); setCustQ(''); setExistingCustomer(null);
+    setCreated(null); setCustQ(''); setExistingCustomer(null); setShowErrors(false);
     setNc({ name: '', phone: '', customerType: 'INDIVIDUAL', customerTypeOther: '', address: '' }); setNm({ brand: '', model: '', serialNumber: '' });
   }, [open, machine]);
 
@@ -56,7 +58,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
       if (!customerId) {
         const password = tempPassword();
         const c = await api<User>('/customers', {
-          body: { ...nc, customerTypeOther: nc.customerType === 'OTHER' ? nc.customerTypeOther : undefined, address: nc.address || undefined, password },
+          body: { ...nc, phone: normalizePhone(nc.phone), customerTypeOther: nc.customerType === 'OTHER' ? nc.customerTypeOther : undefined, address: nc.address || undefined, password },
         });
         customerId = c.id;
         creds = { phone: c.phone ?? undefined, password };
@@ -70,11 +72,19 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
     return { ticketId: t.id, ...creds };
   }, 'تم إنشاء البلاغ');
 
-  const canSubmit = description.trim().length >= 2 && (
-    mode === 'search' ? !!picked
-      : (existingCustomer || (nc.name.trim().length >= 2 && nc.phone.trim().length >= 8 && (nc.customerType !== 'OTHER' || nc.customerTypeOther.trim().length >= 2)))
-        && nm.model.trim() && (!nm.serialNumber.trim() || nm.serialNumber.trim().length >= 3)
-  );
+  // رسالة واضحة تحت كل حقل ناقص بدل زرار رمادي من غير سبب
+  const newCustomer = mode === 'new' && !existingCustomer;
+  const errors = {
+    machine: mode === 'search' && !picked ? 'اختار الماكينة من نتايج البحث' : null,
+    name: newCustomer && nc.name.trim().length < 2 ? 'اسم العميل مطلوب' : null,
+    phone: newCustomer ? phoneError(nc.phone) : null,
+    typeOther: newCustomer && nc.customerType === 'OTHER' && nc.customerTypeOther.trim().length < 2 ? 'اكتب التصنيف' : null,
+    model: mode === 'new' && !nm.model.trim() ? 'الموديل مطلوب' : null,
+    serial: mode === 'new' && nm.serialNumber.trim() && nm.serialNumber.trim().length < 3 ? 'رقم الشاسيه 3 حروف على الأقل' : null,
+    description: description.trim().length < 2 ? 'وصف المشكلة مطلوب' : null,
+  };
+  const hasErrors = Object.values(errors).some(Boolean);
+  const err = (k: keyof typeof errors) => (showErrors ? errors[k] : null);
 
   if (created) {
     return (
@@ -89,10 +99,10 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
               <div className="mt-2 text-xs text-ink-mute">ابعتهاله دلوقتي، لأنها مش هتظهر تاني. تقدر تغيّرها في أي وقت من صفحة العميل.</div>
             </div>
           )}
-          <div className="flex justify-end gap-2">
+          <ModalActions>
             <Button variant="secondary" onClick={onClose}>إغلاق</Button>
             <Button onClick={() => { onClose(); nav(`/tickets/${created.ticketId}`); }}>فتح البلاغ</Button>
-          </div>
+          </ModalActions>
         </div>
       </Modal>
     );
@@ -106,7 +116,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
             <button className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 ${mode === 'search' ? 'bg-white font-medium text-ink shadow-level-1' : 'text-ink-mute'}`} onClick={() => setMode('search')}>
               <Search size={15} /> عميل / ماكينة مسجلة
             </button>
-            <button className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 ${mode === 'new' ? 'bg-white font-medium text-ink shadow-level-1' : 'text-ink-mute'}`} onClick={() => { setMode('new'); setPicked(null); }}>
+            <button className={`flex flex-1 items-center justify-center gap-1.5 rounded-full py-1.5 ${mode === 'new' ? 'bg-white font-medium text-ink shadow-level-1' : 'text-ink-mute'}`} onClick={() => setMode('new')}>
               <UserPlus size={15} /> عميل أو ماكينة جديدة
             </button>
           </div>
@@ -122,29 +132,28 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
               {!machine && <Button size="sm" variant="secondary" onClick={() => setPicked(null)}>تغيير</Button>}
             </div>
           ) : (
-            <div>
-              <Field label="ابحث بالعميل أو التليفون أو رقم الشاسيه أو الموديل">
-                <input className="input" autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="مثلاً: شركة الفجر، 0109...، VIS-2، iR 2502" />
-              </Field>
-              {query.length >= 2 && (
-                <div className="mt-2 max-h-64 overflow-y-auto rounded-lg border border-hairline">
-                  {isFetching && !results ? <div className="p-4 text-center text-sm text-ink-mute">جاري البحث...</div> : !results?.items.length ? (
-                    <div className="space-y-2 p-4 text-center text-sm text-ink-mute">
-                      <div>مفيش ماكينة مطابقة.</div>
-                      <Button size="sm" variant="secondary" onClick={() => setMode('new')}><Plus size={14} /> سجّل عميل أو ماكينة جديدة</Button>
+            <Field label="ابحث بالعميل أو التليفون أو رقم الشاسيه أو الموديل" error={err('machine')}>
+              <Combo
+                autoFocus
+                value={q}
+                onChange={setQ}
+                items={query === q.trim() ? results?.items : undefined}
+                loading={isFetching || query !== q.trim()}
+                onPick={(m) => setPicked(m)}
+                getKey={(m) => m.id}
+                placeholder="مثلاً: شركة الفجر، 0109...، VIS-2، iR 2502"
+                empty={<div className="space-y-2"><div>مفيش ماكينة مطابقة.</div><Button size="sm" variant="secondary" onClick={() => setMode('new')}><Plus size={14} /> سجّل عميل أو ماكينة جديدة</Button></div>}
+                renderItem={(m) => (
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-ink">{m.customer?.name} <span className="num text-xs font-normal text-ink-mute" dir="ltr">{m.customer?.phone}</span></div>
+                      <div className="truncate text-xs text-ink-secondary">{m.brand} {m.model}{m.serialNumber && <>، <span dir="ltr">{m.serialNumber}</span></>}، {ownershipLabel[m.ownership]}</div>
                     </div>
-                  ) : results.items.map((m) => (
-                    <button key={m.id} onClick={() => setPicked(m)} className="flex w-full items-center justify-between gap-3 border-b border-hairline px-4 py-2.5 text-right last:border-0 hover:bg-brand-ice/50">
-                      <div className="min-w-0">
-                        <div className="truncate text-sm font-medium text-ink">{m.customer?.name} <span className="text-xs font-normal text-ink-mute" dir="ltr">{m.customer?.phone}</span></div>
-                        <div className="truncate text-xs text-ink-secondary">{m.brand} {m.model} {m.serialNumber && <> · <span dir="ltr">{m.serialNumber}</span></>} · {ownershipLabel[m.ownership]}</div>
-                      </div>
-                      {m.status !== 'ACTIVE' && <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge>}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+                    {m.status !== 'ACTIVE' && <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge>}
+                  </div>
+                )}
+              />
+            </Field>
           )
         )}
 
@@ -159,27 +168,27 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
             ) : (
               <>
                 <Field label="عميل موجود؟ ابحث بالاسم أو التليفون (أو سيبه فاضي لعميل جديد)">
-                  <input className="input" value={custQ} onChange={(e) => setCustQ(e.target.value)} />
+                  <Combo
+                    value={custQ}
+                    onChange={setCustQ}
+                    items={custQuery === custQ.trim() ? customers?.items : undefined}
+                    loading={custQuery !== custQ.trim()}
+                    onPick={(c) => setExistingCustomer(c)}
+                    getKey={(c) => c.id}
+                    empty="مفيش عميل بالبيانات دي، كمّل بيانات العميل الجديد تحت"
+                    renderItem={(c) => <div className="text-sm text-ink">{c.name} <span className="num text-xs text-ink-mute" dir="ltr">{c.phone}</span></div>}
+                  />
                 </Field>
-                {!!customers?.items.length && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {customers.items.map((c) => (
-                      <button key={c.id} onClick={() => setExistingCustomer(c)} className="rounded-full border border-hairline bg-white px-3 py-1 text-xs hover:border-primary">
-                        {c.name} <span className="text-ink-mute" dir="ltr">{c.phone}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="اسم العميل الجديد *"><input className="input" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} /></Field>
-                  <Field label="رقم التليفون *"><input className="input" dir="ltr" value={nc.phone} onChange={(e) => setNc({ ...nc, phone: e.target.value })} /></Field>
+                  <Field label="اسم العميل الجديد *" error={err('name')}><input className="input" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} /></Field>
+                  <Field label="رقم التليفون *" error={err('phone')}><PhoneInput value={nc.phone} invalid={!!err('phone')} onChange={(v) => setNc({ ...nc, phone: v })} /></Field>
                   <Field label="التصنيف">
                     <select className="input" value={nc.customerType} onChange={(e) => setNc({ ...nc, customerType: e.target.value as CustomerType })}>
                       {(Object.keys(customerTypeLabel) as CustomerType[]).map((t) => <option key={t} value={t}>{customerTypeLabel[t]}</option>)}
                     </select>
                   </Field>
                   {nc.customerType === 'OTHER'
-                    ? <Field label="اكتب التصنيف *"><input className="input" value={nc.customerTypeOther} onChange={(e) => setNc({ ...nc, customerTypeOther: e.target.value })} /></Field>
+                    ? <Field label="اكتب التصنيف *" error={err('typeOther')}><input className="input" value={nc.customerTypeOther} onChange={(e) => setNc({ ...nc, customerTypeOther: e.target.value })} /></Field>
                     : <Field label="العنوان"><input className="input" value={nc.address} onChange={(e) => setNc({ ...nc, address: e.target.value })} /></Field>}
                 </div>
               </>
@@ -187,8 +196,8 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
             <div className="border-t border-hairline pt-4 text-sm font-semibold text-ink">الماكينة</div>
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="الماركة"><input className="input" value={nm.brand} onChange={(e) => setNm({ ...nm, brand: e.target.value })} /></Field>
-              <Field label="الموديل *"><input className="input" value={nm.model} onChange={(e) => setNm({ ...nm, model: e.target.value })} /></Field>
-              <Field label="رقم الشاسيه (اختياري)"><input className="input" dir="ltr" value={nm.serialNumber} onChange={(e) => setNm({ ...nm, serialNumber: e.target.value })} /></Field>
+              <Field label="الموديل *" error={err('model')}><input className="input" value={nm.model} onChange={(e) => setNm({ ...nm, model: e.target.value })} /></Field>
+              <Field label="رقم الشاسيه (اختياري)" error={err('serial')}><input className="input" dir="ltr" value={nm.serialNumber} onChange={(e) => setNm({ ...nm, serialNumber: e.target.value })} /></Field>
             </div>
             <p className="text-xs text-ink-mute">الماكينة بتتسجل "ملك العميل". لو ضمان أو إيجار، عدّلها بعدين من صفحة الماكينة وحط تاريخ الضمان أو بيانات العقد.</p>
           </div>
@@ -207,12 +216,16 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
             </select>
           </Field>
         </div>
-        <Field label="وصف المشكلة / الطلب *"><textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
+        <Field label="وصف المشكلة / الطلب *" error={err('description')}><textarea className="input" rows={3} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
         <ErrorBox error={submit.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button variant="secondary" onClick={onClose}>إلغاء</Button>
-          <Button disabled={!canSubmit} loading={submit.isPending} onClick={() => submit.mutate(undefined, { onSuccess: (r) => setCreated(r) })}>إنشاء البلاغ</Button>
-        </div>
+          {showErrors && hasErrors && <span className="ml-auto self-center text-xs font-medium text-danger">كمّل البيانات المعلّمة بالأحمر</span>}
+          <Button loading={submit.isPending} onClick={() => {
+            if (hasErrors) { setShowErrors(true); return; }
+            submit.mutate(undefined, { onSuccess: (r) => setCreated(r) });
+          }}>إنشاء البلاغ</Button>
+        </ModalActions>
       </div>
     </Modal>
   );

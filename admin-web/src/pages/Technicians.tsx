@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader, ModalActions, PhoneInput, PasswordInput } from '../components/ui';
+import { normalizePhone, phoneError } from '../lib/phone';
 import { api } from '../lib/api';
 import { money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -53,22 +54,27 @@ export function TechnicianFormModal({ open, onClose, tech }: { open: boolean; on
     tech ? 'تم الحفظ' : 'تم إنشاء حساب الفني',
   );
   const set = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value }) });
+  const [showErrors, setShowErrors] = useState(false);
+  useEffect(() => { if (open) setShowErrors(false); }, [open]);
+  const phoneErr = tech && normalizePhone(f.phone) === (tech.phone ?? '') ? null : phoneError(f.phone, false);
   return (
     <Modal open={open} onClose={onClose} title={tech ? 'تعديل بيانات الفني' : 'فني جديد'}>
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
+        if (phoneErr) { setShowErrors(true); return; }
+        const phone = normalizePhone(f.phone) || undefined;
         const { password, ...rest } = f;
-        save.mutate(tech ? { ...rest, phone: rest.phone || undefined } : { ...f, phone: f.phone || undefined }, { onSuccess: onClose });
+        save.mutate(tech ? { ...rest, phone } : { ...f, phone }, { onSuccess: onClose });
       }}>
         <Field label="الاسم *"><input className="input" required {...set('name')} /></Field>
         <Field label="الإيميل *" hint="الفني بيدخل بيه التطبيق"><input className="input" type="email" dir="ltr" required {...set('email')} /></Field>
-        <Field label="التليفون"><input className="input" dir="ltr" {...set('phone')} /></Field>
-        {!tech && <Field label="كلمة سر مؤقتة *" hint="الفني هيُطلب منه تغييرها أول ما يدخل"><input className="input" dir="ltr" required minLength={6} {...set('password')} /></Field>}
+        <Field label="التليفون (اختياري)" error={showErrors ? phoneErr : null}><PhoneInput value={f.phone} invalid={showErrors && !!phoneErr} onChange={(v) => setF({ ...f, phone: v })} /></Field>
+        {!tech && <Field label="كلمة سر مؤقتة *" hint="الفني هيُطلب منه تغييرها أول ما يدخل"><PasswordInput required minLength={6} value={f.password} onChange={(v) => setF({ ...f, password: v })} /></Field>}
         <ErrorBox error={save.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" loading={save.isPending}>حفظ</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

@@ -1,4 +1,4 @@
-import { ButtonHTMLAttributes, createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import { ButtonHTMLAttributes, createContext, InputHTMLAttributes, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { fileUrl, uploadImage } from '../lib/api';
 import type { Tone } from '../lib/labels';
@@ -100,13 +100,95 @@ export function ErrorBox({ error }: { error: unknown }) {
   return <div className="rounded-lg border border-danger/20 bg-[#fcecee] px-3 py-2 text-sm text-danger">{(error as Error).message}</div>;
 }
 
-export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
+export function Field({ label, children, hint, error }: { label: string; children: ReactNode; hint?: ReactNode; error?: string | null }) {
   return (
     <label className="block">
       <span className="label">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-ink-mute">{hint}</span>}
+      {error ? <span className="mt-1 block text-xs font-medium text-danger" role="alert">{error}</span>
+        : hint && <span className="mt-1 block text-xs text-ink-mute">{hint}</span>}
     </label>
+  );
+}
+
+/** حقل تليفون: كيبورد أرقام على الموبايل */
+export function PhoneInput({ value, onChange, invalid, ...rest }: { value: string; onChange: (v: string) => void; invalid?: boolean } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  return (
+    <input {...rest} className={cx('input num', invalid && 'border-danger focus:border-danger focus:ring-danger/15')} type="tel" inputMode="numeric" autoComplete="tel"
+      dir="ltr" maxLength={14} placeholder="01xxxxxxxxx" value={value} onChange={(e) => onChange(e.target.value)} aria-invalid={invalid || undefined} />
+  );
+}
+
+/** كلمة سر مخفية مع زرار إظهار */
+export function PasswordInput({ value, onChange, ...rest }: { value: string; onChange: (v: string) => void } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type'>) {
+  const [show, setShow] = useState(false);
+  return (
+    <div className="relative">
+      <input {...rest} className="input pl-16" dir="ltr" type={show ? 'text' : 'password'} autoComplete="new-password" value={value} onChange={(e) => onChange(e.target.value)} />
+      <button type="button" onClick={() => setShow(!show)} className="absolute inset-y-0 left-1 my-1 rounded-md px-2 text-xs font-medium text-ink-secondary hover:bg-canvas-soft">
+        {show ? 'إخفاء' : 'إظهار'}
+      </button>
+    </div>
+  );
+}
+
+/**
+ * بحث بقائمة عائمة فوق الحقول (مش بتزق النموذج)، والتنقل بالأسهم والاختيار بـ Enter.
+ */
+export function Combo<T>({
+  value, onChange, items, onPick, renderItem, getKey, loading, empty, placeholder, autoFocus, minChars = 2,
+}: {
+  value: string; onChange: (v: string) => void; items: T[] | undefined; onPick: (item: T) => void;
+  renderItem: (item: T) => ReactNode; getKey: (item: T) => string | number; loading?: boolean; empty?: ReactNode;
+  placeholder?: string; autoFocus?: boolean; minChars?: number;
+}) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const list = items ?? [];
+  const show = open && value.trim().length >= minChars;
+  useEffect(() => setActive(0), [items]);
+  const pick = (it: T) => { onPick(it); setOpen(false); };
+  return (
+    <div className="relative">
+      <input
+        className="input"
+        role="combobox"
+        aria-expanded={show}
+        aria-autocomplete="list"
+        autoFocus={autoFocus}
+        placeholder={placeholder}
+        value={value}
+        onChange={(e) => { onChange(e.target.value); setOpen(true); }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setTimeout(() => setOpen(false), 150)}
+        onKeyDown={(e) => {
+          if (!show) { if (e.key === 'ArrowDown') setOpen(true); return; }
+          if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => Math.min(a + 1, list.length - 1)); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+          else if (e.key === 'Enter') { e.preventDefault(); if (list[active]) pick(list[active]); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+        }}
+      />
+      {show && (
+        <div role="listbox" onMouseDown={(e) => e.preventDefault()} className="absolute inset-x-0 top-full z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-hairline bg-white shadow-level-2">
+          {loading && !items ? <div className="p-3 text-center text-sm text-ink-mute">جاري البحث...</div>
+            : !list.length ? <div className="p-3 text-center text-sm text-ink-mute">{empty ?? 'مفيش نتائج'}</div>
+              : list.map((it, i) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={i === active}
+                  key={getKey(it)}
+                  onMouseEnter={() => setActive(i)}
+                  onClick={() => pick(it)}
+                  className={cx('block w-full border-b border-hairline px-3 py-2.5 text-right last:border-0', i === active ? 'bg-brand-ice' : 'bg-white')}
+                >
+                  {renderItem(it)}
+                </button>
+              ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -141,25 +223,51 @@ export function StatCard({ label, value, tone = 'blue', onClick, hint }: { label
 }
 
 // ---------- Modal ----------
+/**
+ * نافذة: العنوان ثابت فوق، والمحتوى بس اللي بيتمرر (فالضغط على شريط التمرير
+ * مش بيقفلها). الضغط على الخلفية مش بيقفل، وEscape أو ✕ بيسألوا الأول لو اتكتب حاجة.
+ */
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
+  const dirty = useRef(false);
+  const tryClose = useCallback(() => {
+    if (dirty.current && !window.confirm('تجاهل التغييرات اللي كتبتها؟')) return;
+    onClose();
+  }, [onClose]);
+
   useEffect(() => {
     if (!open) return;
-    const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    dirty.current = false;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); tryClose(); } };
     window.addEventListener('keydown', h);
-    return () => window.removeEventListener('keydown', h);
-  }, [open, onClose]);
+    // الصفحة اللي ورا متتحركش طول ما النافذة مفتوحة
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => { window.removeEventListener('keydown', h); document.body.style.overflow = prev; };
+  }, [open, tryClose]);
+
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-shell/30 p-4 pt-16" onMouseDown={onClose}>
-      <div className={cx('card w-full shadow-level-2', wide ? 'max-w-3xl' : 'max-w-lg')} onMouseDown={(e) => e.stopPropagation()}>
-        <header className="flex items-center justify-between border-b border-hairline px-5 py-3.5">
+    <div className="fixed inset-0 z-50 flex items-start justify-center bg-shell/30 p-4 sm:pt-12" role="presentation">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className={cx('card flex max-h-[calc(100dvh-2rem)] w-full flex-col shadow-level-2 sm:max-h-[calc(100dvh-6rem)]', wide ? 'max-w-3xl' : 'max-w-lg')}
+        onInput={() => { dirty.current = true; }}
+      >
+        <header className="flex shrink-0 items-center justify-between border-b border-hairline px-5 py-3.5">
           <h3 className="text-base font-semibold">{title}</h3>
-          <button onClick={onClose} className="rounded-md p-1.5 text-ink-mute hover:bg-canvas-soft hover:text-ink" aria-label="إغلاق">✕</button>
+          <button onClick={tryClose} className="rounded-md p-1.5 text-ink-mute hover:bg-canvas-soft hover:text-ink" aria-label="إغلاق">✕</button>
         </header>
-        <div className="p-5">{children}</div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5">{children}</div>
       </div>
     </div>
   );
+}
+
+/** زراير النافذة: بتفضل ظاهرة تحت حتى في النماذج الطويلة */
+export function ModalActions({ children }: { children: ReactNode }) {
+  return <div className="sticky -bottom-5 z-10 -mx-5 -mb-5 mt-5 flex flex-wrap justify-end gap-2 border-t border-hairline bg-white px-5 py-3">{children}</div>;
 }
 
 // ---------- Toast ----------
@@ -227,26 +335,31 @@ export function ReasonModal({
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+  const [touched, setTouched] = useState(false);
   const qc = useQueryClient();
   const toast = useToast();
-  useEffect(() => { if (open) { setReason(''); setError(null); } }, [open]);
+  useEffect(() => { if (open) { setReason(''); setError(null); setTouched(false); } }, [open]);
+  const missing = reason.trim().length < 2;
   return (
     <Modal open={open} onClose={onClose} title={title}>
       <form
         className="space-y-3"
         onSubmit={async (e) => {
           e.preventDefault();
+          if (missing) { setTouched(true); return; }
           setBusy(true);
           setError(null);
-          try { await onConfirm(reason); qc.invalidateQueries(); toast('تم بنجاح'); onClose(); } catch (err) { setError(err); } finally { setBusy(false); }
+          try { await onConfirm(reason.trim()); qc.invalidateQueries(); toast('تم بنجاح'); onClose(); } catch (err) { setError(err); } finally { setBusy(false); }
         }}
       >
-        <Field label={label}><textarea className="input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} required minLength={2} /></Field>
+        <Field label={`${label} *`} error={touched && missing ? `اكتب ${label} الأول (حرفين على الأقل)` : null}>
+          <textarea className="input" rows={3} autoFocus value={reason} aria-invalid={touched && missing} onChange={(e) => setReason(e.target.value)} />
+        </Field>
         <ErrorBox error={error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>رجوع</Button>
           <Button type="submit" variant={danger ? 'danger' : 'primary'} loading={busy}>{confirmText}</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

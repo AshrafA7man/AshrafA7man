@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import CustodyModal from '../components/CustodyModal';
-import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader, ModalActions } from '../components/ui';
 import { api } from '../lib/api';
 import { money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -94,10 +94,10 @@ function ItemModal({ open, onClose, item }: { open: boolean; onClose: () => void
         </div>
         {item && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> الصنف نشط</label>}
         <ErrorBox error={save.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" loading={save.isPending}>حفظ</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );
@@ -120,10 +120,10 @@ function StockModal({ item, onClose }: { item: Item | null; onClose: () => void 
           <Button type="button" variant={mode === 'sub' ? 'danger' : 'secondary'} onClick={() => setMode('sub')}>خصم (تالف / تسوية)</Button>
         </div>
         <Field label="الكمية"><input className="input" type="number" min={1} required value={qty} onChange={(e) => setQty(e.target.value)} /></Field>
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" loading={adjust.isPending}>حفظ</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

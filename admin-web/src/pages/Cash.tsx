@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader } from '../components/ui';
+import { Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader, ModalActions } from '../components/ui';
 import { api } from '../lib/api';
 import { money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -44,10 +44,10 @@ export function HandoverModal({ open, onClose, technicianId, balance }: { open: 
         <Field label="المبلغ المستلم"><input className="input" type="number" min={0.01} max={balance} step="0.01" required value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="ملاحظة"><input className="input" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
         <ErrorBox error={act.error} />
-        <div className="flex justify-end gap-2">
+        <ModalActions>
           <Button type="button" variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button type="submit" variant="success" loading={act.isPending}>تأكيد</Button>
-        </div>
+        </ModalActions>
       </form>
     </Modal>
   );

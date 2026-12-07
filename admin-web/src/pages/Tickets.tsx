@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { rowClick } from '../lib/rowClick';
 import { NewTicketModal } from '../components/NewTicketModal';
 import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
 import { api } from '../lib/api';
@@ -9,6 +10,7 @@ import { ownershipLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } 
 import type { Paged, Ticket, TicketStatus, User } from '../lib/types';
 
 export default function Tickets() {
+  const nav = useNavigate();
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
@@ -62,7 +64,7 @@ export default function Tickets() {
               <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>الحالة</th><th>آخر تحديث</th></tr></thead>
               <tbody>
                 {data.items.map((t) => (
-                  <tr key={t.id}>
+                  <tr key={t.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/tickets/${t.id}`))}>
                     <td><Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
                     <td>{ticketTypeLabel[t.type]}</td>
                     <td><div>{t.customer.name}</div><div className="text-xs text-ink-mute" dir="ltr">{t.customer.phone}</div></td>

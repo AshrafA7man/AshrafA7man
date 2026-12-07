@@ -42,6 +42,7 @@ export class UsersService {
   async createTechnician(dto: CreateTechnicianDto) {
     const email = dto.email.trim().toLowerCase();
     const phone = dto.phone ? normalizePhone(dto.phone) : null;
+    if (phone && !PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     await this.assertUnique(email, phone);
     return this.prisma.user.create({
       data: {
@@ -103,7 +104,7 @@ export class UsersService {
   // ---------- العملاء ----------
   async createCustomer(dto: CreateCustomerDto) {
     const phone = normalizePhone(dto.phone);
-    if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون غير صحيح');
+    if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     await this.assertUnique(null, phone);
     return this.prisma.user.create({
       data: {
@@ -159,6 +160,7 @@ export class UsersService {
     if (!user) throw new NotFoundException('المستخدم غير موجود');
     const email = dto.email ? dto.email.trim().toLowerCase() : undefined;
     const phone = dto.phone ? normalizePhone(dto.phone) : undefined;
+    if (phone && phone !== user.phone && !PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     await this.assertUnique(email, phone, id);
     const data: Prisma.UserUpdateInput = { ...dto, email, phone };
     if (role !== Role.TECHNICIAN) delete data.trackLocation;
