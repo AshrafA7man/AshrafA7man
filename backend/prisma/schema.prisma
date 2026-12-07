@@ -150,6 +150,8 @@ model Machine {
   brand         String?
   model         String
   kind          MachineKind? // نوع الجهاز (الماكينات القديمة ممكن تكون من غير نوع)
+  catalogId     Int? // الموديل من قايمة الموديلات (لو العميل اختاره منها)
+  catalog       MachineModel?    @relation(fields: [catalogId], references: [id], onDelete: SetNull)
   serialNumber  String?          @unique // رقم الشاسيه (اختياري للماكينات الملك)
   ownership     MachineOwnership
   status        MachineStatus    @default(PENDING)
@@ -169,6 +171,22 @@ model Machine {
   workshop      WorkshopOrder[]
   meterReadings MeterReading[]
   invoices      Invoice[]
+}
+
+/// قايمة موديلات الماكينات والطابعات (اتجابت من دفترة والمدير يقدر يزود عليها)
+model MachineModel {
+  id        Int         @id @default(autoincrement())
+  brand     String
+  model     String
+  kind      MachineKind
+  imageUrl  String?
+  daftraId  Int?        @unique // رقم الصنف في دفترة لو جاي منها
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now())
+  updatedAt DateTime    @updatedAt
+  machines  Machine[]
+
+  @@unique([brand, model])
 }
 
 /// قراءة عداد (ورقة التست)

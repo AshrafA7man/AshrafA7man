@@ -39,10 +39,12 @@ class _MachinesScreenState extends State<MachinesScreen> {
                 return Card(
                   child: ListTile(
                     contentPadding: const EdgeInsets.all(12),
-                    leading: CircleAvatar(
-                      backgroundColor: (ownershipColor[m['ownership']] ?? Colors.grey).withValues(alpha: 0.12),
-                      child: MachineKindIcon(m['kind'] as String?, size: 24, color: ownershipColor[m['ownership']]),
-                    ),
+                    leading: m.obj('catalog')?['imageUrl'] != null
+                        ? ModelThumb(url: m.obj('catalog')!['imageUrl'] as String?, kind: m['kind'] as String?, size: 52)
+                        : CircleAvatar(
+                            backgroundColor: (ownershipColor[m['ownership']] ?? Colors.grey).withValues(alpha: 0.12),
+                            child: MachineKindIcon(m['kind'] as String?, size: 24, color: ownershipColor[m['ownership']]),
+                          ),
                     title: Text('${m.str('brand')} ${m.str('model')}', style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(m.str('serialNumber'), textDirection: TextDirection.ltr),

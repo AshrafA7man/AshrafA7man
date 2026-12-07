@@ -81,6 +81,7 @@ export class QuickMachineDto {
   @IsOptional() @IsString() brand?: string;
   @IsString() @MinLength(1, { message: 'الموديل مطلوب' }) model!: string;
   @IsOptional() @IsEnum(MachineKind, { message: 'نوع الجهاز غير صحيح' }) kind?: MachineKind;
+  @IsOptional() @Type(() => Number) @IsInt() catalogId?: number;
   @IsOptional() @IsString() serialNumber?: string;
 }
 

@@ -29,6 +29,10 @@ export class NewMachineDto {
   @IsOptional() @IsEnum(MachineKind, { message: 'اختار نوع الجهاز: ماكينة تصوير أو طابعة أو مالتي' })
   kind?: MachineKind;
 
+  /** الموديل من القايمة (لو اختاره منها) */
+  @IsOptional() @Type(() => Number) @IsInt({ message: 'الموديل المختار غير صحيح' })
+  catalogId?: number;
+
   /** مطلوب للضمان، واختياري للماكينات الملك */
   @ValidateIf((o) => o.ownership !== MachineOwnership.OWNED || !!o.serialNumber)
   @IsString({ message: 'رقم الشاسيه مطلوب لماكينات الضمان' })
@@ -97,6 +101,8 @@ export class UpdateMachineDto {
   @IsOptional() @IsString() brand?: string;
   @IsOptional() @IsString() model?: string;
   @IsOptional() @IsEnum(MachineKind, { message: 'نوع الجهاز غير صحيح' }) kind?: MachineKind;
+  /** null = فك الربط بالقايمة */
+  @IsOptional() @ValidateIf((o) => o.catalogId !== null) @Type(() => Number) @IsInt() catalogId?: number | null;
   @IsOptional() @IsString() serialNumber?: string;
   @IsOptional() @IsEnum(MachineOwnership) ownership?: MachineOwnership;
   @IsOptional() @IsEnum(MachineStatus) status?: MachineStatus;

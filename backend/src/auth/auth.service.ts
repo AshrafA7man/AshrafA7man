@@ -9,6 +9,7 @@ import { normalizePhone, PHONE_REGEX } from '../common/phone';
 import { publicUserSelect } from '../common/user-select';
 import { assertSerialForOwnership, initialStatus, normalizeSerial } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
+import { checkCatalogId } from '../machine-models/machine-models.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { ChangePasswordDto, LoginDto, RegisterCustomerDto, UpdateProfileDto } from './auth.dto';
 
@@ -55,6 +56,7 @@ export class AuthService {
 
     const serials = dto.machines.map((m) => normalizeSerial(m.serialNumber));
     dto.machines.forEach((m, i) => assertSerialForOwnership(m.ownership, serials[i]));
+    for (const m of dto.machines) await checkCatalogId(this.prisma, m.catalogId);
     const given = serials.filter((s): s is string => !!s);
     if (new Set(given).size !== given.length) {
       throw new BadRequestException('في رقم شاسيه مكرر في الماكينات');
@@ -86,6 +88,7 @@ export class AuthService {
             brand: m.brand,
             model: m.model.trim(),
             kind: m.kind,
+            catalogId: m.catalogId ?? null,
             serialNumber: serials[i],
             ownership: m.ownership,
             status: initialStatus(m.ownership),

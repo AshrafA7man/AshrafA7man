@@ -14,6 +14,7 @@ import Items from './pages/Items';
 import LiveMap from './pages/LiveMap';
 import Login from './pages/Login';
 import MachineDetail from './pages/MachineDetail';
+import MachineModels from './pages/MachineModels';
 import NotFound from './pages/NotFound';
 import Machines from './pages/Machines';
 import Reports from './pages/Reports';
@@ -39,6 +40,7 @@ export default function App() {
         <Route path="/workshop/:id" element={<WorkshopDetail />} />
         <Route path="/machines" element={<Machines />} />
         <Route path="/machines/:id" element={<MachineDetail />} />
+        <Route path="/machine-models" element={<MachineModels />} />
         <Route path="/customers" element={<Customers />} />
         <Route path="/customers/:id" element={<CustomerDetail />} />
         <Route path="/technicians" element={<Technicians />} />

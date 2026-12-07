@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { Plus } from 'lucide-react';
 import { MachineFormModal } from '../components/MachineForms';
 import { MACHINE_KINDS, MachineKindIcon } from '../components/MachineKind';
+import { ModelImage } from '../components/ModelPicker';
 import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
 import { date } from '../lib/format';
 import { useApi } from '../lib/hooks';
@@ -49,7 +50,9 @@ export default function Machines() {
               <tbody>
                 {data.items.map((m) => (
                   <tr key={m.id}>
-                    <td><Link className="inline-flex items-center gap-2 font-medium text-primary" to={`/machines/${m.id}`} title={m.kind ? machineKindLabel[m.kind] : undefined}><MachineKindIcon kind={m.kind} size={18} className={m.kind ? 'shrink-0 text-ink-secondary' : 'shrink-0 text-hairline-input'} /> {m.brand} {m.model}</Link></td>
+                    <td><Link className="inline-flex items-center gap-2 font-medium text-primary" to={`/machines/${m.id}`} title={m.kind ? machineKindLabel[m.kind] : undefined}>{m.catalog?.imageUrl
+                      ? <ModelImage url={m.catalog.imageUrl} kind={m.kind} size={32} />
+                      : <MachineKindIcon kind={m.kind} size={18} className={m.kind ? 'shrink-0 text-ink-secondary' : 'shrink-0 text-hairline-input'} />} {m.brand} {m.model}</Link></td>
                     <td dir="ltr" className="text-right">{m.serialNumber || '—'}</td>
                     <td>{m.customer?.name}</td>
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>

@@ -7,6 +7,7 @@ import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
 import { assertCounterNotBack, isUnderWarranty, machineName, normalizeSerial } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
+import { checkCatalogId } from '../machine-models/machine-models.module';
 import { PrismaService } from '../prisma/prisma.service';
 import { randomInt } from 'crypto';
 import { hashPassword } from '../auth/auth.service';
@@ -215,6 +216,7 @@ export class TicketsService {
       if (!c) throw new NotFoundException('العميل غير موجود');
     }
     const serialNumber = normalizeSerial(dto.newMachine.serialNumber);
+    await checkCatalogId(this.prisma, dto.newMachine.catalogId);
     if (serialNumber && (await this.prisma.machine.findUnique({ where: { serialNumber } }))) {
       throw new ConflictException('رقم الشاسيه مسجل بالفعل');
     }
@@ -241,7 +243,7 @@ export class TicketsService {
       }
       const m = await tx.machine.create({
         data: {
-          customerId, brand: dto.newMachine.brand || null, model: dto.newMachine.model.trim(), kind: dto.newMachine.kind, serialNumber,
+          customerId, brand: dto.newMachine.brand || null, model: dto.newMachine.model.trim(), kind: dto.newMachine.kind, catalogId: dto.newMachine.catalogId ?? null, serialNumber,
           ownership: 'OWNED', status: MachineStatus.ACTIVE,
         },
       });

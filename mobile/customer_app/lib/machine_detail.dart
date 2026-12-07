@@ -28,6 +28,11 @@ class MachineDetailScreen extends StatelessWidget {
                 title: '${m.str('brand')} ${m.str('model')}',
                 trailing: StatusChip(machineStatusLabel[status] ?? '', machineStatusColor[status] ?? Colors.grey),
                 children: [
+                  if (m.obj('catalog')?['imageUrl'] != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Center(child: ModelThumb(url: m.obj('catalog')!['imageUrl'] as String?, kind: m['kind'] as String?, size: 140)),
+                    ),
                   if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
                   if (m['kind'] != null) InfoRow('نوع الجهاز', machineKindLabel[m['kind']] ?? ''),
                   InfoRow('الملكية', ownershipLabel[m['ownership']] ?? ''),

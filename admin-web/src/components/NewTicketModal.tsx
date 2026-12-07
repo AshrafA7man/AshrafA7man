@@ -6,6 +6,7 @@ import { useAction, useApi, useSameNameCustomers } from '../lib/hooks';
 import { machineStatusLabel, machineStatusTone, ownershipLabel } from '../lib/labels';
 import type { Machine, MachineKind, Paged, Ticket, TicketType, User } from '../lib/types';
 import { MachineKindIcon, MachineKindPicker } from './MachineKind';
+import { ModelPicker } from './ModelPicker';
 import { Badge, Button, Combo, ErrorBox, Field, Modal, ModalActions, PhoneInput } from './ui';
 import { normalizePhone, phoneError } from '../lib/phone';
 
@@ -37,13 +38,13 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   const custQuery = useDebounced(custQ.trim());
   const [existingCustomer, setExistingCustomer] = useState<User | null>(null);
   const [nc, setNc] = useState({ name: '', phone: '', address: '' });
-  const [nm, setNm] = useState<{ brand: string; model: string; serialNumber: string; kind: MachineKind | null }>({ brand: '', model: '', serialNumber: '', kind: null });
+  const [nm, setNm] = useState<{ brand: string; model: string; serialNumber: string; kind: MachineKind | null; catalogId: number | null }>({ brand: '', model: '', serialNumber: '', kind: null, catalogId: null });
 
   useEffect(() => {
     if (!open) return;
     setMode('search'); setQ(''); setPicked(machine ?? null); setDescription(''); setTechnicianId('');
     setCreated(null); setCustQ(''); setExistingCustomer(null); setShowErrors(false);
-    setNc({ name: '', phone: '', address: '' }); setNm({ brand: '', model: '', serialNumber: '', kind: null });
+    setNc({ name: '', phone: '', address: '' }); setNm({ brand: '', model: '', serialNumber: '', kind: null, catalogId: null });
   }, [open, machine]);
 
   const { data: results, isFetching } = useApi<Paged<Machine>>(open && mode === 'search' && !picked && query.length >= 2 ? '/machines' : null, { search: query, pageSize: 8 });
@@ -61,7 +62,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
           newCustomer: existingCustomer ? undefined : {
             name: nc.name, phone: normalizePhone(nc.phone), address: nc.address || undefined,
           },
-          newMachine: { kind: nm.kind ?? undefined, brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined },
+          newMachine: { kind: nm.kind ?? undefined, catalogId: nm.catalogId ?? undefined, brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined },
         },
       });
       return { ticketId: r.ticketId, phone: r.phone ?? undefined, password: r.password ?? undefined };
@@ -185,10 +186,17 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
               </>
             )}
             <div className="border-t border-hairline pt-4 text-sm font-semibold text-ink">الماكينة</div>
+            <Field label="اختار الموديل من القايمة" hint="الماركة والموديل والنوع بيتملوا لوحدهم">
+              <ModelPicker
+                catalogId={nm.catalogId}
+                onPick={(m) => setNm({ ...nm, catalogId: m.id, brand: m.brand, model: m.model, kind: m.kind })}
+                onClear={() => setNm({ ...nm, catalogId: null })}
+              />
+            </Field>
             <MachineKindPicker value={nm.kind} onChange={(kind) => setNm({ ...nm, kind })} error={!!err('kind')} />
             <div className="grid gap-3 sm:grid-cols-3">
-              <Field label="الماركة"><input className="input" value={nm.brand} onChange={(e) => setNm({ ...nm, brand: e.target.value })} /></Field>
-              <Field label="الموديل *" error={err('model')}><input className="input" value={nm.model} onChange={(e) => setNm({ ...nm, model: e.target.value })} /></Field>
+              <Field label="الماركة"><input className="input" value={nm.brand} onChange={(e) => setNm({ ...nm, brand: e.target.value, catalogId: null })} /></Field>
+              <Field label="الموديل *" error={err('model')}><input className="input" value={nm.model} onChange={(e) => setNm({ ...nm, model: e.target.value, catalogId: null })} /></Field>
               <Field label="رقم الشاسيه (اختياري)" error={err('serial')}><input className="input" dir="ltr" value={nm.serialNumber} onChange={(e) => setNm({ ...nm, serialNumber: e.target.value })} /></Field>
             </div>
             <p className="text-xs text-ink-mute">الماكينة بتتسجل "ملك العميل". لو ضمان، عدّلها بعدين من صفحة الماكينة وحط تاريخ الضمان.</p>

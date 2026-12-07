@@ -5,6 +5,7 @@ export 'src/api.dart';
 export 'src/format.dart';
 export 'src/labels.dart';
 export 'src/machine_kind.dart';
+export 'src/model_picker.dart';
 export 'src/push.dart';
 export 'src/session.dart';
 export 'src/theme.dart';

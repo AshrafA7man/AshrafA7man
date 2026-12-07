@@ -29,6 +29,12 @@ export interface Machine {
   warrantyStart?: string | null; warrantyEnd?: string | null; location?: string | null; lat?: number | null; lng?: number | null; locationSetAt?: string | null; notes?: string | null;
   testSheetUrl?: string | null; createdAt: string; customer?: Brief & { address?: string | null };
   underWarranty?: boolean; meterReadings?: Reading[];
+  catalogId?: number | null; catalog?: { id: number; imageUrl?: string | null } | null;
+}
+/** موديل من قايمة الموديلات (جاية من دفترة) */
+export interface MachineModel {
+  id: number; brand: string; model: string; kind: MachineKind; imageUrl?: string | null;
+  daftraId?: number | null; active: boolean; _count?: { machines: number };
 }
 export interface TicketEvent {
   id: number; fromStatus?: TicketStatus | null; toStatus?: TicketStatus | null; note?: string | null;

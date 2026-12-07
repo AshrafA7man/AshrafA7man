@@ -13,6 +13,7 @@ import { HealthController } from './health.controller';
 import { InvoicesModule } from './invoices/invoices.module';
 import { ItemsModule } from './items/items.module';
 import { LocationModule } from './location/location.module';
+import { MachineModelsModule } from './machine-models/machine-models.module';
 import { MachinesModule } from './machines/machines.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PrismaModule } from './prisma/prisma.service';
@@ -41,6 +42,7 @@ const adminStatic = existsSync(resolve(adminDir, 'index.html'))
     AuthModule,
     UsersModule,
     MachinesModule,
+    MachineModelsModule,
     TicketsModule,
     ItemsModule,
     CustodyModule,

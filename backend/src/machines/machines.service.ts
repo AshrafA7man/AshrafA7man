@@ -6,6 +6,7 @@ import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
 import { NotificationsService } from '../notifications/notifications.service';
+import { catalogBriefSelect, checkCatalogId } from '../machine-models/machine-models.module';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   AdminCreateMachineDto, ApproveMachineDto, MachineLocationDto, MachineQuery, NewMachineDto, UpdateMachineDto,
@@ -45,7 +46,7 @@ export class MachinesService {
     const [items, total] = await Promise.all([
       this.prisma.machine.findMany({
         where,
-        include: { customer: { select: briefUserSelect } },
+        include: { customer: { select: briefUserSelect }, catalog: catalogBriefSelect },
         orderBy: { createdAt: 'desc' },
         skip,
         take,
@@ -60,6 +61,7 @@ export class MachinesService {
       where: { id },
       include: {
         customer: { select: { ...briefUserSelect, address: true, companyName: true } },
+        catalog: catalogBriefSelect,
         meterReadings: { orderBy: { createdAt: 'desc' }, take: 10, include: { uploadedBy: { select: briefUserSelect } } },
       },
     });
@@ -90,6 +92,7 @@ export class MachinesService {
     const serialNumber = normalizeSerial(dto.serialNumber);
     assertSerialForOwnership(dto.ownership, serialNumber);
     await this.assertSerialFree(serialNumber);
+    const catalogId = await checkCatalogId(this.prisma, dto.catalogId);
     const machine = await this.prisma.$transaction(async (tx) => {
       const m = await tx.machine.create({
         data: {
@@ -97,6 +100,7 @@ export class MachinesService {
           brand: dto.brand,
           model: dto.model.trim(),
           kind: dto.kind,
+          catalogId,
           serialNumber,
           ownership: dto.ownership,
           status: initialStatus(dto.ownership),
@@ -131,12 +135,14 @@ export class MachinesService {
     const customer = await this.prisma.user.findFirst({ where: { id: dto.customerId, role: Role.CUSTOMER } });
     if (!customer) throw new NotFoundException('العميل غير موجود');
     this.validateOwnershipData(dto.ownership, dto.warrantyStart, dto.warrantyEnd);
+    const catalogId = await checkCatalogId(this.prisma, dto.catalogId);
     return this.prisma.machine.create({
       data: {
         customerId: dto.customerId,
         brand: dto.brand,
         model: dto.model.trim(),
         kind: dto.kind,
+        catalogId,
         serialNumber,
         ownership: dto.ownership,
         status: MachineStatus.ACTIVE,
@@ -202,6 +208,7 @@ export class MachinesService {
     const serialNumber = dto.serialNumber === undefined ? undefined : normalizeSerial(dto.serialNumber);
     assertSerialForOwnership(dto.ownership ?? m.ownership, serialNumber === undefined ? m.serialNumber : serialNumber);
     if (serialNumber) await this.assertSerialFree(serialNumber, id);
+    if (dto.catalogId != null) await checkCatalogId(this.prisma, dto.catalogId);
     const { warrantyStart, warrantyEnd, ...rest } = dto;
     return this.prisma.machine.update({
       where: { id },

@@ -5,6 +5,7 @@ import { useAction, useApi } from '../lib/hooks';
 import { ownershipLabel } from '../lib/labels';
 import type { Machine, MachineKind, Ownership, Paged, User } from '../lib/types';
 import { MachineKindPicker } from './MachineKind';
+import { ModelPicker } from './ModelPicker';
 import { Button, Combo, ErrorBox, Field, ImageUpload, Modal, ModalActions, DateInput } from './ui';
 
 /** حقول الضمان لو الماكينة ضمان */
@@ -70,6 +71,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
   const [ownership, setOwnership] = useState<Ownership>('OWNED');
   const [kind, setKind] = useState<MachineKind | null>(null);
   const [kindErr, setKindErr] = useState(false);
+  const [catalogId, setCatalogId] = useState<number | null>(null);
   const [warranty, setWarranty] = useState({ start: '', end: '' });
   // من صفحة الماكينات: المدير بيختار العميل الأول
   const pickCustomer = !machine && !customerId;
@@ -88,6 +90,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
     });
     setOwnership(machine?.ownership ?? 'OWNED');
     setKind(machine?.kind ?? null); setKindErr(false);
+    setCatalogId(machine?.catalogId ?? null);
     setWarranty({ start: isoDate(machine?.warrantyStart ?? new Date()), end: isoDate(machine?.warrantyEnd) });
   }, [open, machine]);
 
@@ -95,7 +98,14 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
     (body: object) => (machine ? api(`/machines/${machine.id}`, { method: 'PATCH', body }) : api<Machine>('/machines/admin', { body: { ...body, customerId: customerId ?? cust?.id } })),
     machine ? 'تم حفظ التعديلات' : 'تمت إضافة الماكينة',
   );
-  const set = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value }) });
+  const set = (k: keyof typeof f) => ({
+    value: f[k],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      setF({ ...f, [k]: e.target.value });
+      // لو غيّر الماركة أو الموديل بإيده يبقى مش الموديل اللي في القايمة
+      if (k === 'brand' || k === 'model') setCatalogId(null);
+    },
+  });
 
   return (
     <Modal open={open} onClose={onClose} title={machine ? 'تعديل الماكينة' : 'إضافة ماكينة'} wide>
@@ -110,6 +120,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
               ...f,
               brand: f.brand || undefined, location: f.location || undefined, notes: f.notes || undefined, testSheetUrl: f.testSheetUrl || undefined,
               ownership, kind,
+              catalogId: machine ? catalogId : catalogId ?? undefined,
               warrantyStart: ownership === 'WARRANTY' ? warranty.start || undefined : undefined,
               warrantyEnd: ownership === 'WARRANTY' ? warranty.end || undefined : undefined,
             },
@@ -139,6 +150,13 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
             </Field>
           )
         )}
+        <Field label="اختار الموديل من القايمة" hint="الماركة والموديل والنوع بيتملوا لوحدهم">
+          <ModelPicker
+            catalogId={catalogId}
+            onPick={(m) => { setCatalogId(m.id); setF((cur) => ({ ...cur, brand: m.brand, model: m.model })); setKind(m.kind); setKindErr(false); }}
+            onClear={() => setCatalogId(null)}
+          />
+        </Field>
         <MachineKindPicker value={kind} onChange={(k) => { setKind(k); setKindErr(false); }} error={kindErr} />
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="الماركة"><input className="input" {...set('brand')} /></Field>

@@ -1,6 +1,5 @@
 import {
-  BarChart3, Bell, Check, ClipboardList, Copy, ExternalLink, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, MessageCircle, Package, Printer, Receipt, Settings, Store, Trash2, Users, Wallet, Wrench,
-} from 'lucide-react';
+  BarChart3, Bell, Check, ClipboardList, Copy, ExternalLink, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, MessageCircle, Package, Printer, Receipt, Settings, Store, Trash2, Users, Wallet, Wrench, BookImage } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
@@ -16,6 +15,7 @@ const nav = [
   { to: '/tickets', label: 'البلاغات', Icon: Wrench, badge: 'tickets' },
   { to: '/workshop', label: 'الصيانة الداخلية', Icon: Store, badge: 'workshop' },
   { to: '/machines', label: 'الماكينات', Icon: Printer, badge: 'machines' },
+  { to: '/machine-models', label: 'موديلات الماكينات', Icon: BookImage },
   { to: '/customers', label: 'العملاء', Icon: Users },
   { to: '/technicians', label: 'الفنيين', Icon: HardHat },
   { to: '/map', label: 'الخريطة', Icon: MapPin },

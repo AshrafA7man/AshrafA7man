@@ -672,6 +672,44 @@ describe('دورة العمل الكاملة', () => {
     expect((await http.get('/api/auth/me').set('Cookie', c).set('Authorization', `Bearer ${reg.body.token}`).expect(200)).body.role).toBe('CUSTOMER');
   });
 
+  it('قايمة الموديلات: جاية من دفترة، البحث بأكتر من كلمة، الماكينة بتتربط بالموديل وصورته', async () => {
+    // عامة عشان شاشة التسجيل (من غير تسجيل دخول)
+    const all = (await http.get('/api/machine-models').expect(200)).body;
+    expect(all.length).toBeGreaterThan(50);
+    const found = (await http.get('/api/machine-models').query({ search: 'kyocera 4002' }).expect(200)).body;
+    expect(found.map((m: any) => m.model)).toContain('TASKalfa 4002');
+    const tk = found.find((m: any) => m.model === 'TASKalfa 4002');
+    expect(tk.kind).toBe('COPIER');
+    expect(tk.imageUrl).toMatch(/^\/catalog\/.+\.jpg$/);
+    const printers = (await http.get('/api/machine-models?kind=PRINTER').expect(200)).body;
+    expect(printers.every((m: any) => m.kind === 'PRINTER')).toBe(true);
+
+    // العميل والفني ميقدروش يعدلوا القايمة
+    await http.post('/api/machine-models').set(auth(customerToken)).send({ brand: 'X', model: 'Y', kind: 'PRINTER' }).expect(403);
+    const created = (await http.post('/api/machine-models').set(auth(adminToken))
+      .send({ brand: 'Sharp', model: 'MX-M354N', kind: 'COPIER', imageUrl: '/uploads/sharp.jpg' }).expect(201)).body;
+    await http.post('/api/machine-models').set(auth(adminToken)).send({ brand: 'sharp', model: 'mx-m354n', kind: 'COPIER' }).expect(409);
+
+    // العميل يختار من القايمة
+    const m = (await http.post('/api/machines').set(auth(customerToken))
+      .send({ brand: 'Sharp', model: 'MX-M354N', kind: 'COPIER', catalogId: created.id, ownership: 'OWNED' }).expect(201)).body;
+    expect(m.catalogId).toBe(created.id);
+    const detail = (await http.get(`/api/machines/${m.id}`).set(auth(customerToken)).expect(200)).body;
+    expect(detail.catalog.imageUrl).toBe('/uploads/sharp.jpg');
+    // موديل مش موجود
+    await http.post('/api/machines').set(auth(customerToken))
+      .send({ model: 'Z', kind: 'COPIER', catalogId: 999999, ownership: 'OWNED' }).expect(400);
+    // أو يكتب الاسم يدوي من غير القايمة
+    await http.post('/api/machines').set(auth(customerToken)).send({ brand: 'Toshiba', model: 'e-STUDIO 2508A', kind: 'COPIER', ownership: 'OWNED' }).expect(201);
+
+    // موديل عليه ماكينات بيتوقف بس، والمتوقف مبيظهرش في القايمة
+    expect((await http.delete(`/api/machine-models/${created.id}`).set(auth(adminToken)).expect(200)).body.deactivated).toBe(true);
+    expect((await http.get('/api/machine-models?search=MX-M354N').expect(200)).body).toHaveLength(0);
+    expect((await http.get('/api/machine-models?search=MX-M354N&includeInactive=true').expect(200)).body).toHaveLength(1);
+    const unused = (await http.post('/api/machine-models').set(auth(adminToken)).send({ brand: 'Brother', model: 'HL-L2350DW', kind: 'PRINTER' }).expect(201)).body;
+    expect((await http.delete(`/api/machine-models/${unused.id}`).set(auth(adminToken)).expect(200)).body.deleted).toBe(true);
+  });
+
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

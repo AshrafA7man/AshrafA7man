@@ -18,6 +18,7 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
   String _ownership = 'OWNED';
   String? _kind;
   bool _kindErr = false;
+  Json? _catalog; // الموديل المختار من القايمة
   String? _testSheet;
   LatLng? _pos;
 
@@ -45,6 +46,7 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
       if (_brand.text.trim().isNotEmpty) 'brand': _brand.text.trim(),
       'kind': _kind,
       'model': _model.text.trim(),
+      if (_catalog != null) 'catalogId': _catalog!['id'],
       if (serial.isNotEmpty) 'serialNumber': serial,
       'ownership': _ownership,
       if (_location.text.trim().isNotEmpty) 'location': _location.text.trim(),
@@ -54,10 +56,53 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
     });
   }
 
+  /// لو كتب الماركة أو الموديل بإيده يبقى مش الموديل اللي في القايمة
+  void _unlink() {
+    if (_catalog != null) setState(() => _catalog = null);
+  }
+
+  Future<void> _pickModel() async {
+    final m = await pickMachineModel(context);
+    if (m == null || !mounted) return;
+    setState(() {
+      _catalog = m;
+      _brand.text = m.str('brand');
+      _model.text = m.str('model');
+      _kind = m['kind'] as String?;
+      _kindErr = false;
+    });
+  }
+
+  Widget _modelCard() {
+    final c = _catalog;
+    if (c == null) {
+      return OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        icon: const Icon(Icons.search),
+        label: const Text('دوّر على الموديل (كيوسيرا، كانون، HP...)'),
+        onPressed: _pickModel,
+      );
+    }
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(10),
+        leading: ModelThumb(url: c['imageUrl'] as String?, kind: c['kind'] as String?, size: 60),
+        title: Text('${c.str('brand')} ${c.str('model')}', textDirection: TextDirection.ltr, textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Text(machineKindLabel[c['kind']] ?? ''),
+        trailing: TextButton(onPressed: _pickModel, child: const Text('تغيير')),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إضافة ماكينة / طابعة')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
+          const Text('اختار ماكينتك من القايمة', style: TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 8),
+          _modelCard(),
+          const SizedBox(height: 20),
           MachineKindPicker(value: _kind, error: _kindErr, onChanged: (k) => setState(() { _kind = k; _kindErr = false; })),
           const SizedBox(height: 20),
           const Text('الماكينة ملكك ولا ضمان؟', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -73,9 +118,13 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
           const SizedBox(height: 6),
           Text(_hints[_ownership]!, style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
           const SizedBox(height: 16),
-          TextField(controller: _brand, decoration: const InputDecoration(labelText: 'الماركة (Canon, Ricoh, HP...)')),
+          TextField(
+            controller: _brand,
+            onChanged: (_) => _unlink(),
+            decoration: const InputDecoration(labelText: 'الماركة (Canon, Kyocera, HP...)'),
+          ),
           const SizedBox(height: 12),
-          TextField(controller: _model, decoration: const InputDecoration(labelText: 'الموديل *')),
+          TextField(controller: _model, onChanged: (_) => _unlink(), decoration: const InputDecoration(labelText: 'الموديل *')),
           const SizedBox(height: 12),
           TextField(
             controller: _serial,

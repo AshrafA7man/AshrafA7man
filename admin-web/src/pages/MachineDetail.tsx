@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApproveModal, MachineFormModal } from '../components/MachineForms';
 import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader, ReasonModal, Thumb, ImageUpload, ModalActions, useConfirm, useToast } from '../components/ui';
 import { MachineKindIcon } from '../components/MachineKind';
+import { ModelImage } from '../components/ModelPicker';
 import { api, fileUrl } from '../lib/api';
 import { date, dateTime, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -40,7 +41,7 @@ export default function MachineDetail() {
   return (
     <>
       <PageHeader
-        title={<span className="flex flex-wrap items-center gap-2"><MachineKindIcon kind={m.kind} size={26} className="text-ink-secondary" />{m.brand} {m.model} <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge> <Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></span>}
+        title={<span className="flex flex-wrap items-center gap-2">{m.catalog?.imageUrl ? <ModelImage url={m.catalog.imageUrl} kind={m.kind} size={56} /> : <MachineKindIcon kind={m.kind} size={26} className="text-ink-secondary" />}{m.brand} {m.model} <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge> <Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></span>}
         subtitle={<span dir="ltr">{m.serialNumber || 'بدون رقم شاسيه'}</span>}
         actions={
           <>
