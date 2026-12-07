@@ -9,6 +9,7 @@ import {
   machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
 } from '../lib/labels';
 import { NewTicketModal } from '../components/NewTicketModal';
+import { MachineLocationCard } from '../components/MachineMap';
 import type { Machine, Paged, Reading, Ticket, User } from '../lib/types';
 
 export default function MachineDetail() {
@@ -66,7 +67,6 @@ export default function MachineDetail() {
           <Card title="البيانات">
             <InfoRow label="العميل"><Link className="text-primary" to={`/customers/${m.customer?.id}`}>{m.customer?.name}</Link></InfoRow>
             <InfoRow label="التليفون"><span dir="ltr">{m.customer?.phone}</span></InfoRow>
-            {m.location && <InfoRow label="المكان">{m.location}</InfoRow>}
             {m.ownership === 'WARRANTY' && (
               <>
                 <InfoRow label="بداية الضمان">{date(m.warrantyStart)}</InfoRow>
@@ -77,6 +77,7 @@ export default function MachineDetail() {
             <InfoRow label="تاريخ التسجيل">{date(m.createdAt)}</InfoRow>
             {m.testSheetUrl && <div className="pt-3"><div className="mb-1 text-xs text-ink-mute">ورقة التست عند التسجيل</div><Thumb src={m.testSheetUrl} /></div>}
           </Card>
+          <MachineLocationCard machine={m} />
           {m.contract && (
             <Card title="عقد الإيجار">
               <InfoRow label="المبلغ الثابت">{money(m.contract.baseFee)}</InfoRow>

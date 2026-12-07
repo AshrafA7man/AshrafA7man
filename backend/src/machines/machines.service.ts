@@ -8,7 +8,7 @@ import { briefUserSelect } from '../common/user-select';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import {
-  AdminCreateMachineDto, ApproveMachineDto, MachineQuery, NewMachineDto, UpdateMachineDto,
+  AdminCreateMachineDto, ApproveMachineDto, MachineLocationDto, MachineQuery, NewMachineDto, UpdateMachineDto,
 } from './machine.dto';
 import { assertCounterNotBack, assertSerialForOwnership, contractData, initialStatus, isUnderWarranty, machineName, normalizeSerial, validateWarranty } from './machine.helpers';
 import { NewReadingDto } from './reading.dto';
@@ -100,6 +100,7 @@ export class MachinesService {
           ownership: dto.ownership,
           status: initialStatus(dto.ownership),
           location: dto.location,
+          ...(dto.lat != null && dto.lng != null ? { lat: dto.lat, lng: dto.lng, locationSetAt: new Date() } : {}),
           notes: dto.notes,
           testSheetUrl: dto.testSheetUrl,
         },
@@ -229,6 +230,31 @@ export class MachinesService {
       where: { machineId },
       orderBy: { createdAt: 'desc' },
       include: { uploadedBy: { select: briefUserSelect } },
+    });
+  }
+
+  /**
+   * تحديد موقع الماكينة على الخريطة: العميل صاحبها، أو المدير، أو فني عنده بلاغ مفتوح عليها
+   * (الفني ممكن يصحّح الموقع وهو عند العميل).
+   */
+  async setLocation(user: AuthUser, id: number, dto: MachineLocationDto | null) {
+    const m = await this.prisma.machine.findUnique({ where: { id }, select: { id: true, customerId: true } });
+    if (!m) throw new NotFoundException('الماكينة غير موجودة');
+    if (user.role === Role.CUSTOMER && m.customerId !== user.id) throw new ForbiddenException();
+    if (user.role === Role.TECHNICIAN) {
+      const t = await this.prisma.ticket.findFirst({
+        where: { machineId: id, technicianId: user.id, status: { in: ['ASSIGNED', 'IN_PROGRESS', 'DONE'] } },
+        select: { id: true },
+      });
+      if (!t) throw new ForbiddenException('تقدر تحدد موقع الماكينة بس لو عليها بلاغ متعيّن لك');
+    }
+    const data = dto
+      ? { lat: dto.lat, lng: dto.lng, locationSetAt: new Date(), ...(dto.location !== undefined ? { location: dto.location.trim() || null } : {}) }
+      : { lat: null, lng: null, locationSetAt: null };
+    return this.prisma.machine.update({
+      where: { id },
+      data,
+      select: { id: true, lat: true, lng: true, location: true, locationSetAt: true },
     });
   }
 

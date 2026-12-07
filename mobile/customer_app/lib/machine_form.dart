@@ -17,6 +17,7 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
   final _counter = TextEditingController();
   String _ownership = 'OWNED';
   String? _testSheet;
+  LatLng? _pos;
 
   static const _hints = {
     'OWNED': 'ماكينتك الخاصة (اشتريتها من مكان تاني). الصيانة والحبر بمقابل.',
@@ -41,6 +42,7 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
       if (serial.isNotEmpty) 'serialNumber': serial,
       'ownership': _ownership,
       if (_location.text.trim().isNotEmpty) 'location': _location.text.trim(),
+      if (_pos != null) ...{'lat': _pos!.latitude, 'lng': _pos!.longitude},
       'testSheetUrl': ?_testSheet,
       'counter': ?counter,
     });
@@ -75,7 +77,16 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
             decoration: InputDecoration(labelText: _ownership == 'OWNED' ? 'رقم الشاسيه (Serial) - اختياري' : 'رقم الشاسيه (Serial) *'),
           ),
           const SizedBox(height: 12),
-          TextField(controller: _location, decoration: const InputDecoration(labelText: 'مكان الماكينة (اختياري)')),
+          TextField(controller: _location, decoration: const InputDecoration(labelText: 'وصف المكان (الفرع، الدور، علامة مميزة)')),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final p = await pickLocation(context, initial: _pos);
+              if (p != null) setState(() => _pos = p);
+            },
+            icon: Icon(_pos == null ? Icons.add_location_alt : Icons.check_circle, color: _pos == null ? null : Colors.green),
+            label: Text(_pos == null ? 'حدد مكان الماكينة على الخريطة' : 'المكان متحدد ✓ (اضغط للتعديل)'),
+          ),
           const SizedBox(height: 16),
           Text('ورقة التست ${_ownership == 'OWNED' ? '(اختياري)' : '*'}', style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),

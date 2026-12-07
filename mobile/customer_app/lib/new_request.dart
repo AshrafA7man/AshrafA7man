@@ -17,6 +17,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   String? _testSheet;
   String? _image;
   bool _busy = false;
+  late LatLng? _pos = latLngOf(widget.machine);
 
   Future<void> _submit() async {
     if (_desc.text.trim().length < 2) {
@@ -55,6 +56,25 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
             leading: const Icon(Icons.print),
             title: Text('${m.str('brand')} ${m.str('model')}'),
             subtitle: Text(m.str('serialNumber'), textDirection: TextDirection.ltr, textAlign: TextAlign.end),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          color: _pos == null ? Colors.orange.shade50 : null,
+          child: ListTile(
+            leading: Icon(_pos == null ? Icons.location_off : Icons.location_on, color: _pos == null ? Colors.orange : Colors.green),
+            title: Text(_pos == null ? 'مكان الماكينة مش متحدد' : 'مكان الماكينة متحدد على الخريطة'),
+            subtitle: Text(_pos == null ? 'حدده عشان الفني يوصلك بالظبط' : 'لو الماكينة اتنقلت، عدّل المكان'),
+            trailing: TextButton(
+              onPressed: () async {
+                final id = widget.machine.intOf('id');
+                if (await editMachineLocation(context, id, initial: _pos)) {
+                  final m = await Api.instance.get('/machines/$id') as Json;
+                  if (mounted) setState(() => _pos = latLngOf(m));
+                }
+              },
+              child: Text(_pos == null ? 'حدد' : 'تعديل'),
+            ),
           ),
         ),
         const SizedBox(height: 16),

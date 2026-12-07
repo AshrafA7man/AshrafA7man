@@ -38,10 +38,10 @@ async function bootstrap() {
           'script-src': ["'self'", "'wasm-unsafe-eval'"],
           // الرسومات البيانية والخرايط بتحط style جوه العناصر
           'style-src': ["'self'", "'unsafe-inline'"],
-          'img-src': ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org'],
+          'img-src': ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org'],
           // Flutter بيجيب خطوط احتياطية (رموز/إيموجي) من Google Fonts لو احتاجها
           'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
-          'connect-src': ["'self'", 'https://fonts.gstatic.com'],
+          'connect-src': ["'self'", 'https://fonts.gstatic.com', 'https://tile.openstreetmap.org'],
           'frame-ancestors': ["'none'"],
           'object-src': ["'none'"],
           'base-uri': ["'self'"],

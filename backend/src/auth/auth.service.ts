@@ -91,6 +91,7 @@ export class AuthService {
             ownership: m.ownership,
             status: initialStatus(m.ownership),
             location: m.location,
+            ...(m.lat != null && m.lng != null ? { lat: m.lat, lng: m.lng, locationSetAt: new Date() } : {}),
             notes: m.notes,
             testSheetUrl: m.testSheetUrl,
           },

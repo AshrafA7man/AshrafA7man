@@ -1,8 +1,21 @@
 import { Type } from 'class-transformer';
 import {
-  IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, MinLength, ValidateIf, ValidateNested,
+  IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, ValidateIf, ValidateNested,
 } from 'class-validator';
 import { MachineOwnership, MachineStatus } from '@prisma/client';
+
+/** موقع الماكينة على الخريطة */
+export class MachineLocationDto {
+  @Type(() => Number) @IsNumber({}, { message: 'الموقع غير صحيح' }) @Min(-90) @Max(90)
+  lat!: number;
+
+  @Type(() => Number) @IsNumber({}, { message: 'الموقع غير صحيح' }) @Min(-180) @Max(180)
+  lng!: number;
+
+  /** وصف المكان (الدور، علامة مميزة...) — اختياري */
+  @IsOptional() @IsString()
+  location?: string;
+}
 
 /** بيانات ماكينة يضيفها العميل (أثناء التسجيل أو بعده) */
 export class NewMachineDto {
@@ -23,6 +36,15 @@ export class NewMachineDto {
 
   @IsOptional() @IsString()
   location?: string;
+
+  /** الموقع على الخريطة: الاتنين مع بعض أو ولا واحد */
+  @ValidateIf((o) => o.lat != null || o.lng != null)
+  @Type(() => Number) @IsNumber({}, { message: 'الموقع غير صحيح' }) @Min(-90) @Max(90)
+  lat?: number;
+
+  @ValidateIf((o) => o.lat != null || o.lng != null)
+  @Type(() => Number) @IsNumber({}, { message: 'الموقع غير صحيح' }) @Min(-180) @Max(180)
+  lng?: number;
 
   @IsOptional() @IsString()
   notes?: string;

@@ -68,6 +68,28 @@ class LocationController {
     return techs;
   }
 
+  /** المدير: أماكن الصيانة (البلاغات المفتوحة اللي ماكينتها متحدد موقعها على الخريطة) */
+  @Roles(Role.ADMIN)
+  @Get('sites')
+  async sites() {
+    const open = [TicketStatus.NEW, ...OPEN];
+    const [items, missing] = await Promise.all([
+      this.prisma.ticket.findMany({
+        where: { status: { in: open }, machine: { lat: { not: null }, lng: { not: null } } },
+        select: {
+          id: true, type: true, status: true, createdAt: true,
+          customer: { select: { id: true, name: true, phone: true, address: true } },
+          technician: { select: { id: true, name: true } },
+          machine: { select: { id: true, brand: true, model: true, serialNumber: true, location: true, lat: true, lng: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 500,
+      }),
+      this.prisma.ticket.count({ where: { status: { in: open }, machine: { OR: [{ lat: null }, { lng: null }] } } }),
+    ]);
+    return { items, missing };
+  }
+
   /** المدير: مسار فني خلال آخر ساعات */
   @Roles(Role.ADMIN)
   @Get('technicians/:id/trail')

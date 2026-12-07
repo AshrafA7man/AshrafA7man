@@ -155,6 +155,9 @@ model Machine {
   warrantyStart DateTime?
   warrantyEnd   DateTime?
   location      String?
+  lat           Float? // موقع الماكينة على الخريطة (العميل أو المدير أو الفني بيحدده)
+  lng           Float?
+  locationSetAt DateTime?
   notes         String?
   testSheetUrl  String? // صورة ورقة التست عند التسجيل
   createdAt     DateTime         @default(now())

@@ -17,7 +17,7 @@ const nav = [
   { to: '/machines', label: 'الماكينات', Icon: Printer, badge: 'machines' },
   { to: '/customers', label: 'العملاء', Icon: Users },
   { to: '/technicians', label: 'الفنيين', Icon: HardHat },
-  { to: '/map', label: 'مواقع الفنيين', Icon: MapPin },
+  { to: '/map', label: 'الخريطة', Icon: MapPin },
   { section: 'المالية والمخزن' },
   { to: '/items', label: 'المخزن', Icon: Package },
   { to: '/custody', label: 'العهد', Icon: ClipboardList },

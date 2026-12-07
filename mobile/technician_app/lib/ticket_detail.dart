@@ -81,13 +81,21 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
               OutlinedButton.icon(onPressed: () => callPhone(c.str('phone')), icon: const Icon(Icons.call), label: Text('اتصال ${c.str('phone')}')),
             ]),
             const SizedBox(height: 10),
+            MachineLocationCard(
+              machine: m,
+              emptyHint: 'العميل محددش المكان على الخريطة. لو انت عنده دلوقتي، اضغط "حدد على الخريطة" عشان المرة الجاية.',
+              onEdit: open
+                  ? () async {
+                      if (await editMachineLocation(context, m.intOf('id'), initial: latLngOf(m))) reload();
+                    }
+                  : null,
+            ),            const SizedBox(height: 10),
             SectionCard(title: 'الماكينة', children: [
               InfoRow('الموديل', '${m.str('brand')} ${m.str('model')}'),
               if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
               InfoRow('النوع', ownershipLabel[m['ownership']] ?? ''),
               if (m['ownership'] == 'WARRANTY') InfoRow('الضمان', t['underWarranty'] == true ? 'ساري حتى ${dateFmt(m['warrantyEnd'])}' : 'منتهي'),
               if (contract != null) InfoRow('العقد', '${money(contract['baseFee'])} / ${numFmt(contract['baseCopies'])} نسخة'),
-              if (m.str('location').isNotEmpty) InfoRow('المكان', m.str('location')),
               if (covered)
                 Container(
                   margin: const EdgeInsets.only(top: 8),

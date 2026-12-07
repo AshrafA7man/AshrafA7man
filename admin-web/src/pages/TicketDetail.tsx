@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MoreHorizontal, Trash2, XCircle } from 'lucide-react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import ServiceInvoiceModal from '../components/ServiceInvoiceModal';
+import { MachineLocationCard } from '../components/MachineMap';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb, useConfirm, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { date, dateTime, money, num } from '../lib/format';
@@ -154,6 +155,7 @@ export default function TicketDetail() {
               <InfoRow label="الضمان">{t.underWarranty ? <Badge tone="green">ساري حتى {date(t.machine.warrantyEnd)}</Badge> : <Badge tone="red">منتهي</Badge>}</InfoRow>
             )}
           </Card>
+          <MachineLocationCard machine={t.machine} />
         </div>
       </div>
 

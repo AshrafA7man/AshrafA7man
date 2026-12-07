@@ -30,7 +30,7 @@ export interface Reading {
 export interface Machine {
   id: number; customerId: number; brand?: string | null; model: string; serialNumber: string | null;
   ownership: Ownership; status: MachineStatus; rejectReason?: string | null;
-  warrantyStart?: string | null; warrantyEnd?: string | null; location?: string | null; notes?: string | null;
+  warrantyStart?: string | null; warrantyEnd?: string | null; location?: string | null; lat?: number | null; lng?: number | null; locationSetAt?: string | null; notes?: string | null;
   testSheetUrl?: string | null; createdAt: string; customer?: Brief & { address?: string | null };
   contract?: Contract | null; underWarranty?: boolean; meterReadings?: Reading[];
 }

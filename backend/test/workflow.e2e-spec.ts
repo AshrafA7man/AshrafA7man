@@ -527,6 +527,36 @@ describe('دورة العمل الكاملة', () => {
     expect(await prisma.notification.count({ where: { id: other.id } })).toBe(1);
   });
 
+  it('موقع الماكينة على الخريطة: العميل صاحبها والمدير والفني المتعيّن بس', async () => {
+    const pos = { lat: 30.0626, lng: 31.2497, location: 'الدور التالت' };
+    // العميل يحدد موقع ماكينته
+    const r = await http.put(`/api/machines/${ownedMachineId}/location`).set(auth(customerToken)).send(pos).expect(200);
+    expect(r.body.lat).toBeCloseTo(30.0626);
+    expect(r.body.location).toBe('الدور التالت');
+    // إحداثيات غلط مرفوضة
+    await http.put(`/api/machines/${ownedMachineId}/location`).set(auth(customerToken)).send({ lat: 200, lng: 31 }).expect(400);
+    // ماكينة عميل تاني ممنوعة
+    const other = await prisma.machine.findFirst({ where: { customerId: { not: (await prisma.machine.findUniqueOrThrow({ where: { id: ownedMachineId } })).customerId } } });
+    if (other) await http.put(`/api/machines/${other.id}/location`).set(auth(customerToken)).send(pos).expect(403);
+    // الفني من غير بلاغ متعيّن له على الماكينة ممنوع، وبعد التعيين مسموح
+    await prisma.ticket.updateMany({ where: { machineId: ownedMachineId, technicianId: techId }, data: { technicianId: null } });
+    await http.put(`/api/machines/${ownedMachineId}/location`).set(auth(techToken)).send(pos).expect(403);
+    const m = await prisma.machine.findUniqueOrThrow({ where: { id: ownedMachineId } });
+    const t = await prisma.ticket.create({ data: { type: 'MAINTENANCE', status: 'ASSIGNED', description: 'موقع', machineId: m.id, customerId: m.customerId, technicianId: techId, createdById: techId } });
+    await http.put(`/api/machines/${ownedMachineId}/location`).set(auth(techToken)).send({ lat: 30.07, lng: 31.25 }).expect(200);
+    // الفني يشوف الموقع في البلاغ، والمدير يشوفه في الخريطة
+    const td = await http.get(`/api/tickets/${t.id}`).set(auth(techToken)).expect(200);
+    expect(td.body.machine.lat).toBeCloseTo(30.07);
+    const sites = await http.get('/api/location/sites').set(auth(adminToken)).expect(200);
+    expect(sites.body.items.some((x: any) => x.id === t.id)).toBe(true);
+    await http.get('/api/location/sites').set(auth(techToken)).expect(403);
+    // الفني ميقدرش يمسح الموقع، العميل يقدر
+    await http.delete(`/api/machines/${ownedMachineId}/location`).set(auth(techToken)).expect(403);
+    await http.delete(`/api/machines/${ownedMachineId}/location`).set(auth(customerToken)).expect(200);
+    expect((await prisma.machine.findUniqueOrThrow({ where: { id: ownedMachineId } })).lat).toBeNull();
+    await prisma.ticket.delete({ where: { id: t.id } });
+  });
+
   // ---------- الأمان ----------
   it('لوحة الإدارة: الجلسة في كوكي httpOnly، والتعديل بالكوكي محتاج هيدر الحماية', async () => {
     const res = await http.post('/api/auth/login').set('X-Client', 'admin-web')

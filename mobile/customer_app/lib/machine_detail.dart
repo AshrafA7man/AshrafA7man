@@ -39,6 +39,16 @@ class MachineDetailScreen extends StatelessWidget {
                     InfoRow('الضمان', m['underWarranty'] == true ? 'ساري حتى ${dateFmt(m['warrantyEnd'])}' : 'انتهى ${dateFmt(m['warrantyEnd'])}'),
                 ],
               ),
+              if (status != 'REJECTED') ...[
+                const SizedBox(height: 10),
+                MachineLocationCard(
+                  machine: m,
+                  emptyHint: 'حدد مكان الماكينة على الخريطة عشان الفني يوصلك على طول.',
+                  onEdit: () async {
+                    if (await editMachineLocation(context, id, initial: latLngOf(m))) reload();
+                  },
+                ),
+              ],
               if (status == 'PENDING') ...[
                 const SizedBox(height: 10),
                 Card(

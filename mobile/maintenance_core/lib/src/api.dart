@@ -96,6 +96,9 @@ class Api {
   Future<dynamic> patch(String path, [Object? body]) =>
       _send(() => http.patch(_uri(path), headers: _headers, body: jsonEncode(body ?? {})));
 
+  Future<dynamic> put(String path, [Object? body]) =>
+      _send(() => http.put(_uri(path), headers: _headers, body: jsonEncode(body ?? {})));
+
   /// GET بيحفظ آخر رد على الموبايل، ولو مفيش نت بيرجّع النسخة المحفوظة.
   /// [fromCache] بيبقى true لو آخر رد جه من النسخة المحفوظة.
   Future<dynamic> getCached(String path, [Map<String, dynamic>? query]) async {
