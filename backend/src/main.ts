@@ -2,14 +2,12 @@ import 'reflect-metadata';
 import { BadRequestException, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { existsSync } from 'fs';
 import { resolve } from 'path';
 import { ValidationError } from 'class-validator';
 import { AppModule } from './app.module';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
-import { CSRF_HEADER, CSRF_VALUE, readCookie, SESSION_COOKIE } from './common/session';
 
 function firstMessage(errors: ValidationError[]): string {
   for (const e of errors) {
@@ -60,15 +58,9 @@ async function bootstrap() {
   // لو احتجت دومين تاني: CORS_ORIGINS=https://a.com,https://b.com
   const origins = (process.env.CORS_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
   if (origins.length) app.enableCors({ origin: origins, credentials: true });
-  // حماية CSRF لجلسة الكوكي: أي تعديل لازم يبقى معاه هيدر مخصوص (المواقع التانية متقدرش تبعته)
-  app.use((req: Request, res: Response, next: NextFunction) => {
-    const unsafe = !['GET', 'HEAD', 'OPTIONS'].includes(req.method);
-    if (unsafe && !req.headers.authorization && readCookie(req, SESSION_COOKIE) && req.headers[CSRF_HEADER] !== CSRF_VALUE) {
-      res.status(403).json({ statusCode: 403, message: 'الطلب مرفوض (حماية الجلسة)' });
-      return;
-    }
-    next();
-  });
+  // حماية CSRF لجلسة الكوكي: الكوكي مبيتقريش غير مع هيدر لوحة الإدارة (شوف jwt.strategy.ts).
+  // طلب من غير الهيدر بيتعامل كأنه من غير تسجيل دخول، فالتسجيل والدخول من تطبيق العميل شغالين
+  // حتى لو المتصفح فيه جلسة مدير مفتوحة.
   app.setGlobalPrefix('api');
   app.useGlobalFilters(new PrismaExceptionFilter());
   app.useGlobalPipes(

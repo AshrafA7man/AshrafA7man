@@ -657,8 +657,19 @@ describe('دورة العمل الكاملة', () => {
     expect(cookie).toContain('wecan_session=');
     expect(cookie).toContain('HttpOnly');
     expect(cookie).toContain('SameSite=Strict');
-    const me = await http.get('/api/auth/me').set('Cookie', cookie.split(';')[0]).expect(200);
+    const c = cookie.split(';')[0];
+    const H = { Cookie: c, 'X-Requested-With': 'wecan-admin' };
+    const me = await http.get('/api/auth/me').set(H).expect(200);
     expect(me.body.role).toBe('ADMIN');
+    // الكوكي من غير هيدر اللوحة (موقع تاني، أو تطبيق العميل على نفس الدومين) بيتجاهل
+    await http.get('/api/auth/me').set('Cookie', c).expect(401);
+    await http.post('/api/notifications/read-all').set('Cookie', c).send({}).expect(401);
+    // تسجيل عميل جديد من تطبيق العميل والمتصفح فيه جلسة مدير مفتوحة: لازم يشتغل
+    const reg = await http.post('/api/auth/register').set('Cookie', c)
+      .send({ name: 'عميل من المتصفح', phone: '01255555555', password: '123456', machines: [{ model: 'x', ownership: 'OWNED', kind: 'PRINTER' }] }).expect(201);
+    expect(reg.body.user.role).toBe('CUSTOMER');
+    // ولو معاه Bearer، الـ Bearer هو اللي بيتحسب مش الكوكي
+    expect((await http.get('/api/auth/me').set('Cookie', c).set('Authorization', `Bearer ${reg.body.token}`).expect(200)).body.role).toBe('CUSTOMER');
   });
 
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {

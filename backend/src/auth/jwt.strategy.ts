@@ -3,17 +3,20 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import type { Request } from 'express';
 import { AuthUser } from '../common/auth.decorators';
-import { readCookie, SESSION_COOKIE } from '../common/session';
+import { CSRF_HEADER, CSRF_VALUE, readCookie, SESSION_COOKIE } from '../common/session';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private prisma: PrismaService) {
     super({
-      // التطبيقات: Authorization: Bearer — لوحة الإدارة: كوكي httpOnly
+      // التطبيقات: Authorization: Bearer — لوحة الإدارة: كوكي httpOnly.
+      // الكوكي بيتقري بس لو معاه هيدر لوحة الإدارة: تطبيقات العميل/الفني (PWA) على نفس الدومين
+      // بيتبعت معاها كوكي المدير أوتوماتيك، ومينفعش تتحسب طلباتها على حساب المدير.
+      // وده كمان حماية CSRF: موقع تاني ميقدرش يبعت الهيدر ده، فالكوكي بيتجاهل.
       jwtFromRequest: ExtractJwt.fromExtractors([
         ExtractJwt.fromAuthHeaderAsBearerToken(),
-        (req: Request) => readCookie(req, SESSION_COOKIE),
+        (req: Request) => (req.headers[CSRF_HEADER] === CSRF_VALUE ? readCookie(req, SESSION_COOKIE) : null),
       ]),
       secretOrKey: process.env.JWT_SECRET,
     });
