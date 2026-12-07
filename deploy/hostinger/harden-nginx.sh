@@ -27,8 +27,15 @@ if [ "${1:-}" = "--upgrade" ]; then
   if [ -d /etc/nginx/sites-enabled ] && ! grep -q "sites-enabled" /etc/nginx/nginx.conf; then
     sed -i 's#include /etc/nginx/conf.d/\*.conf;#include /etc/nginx/conf.d/*.conf;\n    include /etc/nginx/sites-enabled/*;#' /etc/nginx/nginx.conf
   fi
+  # الصفحة الافتراضية بتاعة nginx.org ملهاش لازمة
+  rm -f /etc/nginx/conf.d/default.conf
   nginx -v
 fi
 
-nginx -t && systemctl reload nginx
+nginx -t
+# التحديث بيشيل الباكدج القديمة فبيوقف nginx: نشغّله تاني بدل reload
+systemctl enable nginx >/dev/null 2>&1 || true
+if systemctl is-active --quiet nginx; then systemctl reload nginx; else systemctl restart nginx; fi
+systemctl is-active --quiet nginx && echo "✓ nginx شغال"
+
 echo "تم. للتأكد:  curl -sI https://\$(hostname -f) | grep -i server"
