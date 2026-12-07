@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { Roles } from '../common/auth.decorators';
 import { CreateCustomerDto, CreateTechnicianDto, ResetPasswordDto, UpdateUserDto, UserQuery } from './users.dto';
@@ -18,6 +18,7 @@ export class TechniciansController {
   @Post(':id/reset-password') reset(@Param('id', ParseIntPipe) id: number, @Body() dto: ResetPasswordDto) {
     return this.users.resetPassword(id, Role.TECHNICIAN, dto.password);
   }
+  @Delete(':id') remove(@Param('id', ParseIntPipe) id: number) { return this.users.deleteTechnician(id); }
 }
 
 @Roles(Role.ADMIN)

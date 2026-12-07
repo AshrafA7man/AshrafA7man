@@ -710,6 +710,51 @@ describe('دورة العمل الكاملة', () => {
     expect((await http.delete(`/api/machine-models/${unused.id}`).set(auth(adminToken)).expect(200)).body.deleted).toBe(true);
   });
 
+  it('حذف حساب فني: الشغل المفتوح بيمنع، ومن غير تاريخ بيتمسح، وبتاريخ بيتقفل ويتخفى', async () => {
+    const mk = async (email: string, phone?: string) => (await http.post('/api/technicians').set(auth(adminToken))
+      .send({ name: 'فني للحذف', email, phone, password: 'temp123' }).expect(201)).body.id as number;
+    // فني جديد ملوش أي شغل: بيتمسح خالص
+    const fresh = await mk('fresh@test.com');
+    expect((await http.delete(`/api/technicians/${fresh}`).set(auth(adminToken)).expect(200)).body.keptHistory).toBe(false);
+    expect(await prisma.user.findUnique({ where: { id: fresh } })).toBeNull();
+
+    // فني عليه بلاغ مفتوح: ممنوع
+    const busy = await mk('busy@test.com', '01233334444');
+    const login = (await http.post('/api/auth/login').send({ identifier: 'busy@test.com', password: 'temp123' }).expect(200)).body.token;
+    const t = (await http.post('/api/tickets').set(auth(adminToken))
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'زيارة', technicianId: busy }).expect(201)).body;
+    const blocked = await http.delete(`/api/technicians/${busy}`).set(auth(adminToken)).expect(400);
+    expect(blocked.body.message).toContain('بلاغ مفتوح');
+    await http.delete(`/api/technicians/${busy}`).set(auth(customerToken)).expect(403);
+
+    // بعد ما البلاغ اتقفل: الحساب بيتقفل ويتخفى والبلاغ القديم يفضل باسمه
+    await http.post(`/api/tickets/${t.id}/close`).set(auth(adminToken)).send({ reason: 'تم' }).expect(201);
+    expect((await http.delete(`/api/technicians/${busy}`).set(auth(adminToken)).expect(200)).body.keptHistory).toBe(true);
+    expect((await http.get('/api/technicians').set(auth(adminToken)).expect(200)).body.map((x: any) => x.id)).not.toContain(busy);
+    await http.get('/api/auth/me').set(auth(login)).expect(401);
+    await http.post('/api/auth/login').send({ identifier: 'busy@test.com', password: 'temp123' }).expect(401);
+    expect((await http.get(`/api/tickets/${t.id}`).set(auth(adminToken)).expect(200)).body.technician.name).toBe('فني للحذف');
+    await http.post('/api/tickets').set(auth(adminToken))
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'x', technicianId: busy }).expect(400);
+    await http.delete(`/api/technicians/${busy}`).set(auth(adminToken)).expect(404);
+    // التليفون والإيميل اتفكوا وينفع يتسجلوا تاني
+    await mk('busy@test.com', '01233334444');
+  });
+
+  it('مسح رسالة اتبعتت: بتتشال من السجل ومن إشعارات اللي وصلتهم', async () => {
+    const sent = (await http.post('/api/notifications/send').set(auth(adminToken))
+      .send({ audience: 'ALL_CUSTOMERS', title: 'عرض', body: 'خصم على الحبر' }).expect(201)).body;
+    const has = async () => (await http.get('/api/notifications').set(auth(customerToken)).expect(200)).body.items.some((n: any) => n.title === 'عرض');
+    expect(await has()).toBe(true);
+    expect((await http.get('/api/notifications/broadcasts').set(auth(adminToken)).expect(200)).body.map((b: any) => b.id)).toContain(sent.id);
+    await http.delete(`/api/notifications/broadcasts/${sent.id}`).set(auth(customerToken)).expect(403);
+    const del = (await http.delete(`/api/notifications/broadcasts/${sent.id}`).set(auth(adminToken)).expect(200)).body;
+    expect(del.removedFromInboxes).toBeGreaterThan(0);
+    expect(await has()).toBe(false);
+    expect((await http.get('/api/notifications/broadcasts').set(auth(adminToken)).expect(200)).body.map((b: any) => b.id)).not.toContain(sent.id);
+    await http.delete(`/api/notifications/broadcasts/${sent.id}`).set(auth(adminToken)).expect(404);
+  });
+
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

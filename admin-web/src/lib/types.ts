@@ -15,7 +15,7 @@ export type Audience = 'ALL_TECHNICIANS' | 'ALL_CUSTOMERS' | 'EVERYONE' | 'SELEC
 export interface User {
   id: number; role: Role; name: string; email?: string | null; phone?: string | null;
   address?: string | null; companyName?: string | null; active: boolean; mustChangePassword: boolean; createdAt: string;
-  trackLocation?: boolean;
+  trackLocation?: boolean; deletedAt?: string | null;
 }
 export interface Brief { id: number; name: string; phone?: string | null; email?: string | null }
 

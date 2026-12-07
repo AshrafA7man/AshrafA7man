@@ -1,3 +1,4 @@
+import { randomBytes } from 'crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role, TicketStatus } from '@prisma/client';
 import { hashPassword } from '../auth/auth.service';
@@ -26,7 +27,7 @@ export class UsersService {
   }
 
   private searchWhere(role: Role, search?: string): Prisma.UserWhereInput {
-    const where: Prisma.UserWhereInput = { role };
+    const where: Prisma.UserWhereInput = { role, deletedAt: null };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
@@ -90,6 +91,61 @@ export class UsersService {
       map.set(r.technicianId, (map.get(r.technicianId) ?? 0) + sign * amt);
     }
     return map;
+  }
+
+  /**
+   * حذف حساب فني. لازم ميكونش معاه شغل مفتوح ولا عهدة ولا فلوس.
+   * لو ملوش أي تاريخ بيتمسح خالص. لو ليه بلاغات أو فواتير قديمة الحساب بيتقفل ويتخفى
+   * (التليفون والإيميل بيتفكوا عشان ينفع يتسجلوا لحد تاني) والتاريخ يفضل باسمه.
+   */
+  async deleteTechnician(id: number) {
+    const tech = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN, deletedAt: null } });
+    if (!tech) throw new NotFoundException('الفني غير موجود');
+    const [openTickets, openWorkshop, custody, cash] = await Promise.all([
+      this.prisma.ticket.count({ where: { technicianId: id, status: { in: OPEN_STATUSES } } }),
+      this.prisma.workshopOrder.count({ where: { technicianId: id, status: { in: ['ACCEPTED', 'RECEIVED', 'IN_REPAIR', 'READY'] } } }),
+      this.prisma.custodyBalance.aggregate({ where: { technicianId: id }, _sum: { qty: true } }),
+      this.cashBalances([id]),
+    ]);
+    if (openTickets) throw new BadRequestException(`الفني عليه ${openTickets} بلاغ مفتوح. انقلهم لفني تاني الأول`);
+    if (openWorkshop) throw new BadRequestException(`الفني عليه ${openWorkshop} طلب صيانة داخلية مفتوح. انقلهم لفني تاني الأول`);
+    if ((custody._sum.qty ?? 0) > 0) throw new BadRequestException('الفني معاه عهدة قطع غيار. استلمها منه الأول من صفحة العهد');
+    const balance = cash.get(id) ?? 0;
+    if (Math.abs(balance) >= 0.01) throw new BadRequestException(`الفني معاه ${balance.toFixed(2)} جنيه نقدية. استلمها منه الأول من صفحة النقدية`);
+
+    const c = await this.prisma.user.findUnique({
+      where: { id },
+      select: {
+        _count: {
+          select: {
+            technicianTickets: true, createdTickets: true, ticketEvents: true, meterReadings: true, custodyMovements: true,
+            createdCustody: true, technicianInvoices: true, createdInvoices: true, cashMovements: true, collectedPayments: true,
+            createdPayments: true, createdCash: true, workshopTechnician: true, workshopCreated: true, workshopEvents: true,
+            depositsCreated: true, depositsReviewed: true, broadcasts: true,
+          },
+        },
+      },
+    });
+    const hasHistory = Object.values(c!._count).some((n) => n > 0);
+    await this.prisma.$transaction(async (tx) => {
+      await tx.deviceToken.deleteMany({ where: { userId: id } });
+      await tx.locationPoint.deleteMany({ where: { technicianId: id } });
+      await tx.notification.deleteMany({ where: { userId: id } });
+      if (!hasHistory) {
+        await tx.custodyBalance.deleteMany({ where: { technicianId: id } });
+        await tx.user.delete({ where: { id } });
+      } else {
+        await tx.user.update({
+          where: { id },
+          data: {
+            deletedAt: new Date(), active: false, email: null, phone: null, trackLocation: false,
+            lastLat: null, lastLng: null, lastAccuracy: null, lastLocationAt: null,
+            passwordHash: await hashPassword(randomBytes(24).toString('hex')),
+          },
+        });
+      }
+    });
+    return { deleted: true, keptHistory: hasHistory };
   }
 
   async getTechnician(id: number) {
@@ -156,7 +212,7 @@ export class UsersService {
 
   // ---------- مشترك ----------
   async update(id: number, role: Role, dto: UpdateUserDto) {
-    const user = await this.prisma.user.findFirst({ where: { id, role } });
+    const user = await this.prisma.user.findFirst({ where: { id, role, deletedAt: null } });
     if (!user) throw new NotFoundException('المستخدم غير موجود');
     const email = dto.email ? dto.email.trim().toLowerCase() : undefined;
     const phone = dto.phone ? normalizePhone(dto.phone) : undefined;
@@ -176,7 +232,7 @@ export class UsersService {
   }
 
   async resetPassword(id: number, role: Role, password: string) {
-    const user = await this.prisma.user.findFirst({ where: { id, role } });
+    const user = await this.prisma.user.findFirst({ where: { id, role, deletedAt: null } });
     if (!user) throw new NotFoundException('المستخدم غير موجود');
     await this.prisma.user.update({
       where: { id },

@@ -1,4 +1,4 @@
-import { BadRequestException, Body, Controller, Delete, Get, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, NotFoundException, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
 import { NotificationAudience, Prisma, Role } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, IsArray, IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
@@ -48,13 +48,14 @@ export class NotificationsController {
     }
     const users = await this.prisma.user.findMany({ where, select: { id: true } });
     if (users.length === 0) throw new BadRequestException('مفيش مستلمين');
-    const push = await this.notifications.notifyUsers(users.map((u) => u.id), {
-      title: dto.title.trim(),
-      body: dto.body.trim(),
-      data: { type: 'broadcast' },
-    });
     const broadcast = await this.prisma.broadcast.create({
       data: { title: dto.title.trim(), body: dto.body.trim(), audience: dto.audience, recipients: users.length, createdById: admin.id },
+    });
+    // رقم الرسالة بيتحفظ مع كل إشعار عشان لو المدير مسحها تتمسح من عند الناس كمان
+    const push = await this.notifications.notifyUsers(users.map((u) => u.id), {
+      title: broadcast.title,
+      body: broadcast.body,
+      data: { type: 'broadcast', broadcastId: String(broadcast.id) },
     });
     return { ...broadcast, recipients: users.length, push };
   }
@@ -99,6 +100,35 @@ export class NotificationsController {
       orderBy: { createdAt: 'desc' },
       take: 50,
       include: { createdBy: { select: { id: true, name: true } } },
+    });
+  }
+
+  /**
+   * مسح رسالة اتبعتت: بتتشال من السجل ومن صندوق إشعارات كل اللي وصلتهم.
+   * (الإشعار اللي ظهر فعلاً على الموبايل مينفعش يترجع)
+   */
+  @Roles(Role.ADMIN)
+  @Delete('broadcasts/:id')
+  async removeBroadcast(@Param('id', ParseIntPipe) id: number) {
+    const b = await this.prisma.broadcast.findUnique({ where: { id } });
+    if (!b) throw new NotFoundException('الرسالة غير موجودة');
+    return this.prisma.$transaction(async (tx) => {
+      const linked = await tx.notification.deleteMany({ where: { data: { path: ['broadcastId'], equals: String(id) } } });
+      // الرسايل القديمة قبل ما نحفظ رقمها: بنطابق العنوان والنص ووقت الإرسال
+      const near = 5 * 60 * 1000;
+      const candidates = await tx.notification.findMany({
+        where: {
+          title: b.title, body: b.body,
+          createdAt: { gte: new Date(b.createdAt.getTime() - near), lte: new Date(b.createdAt.getTime() + near) },
+        },
+        select: { id: true, data: true },
+      });
+      const oldIds = candidates
+        .filter((n) => { const d = n.data as Record<string, unknown> | null; return d?.type === 'broadcast' && d.broadcastId == null; })
+        .map((n) => n.id);
+      const old = await tx.notification.deleteMany({ where: { id: { in: oldIds } } });
+      await tx.broadcast.delete({ where: { id } });
+      return { deleted: true, removedFromInboxes: linked.count + old.count };
     });
   }
 

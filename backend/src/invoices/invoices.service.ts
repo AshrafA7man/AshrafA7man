@@ -386,7 +386,7 @@ export class InvoicesService {
         throw new BadRequestException('العميل لسه موافقش على الفاتورة. لو استلمت الفلوس فعلاً، أكّد إن الدفع اتعمل قبل موافقته');
       }
       if (dto.collectedByTechnicianId) {
-        const tech = await this.prisma.user.findFirst({ where: { id: dto.collectedByTechnicianId, role: Role.TECHNICIAN } });
+        const tech = await this.prisma.user.findFirst({ where: { id: dto.collectedByTechnicianId, role: Role.TECHNICIAN, deletedAt: null } });
         if (!tech) throw new BadRequestException('الفني غير موجود');
         collectorId = tech.id;
       }

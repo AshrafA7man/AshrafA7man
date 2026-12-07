@@ -94,7 +94,7 @@ export class TicketsService {
   }
 
   private async assertTechnician(id: number) {
-    const tech = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN } });
+    const tech = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN, deletedAt: null } });
     if (!tech) throw new BadRequestException('الفني غير موجود');
     if (!tech.active) throw new BadRequestException('حساب الفني موقوف');
     return tech;

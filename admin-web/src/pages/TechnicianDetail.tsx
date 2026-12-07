@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import CustodyModal from '../components/CustodyModal';
-import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, Pagination } from '../components/ui';
+import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, Pagination, useConfirm } from '../components/ui';
 import { api } from '../lib/api';
 import { dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -20,6 +20,9 @@ export default function TechnicianDetail() {
   const { data: cash } = useApi<Paged<any>>(`/cash/technicians/${id}`, { pageSize: 10 });
   const [modal, setModal] = useState<'issue' | 'return' | 'edit' | 'password' | 'handover' | null>(null);
   const toggle = useAction((active: boolean) => api(`/technicians/${id}`, { method: 'PATCH', body: { active } }), 'تم التحديث');
+  const navigate = useNavigate();
+  const confirm = useConfirm();
+  const remove = useAction(() => api<{ keptHistory: boolean }>(`/technicians/${id}`, { method: 'DELETE' }), 'تم حذف حساب الفني');
   const track = useAction((trackLocation: boolean) => api(`/technicians/${id}`, { method: 'PATCH', body: { trackLocation } }), 'تم التحديث وإبلاغ الفني');
 
   if (isLoading || !t) return <Loading />;
@@ -28,9 +31,9 @@ export default function TechnicianDetail() {
   return (
     <>
       <PageHeader
-        title={<span className="flex items-center gap-2">{t.name} {!t.active && <Badge>موقوف</Badge>}</span>}
-        subtitle={<span dir="ltr">{t.email}</span>}
-        actions={
+        title={<span className="flex items-center gap-2">{t.name} {t.deletedAt ? <Badge tone="red">حساب محذوف</Badge> : !t.active && <Badge>موقوف</Badge>}</span>}
+        subtitle={t.deletedAt ? 'الحساب اتحذف، والبلاغات والفواتير القديمة فاضلة باسمه' : <span dir="ltr">{t.email}</span>}
+        actions={t.deletedAt ? undefined : (
           <>
             <Button onClick={() => setModal('issue')}>صرف عهدة</Button>
             <Button variant="secondary" onClick={() => setModal('return')} disabled={!t.custody.length} title={!t.custody.length ? 'عهدة الفني فاضية' : undefined}>مرتجع</Button>
@@ -39,8 +42,21 @@ export default function TechnicianDetail() {
             <Button variant="secondary" onClick={() => setModal('password')}>كلمة السر</Button>
             <Button variant={t.trackLocation ? 'secondary' : 'ghost'} onClick={() => track.mutate(!t.trackLocation)}>{t.trackLocation ? 'إيقاف تتبع الموقع' : 'تفعيل تتبع الموقع'}</Button>
             <Button variant="ghost" onClick={() => toggle.mutate(!t.active)}>{t.active ? 'إيقاف الحساب' : 'تفعيل'}</Button>
+            <Button
+              variant="danger"
+              loading={remove.isPending}
+              onClick={async () => {
+                const ok = await confirm({
+                  title: `حذف حساب "${t.name}"؟`,
+                  body: 'الفني مش هيقدر يدخل تاني، وتليفونه وإيميله ينفع يتسجلوا لحد تاني. لو ليه بلاغات أو فواتير قديمة هتفضل باسمه. لازم ميكونش عليه بلاغات مفتوحة ولا معاه عهدة أو نقدية.',
+                  confirmText: 'حذف الحساب',
+                  danger: true,
+                });
+                if (ok) remove.mutate(undefined, { onSuccess: () => navigate('/technicians', { replace: true }) });
+              }}
+            >حذف الحساب</Button>
           </>
-        }
+        )}
       />
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="ملخص">

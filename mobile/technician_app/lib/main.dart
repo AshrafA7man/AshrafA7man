@@ -48,6 +48,7 @@ class TechnicianApp extends StatelessWidget {
       navigatorKey: navigatorKey,
       scaffoldMessengerKey: messengerKey,
       theme: buildTheme(),
+      scrollBehavior: const AppScrollBehavior(),
       locale: appLocale,
       supportedLocales: const [appLocale],
       localizationsDelegates: GlobalMaterialLocalizations.delegates,

@@ -9,6 +9,7 @@ export const publicUserSelect = {
   companyName: true,
   trackLocation: true,
   active: true,
+  deletedAt: true,
   mustChangePassword: true,
   createdAt: true,
 } as const;

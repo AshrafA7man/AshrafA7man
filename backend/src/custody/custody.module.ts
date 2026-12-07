@@ -35,7 +35,7 @@ export class CustodyService {
   constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
   private async loadContext(dto: CustodyTransferDto) {
-    const tech = await this.prisma.user.findFirst({ where: { id: dto.technicianId, role: Role.TECHNICIAN } });
+    const tech = await this.prisma.user.findFirst({ where: { id: dto.technicianId, role: Role.TECHNICIAN, deletedAt: null } });
     if (!tech) throw new BadRequestException('الفني غير موجود');
     const ids = dto.lines.map((l) => l.itemId);
     if (new Set(ids).size !== ids.length) throw new BadRequestException('في صنف مكرر، اجمع الكميات في سطر واحد');
@@ -81,7 +81,7 @@ export class CustodyService {
   /** ملخص عهدة كل الفنيين (للمدير) */
   async summary() {
     const [techs, balances] = await Promise.all([
-      this.prisma.user.findMany({ where: { role: Role.TECHNICIAN }, select: { id: true, name: true, active: true }, orderBy: { name: 'asc' } }),
+      this.prisma.user.findMany({ where: { role: Role.TECHNICIAN, deletedAt: null }, select: { id: true, name: true, active: true }, orderBy: { name: 'asc' } }),
       this.prisma.custodyBalance.findMany({ where: { qty: { gt: 0 } }, include: { item: { select: { id: true, name: true, unit: true, price: true } } } }),
     ]);
     return techs.map((t) => {

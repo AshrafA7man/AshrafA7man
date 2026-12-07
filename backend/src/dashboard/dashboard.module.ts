@@ -36,7 +36,7 @@ class DashboardController {
         this.prisma.ticket.groupBy({ by: ['status'], _count: true }),
         this.prisma.machine.count({ where: { status: MachineStatus.PENDING } }),
         this.prisma.user.count({ where: { role: Role.CUSTOMER } }),
-        this.prisma.user.count({ where: { role: Role.TECHNICIAN, active: true } }),
+        this.prisma.user.count({ where: { role: Role.TECHNICIAN, active: true, deletedAt: null } }),
         this.prisma.invoice.aggregate({ where: { status: InvoiceStatus.UNPAID }, _sum: { total: true, paidAmount: true }, _count: true }),
         this.prisma.payment.aggregate({ where: { paidAt: { gte: startOfMonth } }, _sum: { amount: true } }),
         this.prisma.item.findMany({ where: { active: true, warehouseQty: { lte: 5 } }, orderBy: { warehouseQty: 'asc' }, take: 10 }),
@@ -170,7 +170,7 @@ class StatsController {
         _count: true,
       }),
       this.prisma.invoice.aggregate({ where: { status: InvoiceStatus.UNPAID }, _sum: { total: true, paidAmount: true }, _count: true }),
-      this.prisma.user.findMany({ where: { role: Role.TECHNICIAN }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+      this.prisma.user.findMany({ where: { role: Role.TECHNICIAN, deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
     ]);
     const n = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0);
     const r2 = (x: number) => Math.round(x * 100) / 100;

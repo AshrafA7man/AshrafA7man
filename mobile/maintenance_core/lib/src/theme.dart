@@ -1,3 +1,5 @@
+import 'dart:ui' show PointerDeviceKind;
+
 import 'package:material_ui/material_ui.dart';
 
 /// ألوان wecan (نفس القيم اللي في DESIGN.md في أول الريبو)
@@ -156,4 +158,19 @@ class BrandLogo extends StatelessWidget {
   final double height;
   @override
   Widget build(BuildContext context) => Image.asset(Brand.logo, height: height, fit: BoxFit.contain);
+}
+
+/// السكرول على الكمبيوتر: Flutter افتراضياً مبيسكرولش بسحب الماوس ولا بإصبعين على التاتش باد.
+/// ده بيخلي السحب شغال بكل الأجهزة، وعجلة الماوس وشريط السكرول شغالين زي ما هم.
+class AppScrollBehavior extends MaterialScrollBehavior {
+  const AppScrollBehavior();
+  @override
+  Set<PointerDeviceKind> get dragDevices => const {
+        PointerDeviceKind.touch,
+        PointerDeviceKind.mouse,
+        PointerDeviceKind.trackpad,
+        PointerDeviceKind.stylus,
+        PointerDeviceKind.invertedStylus,
+        PointerDeviceKind.unknown,
+      };
 }

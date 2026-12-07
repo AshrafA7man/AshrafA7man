@@ -507,7 +507,7 @@ export class WorkshopService {
   }
 
   private async assertTechnician(id: number) {
-    const t = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN, active: true } });
+    const t = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN, active: true, deletedAt: null } });
     if (!t) throw new BadRequestException('الفني غير موجود أو موقوف');
     return t;
   }

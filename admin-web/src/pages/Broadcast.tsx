@@ -1,6 +1,6 @@
 import { Megaphone, Smartphone, X } from 'lucide-react';
 import { FormEvent, useState } from 'react';
-import { Badge, Button, Card, Empty, ErrorBox, Field, PageHeader } from '../components/ui';
+import { Badge, Button, Card, Empty, ErrorBox, Field, PageHeader, useConfirm } from '../components/ui';
 import { api } from '../lib/api';
 import { dateTime, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -73,6 +73,8 @@ export default function Broadcast() {
   const { data: customers } = useApi<Paged<User>>(audience === 'SELECTED' && search.length >= 2 ? '/customers' : null, { search, pageSize: 8 });
   const { data: log } = useApi<any[]>('/notifications/broadcasts');
   const send = useAction((b: object) => api('/notifications/send', { body: b }));
+  const confirm = useConfirm();
+  const del = useAction((bid: number) => api(`/notifications/broadcasts/${bid}`, { method: 'DELETE' }), 'اتمسحت من السجل ومن عند اللي وصلتهم');
   const [sent, setSent] = useState<{ recipients: number; push?: PushResult } | null>(null);
   const { data: status } = useApi<PushStatus>('/notifications/push-status');
 
@@ -164,7 +166,7 @@ export default function Broadcast() {
       <Card title="الإشعارات اللي اتبعتت" className="mt-4">
         {!log?.length ? <Empty>لسه مفيش إشعارات اتبعتت</Empty> : (
           <table className="table-base">
-            <thead><tr><th>العنوان</th><th>لمين</th><th>عدد المستلمين</th><th>بواسطة</th><th>التاريخ</th></tr></thead>
+            <thead><tr><th>العنوان</th><th>لمين</th><th>عدد المستلمين</th><th>بواسطة</th><th>التاريخ</th><th /></tr></thead>
             <tbody>
               {log.map((b) => (
                 <tr key={b.id}>
@@ -173,6 +175,20 @@ export default function Broadcast() {
                   <td className="num">{num(b.recipients)}</td>
                   <td>{b.createdBy.name}</td>
                   <td className="text-xs text-ink-mute">{dateTime(b.createdAt)}</td>
+                  <td>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={async () => {
+                        if (await confirm({
+                          title: `مسح "${b.title}"؟`,
+                          body: 'هتتشال من السجل ومن صفحة الإشعارات عند كل اللي وصلتهم. الإشعار اللي ظهر قبل كده على موبايلاتهم مش هيترجع.',
+                          confirmText: 'مسح',
+                          danger: true,
+                        })) del.mutate(b.id);
+                      }}
+                    >مسح</Button>
+                  </td>
                 </tr>
               ))}
             </tbody>

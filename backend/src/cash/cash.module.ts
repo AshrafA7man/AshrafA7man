@@ -45,7 +45,7 @@ export class CashService {
   }
 
   async technicians() {
-    const techs = await this.prisma.user.findMany({ where: { role: Role.TECHNICIAN }, select: { id: true, name: true, active: true }, orderBy: { name: 'asc' } });
+    const techs = await this.prisma.user.findMany({ where: { role: Role.TECHNICIAN, deletedAt: null }, select: { id: true, name: true, active: true }, orderBy: { name: 'asc' } });
     return Promise.all(techs.map(async (t) => ({ ...t, balance: await this.balance(t.id) })));
   }
 
