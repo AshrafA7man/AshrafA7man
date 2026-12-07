@@ -330,6 +330,8 @@ export class TicketsService {
   async complete(user: AuthUser, id: number, note?: string) {
     const t = await this.load(id);
     this.assertOwnTechnician(user, t);
+    // الموبايل بيعيد الطلب وقت المزامنة بعد انقطاع النت: لو خلص قبل كده منكررش الإشعارات
+    if (t.status === TicketStatus.DONE) return t;
     if (t.status !== TicketStatus.IN_PROGRESS && t.status !== TicketStatus.ASSIGNED) {
       throw new BadRequestException('لا يمكن إنهاء العمل في هذه الحالة');
     }

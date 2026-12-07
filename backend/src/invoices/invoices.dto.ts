@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, ValidateNested,
+  ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Matches, Min, ValidateNested,
 } from 'class-validator';
 import { InvoiceStatus, InvoiceType, PaymentMethod } from '@prisma/client';
 
@@ -52,6 +52,14 @@ export class CreateServiceInvoiceDto {
 
   @IsOptional() @IsEnum(PaymentMethod, { message: 'طريقة الدفع غير صحيحة' })
   method?: PaymentMethod;
+
+  /** كود فريد من موبايل الفني: لو الفاتورة اتبعتت مرتين (مزامنة بعد انقطاع النت) متتكررش */
+  @IsOptional() @IsString() @Matches(/^[A-Za-z0-9_-]{8,64}$/, { message: 'كود الفاتورة غير صحيح' })
+  clientRef?: string;
+
+  /** وقت عمل الفاتورة على الموبايل وهو من غير نت */
+  @IsOptional() @IsDateString({}, { message: 'وقت الفاتورة غير صحيح' })
+  offlineCreatedAt?: string;
 }
 
 export class ExtraLineDto {

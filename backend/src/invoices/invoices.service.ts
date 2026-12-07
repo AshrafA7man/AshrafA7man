@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ForbiddenException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import {
   CashMovementType, CustodyMovementType, InvoiceStatus, InvoiceType, MachineOwnership, PaymentMethod, Prisma, Role, TicketStatus,
@@ -96,6 +96,36 @@ export class InvoicesService {
    * في نفس الـ transaction، ولو الكمية مش كفاية الفاتورة كلها بتترفض.
    */
   async createService(user: AuthUser, dto: CreateServiceInvoiceDto) {
+    // فاتورة اتعملت من غير نت واتبعتت قبل كده (المزامنة اتكررت): نرجّع نفس الفاتورة
+    if (dto.clientRef) {
+      const dup = await this.findByClientRef(user, dto.clientRef);
+      if (dup) return dup;
+    }
+    let offlineAt: Date | undefined;
+    if (dto.offlineCreatedAt) {
+      offlineAt = new Date(dto.offlineCreatedAt);
+      if (offlineAt.getTime() > Date.now() + 5 * 60_000) throw new BadRequestException('وقت الفاتورة في المستقبل، راجع ساعة الموبايل');
+    }
+    try {
+      return await this.createServiceInner(user, dto, offlineAt);
+    } catch (e) {
+      // طلبين بنفس الكود وصلوا في نفس اللحظة
+      if (dto.clientRef && e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') {
+        const dup = await this.findByClientRef(user, dto.clientRef);
+        if (dup) return dup;
+      }
+      throw e;
+    }
+  }
+
+  private async findByClientRef(user: AuthUser, clientRef: string) {
+    const inv = await this.prisma.invoice.findUnique({ where: { clientRef }, select: { id: true, createdById: true } });
+    if (!inv) return null;
+    if (inv.createdById !== user.id) throw new ConflictException('كود الفاتورة مستخدم قبل كده');
+    return this.get({ ...user, role: Role.ADMIN }, inv.id);
+  }
+
+  private async createServiceInner(user: AuthUser, dto: CreateServiceInvoiceDto, offlineAt?: Date) {
     const ticket = await this.prisma.ticket.findUnique({ where: { id: dto.ticketId }, include: { machine: true } });
     if (!ticket) throw new NotFoundException('البلاغ غير موجود');
     if (user.role === Role.TECHNICIAN && ticket.technicianId !== user.id) {
@@ -159,6 +189,8 @@ export class InvoicesService {
           discount: totals.discount,
           total: totals.total,
           notes: dto.notes,
+          clientRef: dto.clientRef,
+          offlineCreatedAt: offlineAt,
           paidAt: status === InvoiceStatus.PAID ? new Date() : null,
           paidAmount: collect ? totals.total : 0,
           lines: {
@@ -197,7 +229,7 @@ export class InvoicesService {
         }
       }
       await tx.ticketEvent.create({
-        data: { ticketId: ticket.id, actorId: user.id, fromStatus: ticket.status, toStatus: ticket.status, note: `فاتورة #${inv.number} بإجمالي ${money(totals.total)}` },
+        data: { ticketId: ticket.id, actorId: user.id, fromStatus: ticket.status, toStatus: ticket.status, note: `فاتورة #${inv.number} بإجمالي ${money(totals.total)}${offlineAt ? ` (اتعملت من غير نت ${offlineAt.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' })})` : ''}` },
       });
       return inv;
     });

@@ -92,6 +92,39 @@ class Api {
   Future<dynamic> patch(String path, [Object? body]) =>
       _send(() => http.patch(_uri(path), headers: _headers, body: jsonEncode(body ?? {})));
 
+  /// GET بيحفظ آخر رد على الموبايل، ولو مفيش نت بيرجّع النسخة المحفوظة.
+  /// [fromCache] بيبقى true لو آخر رد جه من النسخة المحفوظة.
+  Future<dynamic> getCached(String path, [Map<String, dynamic>? query]) async {
+    final u = _uri(path, query);
+    final key = 'cache:${u.path}?${u.query}';
+    try {
+      final data = await get(path, query);
+      await _prefs.setString(key, jsonEncode(data));
+      return data;
+    } on ApiException catch (e) {
+      final saved = e.status == 0 ? _prefs.getString(key) : null;
+      if (saved == null) rethrow;
+      return jsonDecode(saved);
+    }
+  }
+
+  /// تخزين بسيط على الموبايل (للبيانات اللي لازم تفضل من غير نت)
+  String? readLocal(String key) => _prefs.getString(key);
+  Future<void> writeLocal(String key, String? value) async {
+    if (value == null) {
+      await _prefs.remove(key);
+    } else {
+      await _prefs.setString(key, value);
+    }
+  }
+
+  /// مسح البيانات المحفوظة (وقت الخروج)
+  Future<void> clearCache() async {
+    for (final k in _prefs.getKeys().where((k) => k.startsWith('cache:')).toList()) {
+      await _prefs.remove(k);
+    }
+  }
+
   Future<dynamic> delete(String path) => _send(() => http.delete(_uri(path), headers: _headers));
 
   /// رفع صورة وبيرجع مسارها على السيرفر

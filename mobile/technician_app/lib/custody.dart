@@ -20,7 +20,7 @@ class CustodyScreen extends StatelessWidget {
         ),
         body: TabBarView(children: [
           AsyncView<List<Json>>(
-            load: () async => asList(await Api.instance.get('/custody/me')),
+            load: () async => asList(await Api.instance.getCached('/custody/me')),
             builder: (context, items, reload) {
               if (items.isEmpty) return const EmptyView('العهدة فاضية', icon: Icons.inventory_2_outlined);
               final value = items.fold<double>(0, (s, b) => s + b.intOf('qty') * b.obj('item')!.numOf('price'));
@@ -44,7 +44,7 @@ class CustodyScreen extends StatelessWidget {
             },
           ),
           AsyncView<Json>(
-            load: () async => await Api.instance.get('/custody/movements', {'pageSize': 100}) as Json,
+            load: () async => await Api.instance.getCached('/custody/movements', {'pageSize': 100}) as Json,
             builder: (context, data, reload) {
               final items = data.list('items');
               if (items.isEmpty) return const EmptyView('لا توجد حركات');

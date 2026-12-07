@@ -9,7 +9,7 @@ class CashScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('النقدية معي')),
         body: AsyncView<Json>(
-          load: () async => await Api.instance.get('/cash/me', {'pageSize': 100}) as Json,
+          load: () async => await Api.instance.getCached('/cash/me', {'pageSize': 100}) as Json,
           builder: (context, data, reload) {
             final items = data.list('items');
             return ListView(padding: const EdgeInsets.all(12), children: [

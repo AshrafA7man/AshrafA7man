@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
@@ -25,10 +26,14 @@ class Session extends ChangeNotifier {
     if (_api.token != null) {
       try {
         final me = await _api.get('/auth/me') as Json;
-        if (me['role'] == requiredRole) user = me;
+        if (me['role'] == requiredRole) _setUser(me);
       } on ApiException catch (e) {
         if (e.status == 401) await _api.setToken(null);
-      } catch (_) {}
+        // مفيش نت: نكمّل بآخر بيانات محفوظة عشان الفني يقدر يشتغل أوفلاين
+        if (e.status == 0) user = _savedUser(requiredRole);
+      } catch (_) {
+        user = _savedUser(requiredRole);
+      }
     }
     ready = true;
     notifyListeners();
@@ -41,26 +46,45 @@ class Session extends ChangeNotifier {
       throw ApiException(403, requiredRole == 'TECHNICIAN' ? 'التطبيق ده للفنيين بس' : 'التطبيق ده للعملاء بس');
     }
     await _api.setToken(res['token'] as String);
-    user = u;
+    _setUser(u);
     notifyListeners();
+  }
+
+  static const _userKey = 'session_user';
+  void _setUser(Json u) {
+    user = u;
+    _api.writeLocal(_userKey, jsonEncode(u));
+  }
+
+  Json? _savedUser(String requiredRole) {
+    final raw = _api.readLocal(_userKey);
+    if (raw == null) return null;
+    try {
+      final u = Map<String, dynamic>.from(jsonDecode(raw) as Map);
+      return u['role'] == requiredRole ? u : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   /// تسجيل عميل جديد
   Future<void> register(Json body) async {
     final res = await _api.post('/auth/register', body) as Json;
     await _api.setToken(res['token'] as String);
-    user = Map<String, dynamic>.from(res['user'] as Map);
+    _setUser(Map<String, dynamic>.from(res['user'] as Map));
     notifyListeners();
   }
 
   Future<void> refresh() async {
-    user = await _api.get('/auth/me') as Json;
+    _setUser(await _api.get('/auth/me') as Json);
     notifyListeners();
   }
 
   Future<void> logout() async {
     onLogout?.call();
     await _api.setToken(null);
+    await _api.writeLocal(_userKey, null);
+    await _api.clearCache();
     user = null;
     notifyListeners();
   }

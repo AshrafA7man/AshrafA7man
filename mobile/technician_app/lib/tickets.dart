@@ -53,7 +53,7 @@ class _TicketList extends StatelessWidget {
   Widget build(BuildContext context) {
     return AsyncView<List<Json>>(
       load: () async {
-        final res = await Api.instance.get('/tickets', {...query, 'pageSize': 100}) as Json;
+        final res = await Api.instance.getCached('/tickets', {...query, 'pageSize': 100}) as Json;
         return res.list('items').where((t) => t['status'] != exclude).toList();
       },
       builder: (context, items, reload) {

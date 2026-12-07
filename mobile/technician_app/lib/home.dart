@@ -6,6 +6,7 @@ import 'dashboard.dart';
 import 'location_reporter.dart';
 import 'custody.dart';
 import 'main.dart';
+import 'offline.dart';
 import 'tickets.dart';
 
 class HomeShell extends StatefulWidget {
@@ -14,7 +15,7 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _tab = 0;
 
   @override
@@ -22,6 +23,21 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     Push.instance.registerDevice();
     LocationReporter.instance.init();
+    WidgetsBinding.instance.addObserver(this);
+    Outbox.instance.start();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    Outbox.instance.stop();
+    super.dispose();
+  }
+
+  // أول ما الفني يرجع للتطبيق نحاول نبعت اللي على الموبايل
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) Outbox.instance.sync();
   }
 
   @override
@@ -47,7 +63,9 @@ class _HomeShellState extends State<HomeShell> {
     ];
     return Scaffold(
       body: IndexedStack(index: _tab, children: pages),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: Column(mainAxisSize: MainAxisSize.min, children: [
+        const OutboxBanner(),
+        NavigationBar(
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
@@ -57,7 +75,8 @@ class _HomeShellState extends State<HomeShell> {
           NavigationDestination(icon: Icon(Icons.payments_outlined), selectedIcon: Icon(Icons.payments), label: 'النقدية'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'حسابي'),
         ],
-      ),
+        ),
+      ]),
     );
   }
 }

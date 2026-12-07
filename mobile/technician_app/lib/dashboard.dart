@@ -15,11 +15,11 @@ class TechDashboard extends StatelessWidget {
 
   Future<Json> _load() async {
     final results = await Future.wait([
-      Api.instance.get('/tickets', {'scope': 'open', 'pageSize': 100}),
-      Api.instance.get('/tickets', {'scope': 'closed', 'pageSize': 100}),
-      Api.instance.get('/cash/me', {'pageSize': 1}),
-      Api.instance.get('/custody/me'),
-      Api.instance.get('/notifications', {'pageSize': 1}),
+      Api.instance.getCached('/tickets', {'scope': 'open', 'pageSize': 100}),
+      Api.instance.getCached('/tickets', {'scope': 'closed', 'pageSize': 100}),
+      Api.instance.getCached('/cash/me', {'pageSize': 1}),
+      Api.instance.getCached('/custody/me'),
+      Api.instance.getCached('/notifications', {'pageSize': 1}),
     ]);
     final open = (results[0] as Json).list('items');
     final closed = (results[1] as Json).list('items');

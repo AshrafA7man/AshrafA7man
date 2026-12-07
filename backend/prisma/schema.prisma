@@ -292,29 +292,33 @@ model CustodyMovement {
 }
 
 model Invoice {
-  id             Int           @id @default(autoincrement())
+  id               Int           @id @default(autoincrement())
   /// رقم الفاتورة المتسلسل من غير فجوات (بيتاخد جوه نفس الـ transaction)
-  number         Int           @unique
-  type           InvoiceType
-  status         InvoiceStatus @default(UNPAID)
-  customerId     Int
-  customer       User          @relation("CustomerInvoices", fields: [customerId], references: [id])
-  machineId      Int?
-  machine        Machine?      @relation(fields: [machineId], references: [id])
-  ticketId       Int?
-  ticket         Ticket?       @relation(fields: [ticketId], references: [id])
-  technicianId   Int?
-  technician     User?         @relation("TechnicianInvoices", fields: [technicianId], references: [id])
-  createdById    Int
-  createdBy      User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
-  subtotal       Decimal       @db.Decimal(12, 2)
-  discount       Decimal       @default(0) @db.Decimal(12, 2)
-  total          Decimal       @db.Decimal(12, 2)
+  number           Int           @unique
+  type             InvoiceType
+  status           InvoiceStatus @default(UNPAID)
+  customerId       Int
+  customer         User          @relation("CustomerInvoices", fields: [customerId], references: [id])
+  machineId        Int?
+  machine          Machine?      @relation(fields: [machineId], references: [id])
+  ticketId         Int?
+  ticket           Ticket?       @relation(fields: [ticketId], references: [id])
+  technicianId     Int?
+  technician       User?         @relation("TechnicianInvoices", fields: [technicianId], references: [id])
+  createdById      Int
+  createdBy        User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  subtotal         Decimal       @db.Decimal(12, 2)
+  discount         Decimal       @default(0) @db.Decimal(12, 2)
+  total            Decimal       @db.Decimal(12, 2)
   /// مجموع الدفعات (الدفع الجزئي)
-  paidAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  paidAmount       Decimal       @default(0) @db.Decimal(12, 2)
   /// عند إلغاء فاتورة مدفوعة: المبلغ اللي رجع للعميل من خزنة الإدارة
-  refundedAmount Decimal       @default(0) @db.Decimal(12, 2)
-  notes          String?
+  refundedAmount   Decimal       @default(0) @db.Decimal(12, 2)
+  /// كود من موبايل الفني للفواتير اللي اتعملت من غير نت (بيمنع التكرار وقت المزامنة)
+  clientRef        String?       @unique
+  /// الوقت الحقيقي اللي الفني عمل فيه الفاتورة وهو أوفلاين
+  offlineCreatedAt DateTime?
+  notes            String?
 
   // بيانات فاتورة الإيجار
   periodStart     DateTime?

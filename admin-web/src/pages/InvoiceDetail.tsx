@@ -35,6 +35,7 @@ export default function InvoiceDetail() {
           <div>
             <div className="text-2xl font-bold">فاتورة {invoiceTypeLabel[inv.type]}</div>
             <div className="text-sm text-ink-mute">رقم #{inv.number} · {dateTime(inv.createdAt)}</div>
+            {inv.offlineCreatedAt && <div className="mt-1 text-xs text-warning" title="الفني عملها والموبايل من غير نت، واتبعتت أول ما النت رجع">اتعملت من غير نت على موبايل الفني · {dateTime(inv.offlineCreatedAt)}</div>}
           </div>
           <div className="text-sm">
             <div className="font-semibold">{inv.customer.name}</div>

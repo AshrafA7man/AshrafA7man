@@ -60,7 +60,7 @@ export interface Payment {
   collectedBy?: { id: number; name: string } | null; createdBy?: { id: number; name: string };
 }
 export interface Invoice {
-  id: number; number: number; paidAmount: string; refundedAmount: string; payments?: Payment[]; type: InvoiceType; status: InvoiceStatus; subtotal: string; discount: string; total: string;
+  id: number; number: number; paidAmount: string; refundedAmount: string; offlineCreatedAt?: string | null; payments?: Payment[]; type: InvoiceType; status: InvoiceStatus; subtotal: string; discount: string; total: string;
   notes?: string | null; createdAt: string; paidAt?: string | null; cancelledAt?: string | null; customerApprovedAt?: string | null;
   customer: Brief & { address?: string | null; companyName?: string | null };
   technician?: Brief | null; createdBy?: { id: number; name: string };

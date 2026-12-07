@@ -459,6 +459,33 @@ describe('دورة العمل الكاملة', () => {
     expect(fin.body.profit).toBe(Math.round((fin.body.revenue - fin.body.cost) * 100) / 100);
   });
 
+  it('فاتورة من غير نت: المزامنة المتكررة متعملش فاتورة تانية ولا تخصم العهدة مرتين', async () => {
+    await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 1 }] }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر أوفلاين' }).expect(201);
+    const qty = async () => (await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))?.qty ?? 0;
+    const before = await qty();
+    const body = { ticketId: t.body.id, lines: [{ itemId, qty: 1 }], clientRef: 'off_abc123XYZ789', offlineCreatedAt: new Date(Date.now() - 3600_000).toISOString() };
+    const [a, b] = await Promise.all([
+      http.post('/api/invoices/service').set(auth(techToken)).send(body),
+      http.post('/api/invoices/service').set(auth(techToken)).send(body),
+    ]);
+    expect(a.status).toBe(201);
+    expect(b.status).toBe(201);
+    expect(b.body.id).toBe(a.body.id);
+    const again = await http.post('/api/invoices/service').set(auth(techToken)).send(body).expect(201);
+    expect(again.body.id).toBe(a.body.id);
+    expect(await prisma.invoice.count({ where: { clientRef: body.clientRef } })).toBe(1);
+    expect(await qty()).toBe(before - 1);
+    expect(a.body.offlineCreatedAt).toBeTruthy();
+    // إنهاء العمل بيتبعت مرتين وقت المزامنة: التانية مترجعش خطأ
+    await http.post(`/api/tickets/${t.body.id}/complete`).set(auth(techToken)).send({}).expect(201);
+    await http.post(`/api/tickets/${t.body.id}/complete`).set(auth(techToken)).send({}).expect(201);
+    // نفس الكود من حساب تاني مرفوض، ووقت في المستقبل مرفوض
+    await http.post('/api/invoices/service').set(auth(adminToken)).send(body).expect(409);
+    await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ...body, clientRef: 'off_future000001', offlineCreatedAt: new Date(Date.now() + 86400_000).toISOString() }).expect(400);
+  });
+
   // ---------- الأمان ----------
   it('لوحة الإدارة: الجلسة في كوكي httpOnly، والتعديل بالكوكي محتاج هيدر الحماية', async () => {
     const res = await http.post('/api/auth/login').set('X-Client', 'admin-web')

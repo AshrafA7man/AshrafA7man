@@ -1,6 +1,8 @@
 import 'package:maintenance_core/maintenance_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'offline.dart';
+
 class _Line {
   _Line({this.itemId, required this.description, required this.price, this.covered = false, this.available});
   final int? itemId;
@@ -36,7 +38,14 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
     super.initState();
     final m = widget.ticket.obj('machine') ?? {};
     _covered = widget.ticket['underWarranty'] == true || m['ownership'] == 'RENTAL';
-    _custody = Api.instance.get('/custody/me').then(asList);
+    // العهدة المحفوظة (لو مفيش نت) ناقص الأصناف اللي في فواتير لسه متبعتتش
+    _custody = Api.instance.getCached('/custody/me').then((v) {
+      final reserved = Outbox.instance.reservedQty();
+      return asList(v)
+          .map((b) => {...b, 'qty': b.intOf('qty') - (reserved[b.intOf('itemId')] ?? 0)})
+          .where((b) => b.intOf('qty') > 0)
+          .toList();
+    });
   }
 
   double get _subtotal => _lines.fold(0, (s, l) => s + l.total);
@@ -98,25 +107,64 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
     }
     if (!mounted) return;
     setState(() => _busy = true);
-    final ok = await runAction(context, () => Api.instance.post('/invoices/service', {
-          'ticketId': widget.ticket['id'],
-          'lines': [
-            for (final l in _lines)
-              {
-                if (l.itemId != null) 'itemId': l.itemId,
-                'description': l.description,
-                'qty': l.qty,
-                if (l.itemId == null) 'unitPrice': l.price,
-                'covered': l.covered,
-              },
-          ],
-          'discount': double.tryParse(_discount.text) ?? 0,
-          if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
-        }).then((_) async {
-          if (send) await Api.instance.post('/tickets/${widget.ticket['id']}/complete', {});
-        }), success: send ? 'تم إرسال الفاتورة للعميل' : 'تم حفظ الفاتورة');
-    if (mounted) setState(() => _busy = false);
-    if (ok && mounted) Navigator.pop(context, true);
+    final ref = Outbox.newRef();
+    final at = DateTime.now();
+    final body = <String, dynamic>{
+      'ticketId': widget.ticket['id'],
+      'clientRef': ref,
+      'lines': [
+        for (final l in _lines)
+          {
+            if (l.itemId != null) 'itemId': l.itemId,
+            'description': l.description,
+            'qty': l.qty,
+            if (l.itemId == null) 'unitPrice': l.price,
+            'covered': l.covered,
+          },
+      ],
+      'discount': double.tryParse(_discount.text) ?? 0,
+      if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
+    };
+    var invoiceSent = false;
+    try {
+      await Api.instance.post('/invoices/service', body);
+      invoiceSent = true;
+      if (send) await Api.instance.post('/tickets/${widget.ticket['id']}/complete', {});
+      if (!mounted) return;
+      showMsg(context, send ? 'تم إرسال الفاتورة للعميل' : 'تم حفظ الفاتورة');
+      Navigator.pop(context, true);
+    } on ApiException catch (e) {
+      if (!mounted) return;
+      final offline = e.status == 0 || e.status >= 500;
+      if (!offline) {
+        setState(() => _busy = false);
+        return showMsg(context, invoiceSent ? 'الفاتورة اتحفظت، بس إنهاء العمل اترفض: ${e.message}' : e.message, error: true);
+      }
+      // مفيش نت: الفاتورة تتحفظ على الموبايل وتتبعت لوحدها أول ما النت يرجع
+      final customer = widget.ticket.obj('customer')?.str('name') ?? '';
+      if (invoiceSent) {
+        await Outbox.instance.addComplete(widget.ticket.intOf('id'), customer);
+      } else {
+        final entry = OutboxEntry(
+          ref: ref,
+          kind: 'invoice',
+          ticketId: widget.ticket.intOf('id'),
+          createdAt: at,
+          body: {...body, 'offlineCreatedAt': at.toUtc().toIso8601String()},
+          customer: customer,
+          lines: [for (final l in _lines) {'description': l.description, 'qty': l.qty, 'price': l.price, 'covered': l.covered}],
+          discount: double.tryParse(_discount.text) ?? 0,
+          total: _total,
+          complete: send,
+        );
+        await Outbox.instance.add(entry);
+        if (!mounted) return;
+        await showOfflineInvoice(context, entry);
+      }
+      if (!mounted) return;
+      showMsg(context, 'مفيش نت: اتحفظت على الموبايل وهتتبعت لوحدها أول ما النت يرجع');
+      Navigator.pop(context, true);
+    }
   }
 
   @override
