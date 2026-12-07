@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MachineFormModal } from '../components/MachineForms';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader } from '../components/ui';
+import { MachineKindIcon } from '../components/MachineKind';
 import { api } from '../lib/api';
 import { date, money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -50,11 +51,11 @@ export default function CustomerDetail() {
         <Card title={`الماكينات (${c.machines.length})`} className="lg:col-span-2">
           {!c.machines.length ? <Empty /> : (
             <table className="table-base">
-              <thead><tr><th>الماكينة</th><th>الشاسيه</th><th>النوع</th><th>الحالة</th></tr></thead>
+              <thead><tr><th>الماكينة</th><th>الشاسيه</th><th>الملكية</th><th>الحالة</th></tr></thead>
               <tbody>
                 {c.machines.map((m) => (
                   <tr key={m.id}>
-                    <td><Link className="text-primary" to={`/machines/${m.id}`}>{m.brand} {m.model}</Link></td>
+                    <td><Link className="inline-flex items-center gap-2 text-primary" to={`/machines/${m.id}`}><MachineKindIcon kind={m.kind} size={16} className="shrink-0 text-ink-secondary" /> {m.brand} {m.model}</Link></td>
                     <td dir="ltr" className="text-right">{m.serialNumber || '—'}</td>
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>
                     <td><Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge></td>

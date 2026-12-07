@@ -1,5 +1,6 @@
 export type Role = 'ADMIN' | 'TECHNICIAN' | 'CUSTOMER';
 export type Ownership = 'OWNED' | 'WARRANTY';
+export type MachineKind = 'COPIER' | 'PRINTER' | 'MULTIFUNCTION';
 export type MachineStatus = 'PENDING' | 'ACTIVE' | 'REJECTED' | 'INACTIVE';
 export type TicketType = 'MAINTENANCE';
 export type TicketStatus = 'NEW' | 'ASSIGNED' | 'IN_PROGRESS' | 'DONE' | 'CLOSED' | 'CANCELLED';
@@ -23,7 +24,7 @@ export interface Reading {
   createdAt: string; uploadedBy?: Brief; ticketId?: number | null;
 }
 export interface Machine {
-  id: number; customerId: number; brand?: string | null; model: string; serialNumber: string | null;
+  id: number; customerId: number; brand?: string | null; model: string; kind?: MachineKind | null; serialNumber: string | null;
   ownership: Ownership; status: MachineStatus; rejectReason?: string | null;
   warrantyStart?: string | null; warrantyEnd?: string | null; location?: string | null; lat?: number | null; lng?: number | null; locationSetAt?: string | null; notes?: string | null;
   testSheetUrl?: string | null; createdAt: string; customer?: Brief & { address?: string | null };

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'home.dart';
 import 'ticket_detail.dart';
+import 'workshop.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
 final messengerKey = GlobalKey<ScaffoldMessengerState>();
@@ -29,6 +30,8 @@ void openFromNotification(BuildContext? context, Map<String, dynamic> data) {
   final id = int.tryParse(data['id']?.toString() ?? '');
   if (data['type'] == 'ticket' && id != null) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => TicketDetailScreen(id: id)));
+  } else if (data['type'] == 'workshop' && id != null) {
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => WorkshopOrderScreen(id: id)));
   } else if (data['type'] == 'invoice' && id != null) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => InvoiceDetailScreen(id: id, canCollect: true)));
   }

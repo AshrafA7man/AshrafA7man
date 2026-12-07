@@ -24,6 +24,13 @@ enum NotificationAudience {
   SELECTED
 }
 
+/// نوع الجهاز
+enum MachineKind {
+  COPIER // ماكينة تصوير
+  PRINTER // طابعة
+  MULTIFUNCTION // مالتي فانكشن (طباعة + تصوير + سكانر)
+}
+
 enum MachineOwnership {
   OWNED // ملك العميل (اشتراها من برة) - صيانة بفلوس
   WARRANTY // اشتراها من الشركة وفي الضمان
@@ -142,6 +149,7 @@ model Machine {
   customer      User             @relation("CustomerMachines", fields: [customerId], references: [id])
   brand         String?
   model         String
+  kind          MachineKind? // نوع الجهاز (الماكينات القديمة ممكن تكون من غير نوع)
   serialNumber  String?          @unique // رقم الشاسيه (اختياري للماكينات الملك)
   ownership     MachineOwnership
   status        MachineStatus    @default(PENDING)

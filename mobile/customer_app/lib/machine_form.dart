@@ -16,6 +16,8 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
   final _location = TextEditingController();
   final _counter = TextEditingController();
   String _ownership = 'OWNED';
+  String? _kind;
+  bool _kindErr = false;
   String? _testSheet;
   LatLng? _pos;
 
@@ -26,6 +28,10 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
 
   void _submit() {
     final serial = _serial.text.trim();
+    if (_kind == null) {
+      setState(() => _kindErr = true);
+      return showMsg(context, 'اختار نوع الجهاز: ماكينة تصوير ولا طابعة ولا مالتي', error: true);
+    }
     if (_model.text.trim().isEmpty) return showMsg(context, 'اكتب الموديل', error: true);
     if (_ownership != 'OWNED' && serial.length < 3) {
       return showMsg(context, 'رقم الشاسيه مطلوب لماكينات الضمان', error: true);
@@ -37,6 +43,7 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
     final counter = int.tryParse(_counter.text.trim());
     Navigator.pop<Json>(context, {
       if (_brand.text.trim().isNotEmpty) 'brand': _brand.text.trim(),
+      'kind': _kind,
       'model': _model.text.trim(),
       if (serial.isNotEmpty) 'serialNumber': serial,
       'ownership': _ownership,
@@ -51,7 +58,9 @@ class _MachineFormScreenState extends State<MachineFormScreen> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('إضافة ماكينة / طابعة')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          const Text('نوع الماكينة', style: TextStyle(fontWeight: FontWeight.bold)),
+          MachineKindPicker(value: _kind, error: _kindErr, onChanged: (k) => setState(() { _kind = k; _kindErr = false; })),
+          const SizedBox(height: 20),
+          const Text('الماكينة ملكك ولا ضمان؟', style: TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 8),
           SegmentedButton<String>(
             segments: const [

@@ -83,7 +83,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
           for (final r in _results!)
             Card(
               child: ListTile(
-                leading: const Icon(Icons.print_outlined),
+                leading: MachineKindIcon(r['kind'] as String?, size: 26),
                 title: Text('${r.str('brand')} ${r.str('model')}'.trim()),
                 subtitle: Text([r.obj('customer')?.str('name') ?? '', if (r.str('serialNumber').isNotEmpty) r.str('serialNumber')].join(' · ')),
                 onTap: () => setState(() => _machine = r),

@@ -241,7 +241,7 @@ export class TicketsService {
       }
       const m = await tx.machine.create({
         data: {
-          customerId, brand: dto.newMachine.brand || null, model: dto.newMachine.model.trim(), serialNumber,
+          customerId, brand: dto.newMachine.brand || null, model: dto.newMachine.model.trim(), kind: dto.newMachine.kind, serialNumber,
           ownership: 'OWNED', status: MachineStatus.ACTIVE,
         },
       });

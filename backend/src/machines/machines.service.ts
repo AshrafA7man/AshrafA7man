@@ -32,6 +32,7 @@ export class MachinesService {
     else if (q.customerId) where.customerId = q.customerId;
     if (q.status) where.status = q.status;
     if (q.ownership) where.ownership = q.ownership;
+    if (q.kind) where.kind = q.kind;
     if (q.search) {
       where.OR = [
         { serialNumber: { contains: q.search.trim(), mode: 'insensitive' } },
@@ -95,6 +96,7 @@ export class MachinesService {
           customerId: user.id,
           brand: dto.brand,
           model: dto.model.trim(),
+          kind: dto.kind,
           serialNumber,
           ownership: dto.ownership,
           status: initialStatus(dto.ownership),
@@ -134,6 +136,7 @@ export class MachinesService {
         customerId: dto.customerId,
         brand: dto.brand,
         model: dto.model.trim(),
+        kind: dto.kind,
         serialNumber,
         ownership: dto.ownership,
         status: MachineStatus.ACTIVE,

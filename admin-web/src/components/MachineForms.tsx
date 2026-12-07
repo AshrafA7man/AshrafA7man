@@ -3,7 +3,8 @@ import { api } from '../lib/api';
 import { isoDate } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { ownershipLabel } from '../lib/labels';
-import type { Machine, Ownership, Paged, User } from '../lib/types';
+import type { Machine, MachineKind, Ownership, Paged, User } from '../lib/types';
+import { MachineKindPicker } from './MachineKind';
 import { Button, Combo, ErrorBox, Field, ImageUpload, Modal, ModalActions, DateInput } from './ui';
 
 /** حقول الضمان لو الماكينة ضمان */
@@ -67,6 +68,8 @@ export function ApproveModal({ open, onClose, machine }: { open: boolean; onClos
 export function MachineFormModal({ open, onClose, customerId, machine }: { open: boolean; onClose: () => void; customerId?: number; machine?: Machine }) {
   const [f, setF] = useState({ brand: '', model: '', serialNumber: '', location: '', notes: '', testSheetUrl: '' });
   const [ownership, setOwnership] = useState<Ownership>('OWNED');
+  const [kind, setKind] = useState<MachineKind | null>(null);
+  const [kindErr, setKindErr] = useState(false);
   const [warranty, setWarranty] = useState({ start: '', end: '' });
   // من صفحة الماكينات: المدير بيختار العميل الأول
   const pickCustomer = !machine && !customerId;
@@ -84,6 +87,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
       location: machine?.location ?? '', notes: machine?.notes ?? '', testSheetUrl: machine?.testSheetUrl ?? '',
     });
     setOwnership(machine?.ownership ?? 'OWNED');
+    setKind(machine?.kind ?? null); setKindErr(false);
     setWarranty({ start: isoDate(machine?.warrantyStart ?? new Date()), end: isoDate(machine?.warrantyEnd) });
   }, [open, machine]);
 
@@ -100,11 +104,12 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
         onSubmit={(e) => {
           e.preventDefault();
           if (pickCustomer && !cust) { setCustErr(true); return; }
+          if (!kind) { setKindErr(true); return; }
           save.mutate(
             {
               ...f,
               brand: f.brand || undefined, location: f.location || undefined, notes: f.notes || undefined, testSheetUrl: f.testSheetUrl || undefined,
-              ownership,
+              ownership, kind,
               warrantyStart: ownership === 'WARRANTY' ? warranty.start || undefined : undefined,
               warrantyEnd: ownership === 'WARRANTY' ? warranty.end || undefined : undefined,
             },
@@ -134,6 +139,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
             </Field>
           )
         )}
+        <MachineKindPicker value={kind} onChange={(k) => { setKind(k); setKindErr(false); }} error={kindErr} />
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="الماركة"><input className="input" {...set('brand')} /></Field>
           <Field label="الموديل *"><input className="input" required {...set('model')} /></Field>
@@ -141,7 +147,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="مكان الماكينة"><input className="input" {...set('location')} /></Field>
-          <Field label="النوع">
+          <Field label="الملكية">
             <select className="input" value={ownership} onChange={(e) => setOwnership(e.target.value as Ownership)}>
               {(Object.keys(ownershipLabel) as Ownership[]).map((o) => <option key={o} value={o}>{ownershipLabel[o]}</option>)}
             </select>

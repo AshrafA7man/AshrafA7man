@@ -78,8 +78,8 @@ describe('دورة العمل الكاملة', () => {
     const res = await http.post('/api/auth/register').send({
       name: 'شركة الأمل', phone: '0120 000 0000', password: '123456', address: 'الجيزة',
       machines: [
-        { model: 'HP M402', serialNumber: 'hp-001', ownership: 'OWNED' },
-        { model: 'Ricoh MP2014', serialNumber: 'rc-002', ownership: 'WARRANTY', testSheetUrl: '/uploads/x.jpg', counter: 5000 },
+        { model: 'HP M402', serialNumber: 'hp-001', ownership: 'OWNED', kind: 'PRINTER' },
+        { model: 'Ricoh MP2014', serialNumber: 'rc-002', ownership: 'WARRANTY', kind: 'COPIER', testSheetUrl: '/uploads/x.jpg', counter: 5000 },
       ],
     }).expect(201);
     customerToken = res.body.token;
@@ -89,6 +89,9 @@ describe('دورة العمل الكاملة', () => {
     const warranty = machines.body.items.find((m: any) => m.ownership === 'WARRANTY');
     expect(owned.status).toBe('ACTIVE');
     expect(owned.serialNumber).toBe('HP-001');
+    expect(owned.kind).toBe('PRINTER');
+    expect(warranty.kind).toBe('COPIER');
+    expect((await http.get('/api/machines?kind=COPIER').set(auth(customerToken)).expect(200)).body.items.map((m: any) => m.id)).toEqual([warranty.id]);
     expect(warranty.status).toBe('PENDING');
     ownedMachineId = owned.id;
     warrantyMachineId = warranty.id;
@@ -585,8 +588,17 @@ describe('دورة العمل الكاملة', () => {
     const inv2 = await http.get(`/api/invoices/${inv.body.id}`).set(auth(adminToken)).expect(200);
     expect(Number(inv2.body.paidAmount)).toBe(400);
 
+    // الفني: ميشوفش الطلب لحد ما يتعيّن عليه، وبعدها يحرّكه لـ جاري الإصلاح/جاهزة بس
+    await http.get(`/api/workshop/${id}`).set(auth(techToken)).expect(403);
+    await http.post(`/api/workshop/${id}/status`).set(auth(techToken)).send({ status: 'IN_REPAIR' }).expect(403);
+    await http.patch(`/api/workshop/${id}`).set(auth(adminToken)).send({ technicianId: techId }).expect(200);
+    const techList = await http.get('/api/workshop').set(auth(techToken)).expect(200);
+    expect(techList.body.items.map((o: any) => o.id)).toContain(id);
+    await http.post(`/api/workshop/${id}/status`).set(auth(techToken)).send({ status: 'DELIVERED' }).expect(403);
+    expect((await http.post(`/api/workshop/${id}/status`).set(auth(techToken)).send({ status: 'IN_REPAIR', note: 'بدأت' }).expect(201)).body.status).toBe('IN_REPAIR');
+    await http.post(`/api/workshop/${id}/notes`).set(auth(techToken)).send({ note: 'محتاجة درام' }).expect(201);
     // التسليم ممنوع والفاتورة مش مدفوعة، إلا بتأكيد
-    await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'READY' }).expect(201);
+    expect((await http.post(`/api/workshop/${id}/status`).set(auth(techToken)).send({ status: 'READY' }).expect(201)).body.status).toBe('READY');
     await http.post(`/api/workshop/${id}/status`).set(auth(adminToken)).send({ status: 'DELIVERED' }).expect(409);
     // إلغاء الفاتورة بيرجّع الصنف للمخزن والعربون يرجع رصيد على الطلب
     const cancelled = await http.post(`/api/invoices/${inv.body.id}/cancel`).set(auth(adminToken)).send({ reason: 'تعديل' }).expect(201);

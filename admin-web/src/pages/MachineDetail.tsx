@@ -2,11 +2,12 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApproveModal, MachineFormModal } from '../components/MachineForms';
 import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader, ReasonModal, Thumb, ImageUpload, ModalActions, useConfirm, useToast } from '../components/ui';
+import { MachineKindIcon } from '../components/MachineKind';
 import { api, fileUrl } from '../lib/api';
 import { date, dateTime, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
-  machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
+  machineKindLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
 } from '../lib/labels';
 import { NewTicketModal } from '../components/NewTicketModal';
 import { MachineLocationCard } from '../components/MachineMap';
@@ -39,7 +40,7 @@ export default function MachineDetail() {
   return (
     <>
       <PageHeader
-        title={<span className="flex flex-wrap items-center gap-2">{m.brand} {m.model} <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge> <Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></span>}
+        title={<span className="flex flex-wrap items-center gap-2"><MachineKindIcon kind={m.kind} size={26} className="text-ink-secondary" />{m.brand} {m.model} <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge> <Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></span>}
         subtitle={<span dir="ltr">{m.serialNumber || 'بدون رقم شاسيه'}</span>}
         actions={
           <>
@@ -64,6 +65,7 @@ export default function MachineDetail() {
       <div className="grid gap-4 lg:grid-cols-3">
         <div className="space-y-4">
           <Card title="البيانات">
+            <InfoRow label="نوع الجهاز">{m.kind ? machineKindLabel[m.kind] : <span className="text-ink-mute">مش محدد - عدّل الماكينة واختار النوع</span>}</InfoRow>
             <InfoRow label="العميل"><Link className="text-primary" to={`/customers/${m.customer?.id}`}>{m.customer?.name}</Link></InfoRow>
             <InfoRow label="التليفون"><span dir="ltr">{m.customer?.phone}</span></InfoRow>
             {m.ownership === 'WARRANTY' && (

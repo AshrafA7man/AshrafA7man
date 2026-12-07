@@ -4,7 +4,8 @@ import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { useAction, useApi, useSameNameCustomers } from '../lib/hooks';
 import { machineStatusLabel, machineStatusTone, ownershipLabel } from '../lib/labels';
-import type { Machine, Paged, Ticket, TicketType, User } from '../lib/types';
+import type { Machine, MachineKind, Paged, Ticket, TicketType, User } from '../lib/types';
+import { MachineKindIcon, MachineKindPicker } from './MachineKind';
 import { Badge, Button, Combo, ErrorBox, Field, Modal, ModalActions, PhoneInput } from './ui';
 import { normalizePhone, phoneError } from '../lib/phone';
 
@@ -36,13 +37,13 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   const custQuery = useDebounced(custQ.trim());
   const [existingCustomer, setExistingCustomer] = useState<User | null>(null);
   const [nc, setNc] = useState({ name: '', phone: '', address: '' });
-  const [nm, setNm] = useState({ brand: '', model: '', serialNumber: '' });
+  const [nm, setNm] = useState<{ brand: string; model: string; serialNumber: string; kind: MachineKind | null }>({ brand: '', model: '', serialNumber: '', kind: null });
 
   useEffect(() => {
     if (!open) return;
     setMode('search'); setQ(''); setPicked(machine ?? null); setDescription(''); setTechnicianId('');
     setCreated(null); setCustQ(''); setExistingCustomer(null); setShowErrors(false);
-    setNc({ name: '', phone: '', address: '' }); setNm({ brand: '', model: '', serialNumber: '' });
+    setNc({ name: '', phone: '', address: '' }); setNm({ brand: '', model: '', serialNumber: '', kind: null });
   }, [open, machine]);
 
   const { data: results, isFetching } = useApi<Paged<Machine>>(open && mode === 'search' && !picked && query.length >= 2 ? '/machines' : null, { search: query, pageSize: 8 });
@@ -60,7 +61,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
           newCustomer: existingCustomer ? undefined : {
             name: nc.name, phone: normalizePhone(nc.phone), address: nc.address || undefined,
           },
-          newMachine: { brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined },
+          newMachine: { kind: nm.kind ?? undefined, brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined },
         },
       });
       return { ticketId: r.ticketId, phone: r.phone ?? undefined, password: r.password ?? undefined };
@@ -75,6 +76,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
     machine: mode === 'search' && !picked ? 'اختار الماكينة من نتايج البحث' : null,
     name: newCustomer && nc.name.trim().length < 2 ? 'اسم العميل مطلوب' : null,
     phone: newCustomer ? phoneError(nc.phone) : null,
+    kind: mode === 'new' && !nm.kind ? 'اختار نوع الجهاز' : null,
     model: mode === 'new' && !nm.model.trim() ? 'الموديل مطلوب' : null,
     serial: mode === 'new' && nm.serialNumber.trim() && nm.serialNumber.trim().length < 3 ? 'رقم الشاسيه 3 حروف على الأقل' : null,
     description: description.trim().length < 2 ? 'وصف المشكلة مطلوب' : null,
@@ -143,7 +145,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium text-ink">{m.customer?.name} <span className="num text-xs font-normal text-ink-mute" dir="ltr">{m.customer?.phone}</span></div>
-                      <div className="truncate text-xs text-ink-secondary">{m.brand} {m.model}{m.serialNumber && <>، <span dir="ltr">{m.serialNumber}</span></>}، {ownershipLabel[m.ownership]}</div>
+                      <div className="truncate text-xs text-ink-secondary">{m.kind && <MachineKindIcon kind={m.kind} size={13} className="me-1 inline-block align-[-2px]" />}{m.brand} {m.model}{m.serialNumber && <>، <span dir="ltr">{m.serialNumber}</span></>}، {ownershipLabel[m.ownership]}</div>
                     </div>
                     {m.status !== 'ACTIVE' && <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge>}
                   </div>
@@ -183,6 +185,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
               </>
             )}
             <div className="border-t border-hairline pt-4 text-sm font-semibold text-ink">الماكينة</div>
+            <MachineKindPicker value={nm.kind} onChange={(kind) => setNm({ ...nm, kind })} error={!!err('kind')} />
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="الماركة"><input className="input" value={nm.brand} onChange={(e) => setNm({ ...nm, brand: e.target.value })} /></Field>
               <Field label="الموديل *" error={err('model')}><input className="input" value={nm.model} onChange={(e) => setNm({ ...nm, model: e.target.value })} /></Field>

@@ -85,7 +85,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Card(
           child: ListTile(
-            leading: const Icon(Icons.print),
+            leading: MachineKindIcon(m['kind'] as String?, size: 28),
             title: Text('${m.str('brand')} ${m.str('model')}'),
             subtitle: Text(m.str('serialNumber'), textDirection: TextDirection.ltr, textAlign: TextAlign.end),
           ),

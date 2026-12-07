@@ -5,6 +5,7 @@ import 'location_reporter.dart';
 import 'main.dart';
 import 'ticket_detail.dart';
 import 'tickets.dart';
+import 'workshop.dart';
 
 /// الصفحة الرئيسية للفني: أرقامه، وبلاغاته الحالية، وحالة مشاركة الموقع
 class TechDashboard extends StatelessWidget {
@@ -20,6 +21,7 @@ class TechDashboard extends StatelessWidget {
       Api.instance.getCached('/cash/me', {'pageSize': 1}),
       Api.instance.getCached('/custody/me'),
       Api.instance.getCached('/notifications', {'pageSize': 1}),
+      Api.instance.getCached('/workshop', {'scope': 'open', 'pageSize': 100}).catchError((_) => <String, dynamic>{'items': []}),
     ]);
     final open = (results[0] as Json).list('items');
     final closed = (results[1] as Json).list('items');
@@ -32,6 +34,8 @@ class TechDashboard extends StatelessWidget {
       'cash': (results[2] as Json)['balance'],
       'custodyItems': custody.fold<int>(0, (s, b) => s + b.intOf('qty')),
       'unread': (results[4] as Json)['unread'] ?? 0,
+      'workshop': (results[5] as Json).list('items').where((o) => o['status'] != 'READY' && o['status'] != 'ACCEPTED').length,
+      'workshopAll': (results[5] as Json).list('items').length,
     };
   }
 
@@ -94,6 +98,24 @@ class TechDashboard extends StatelessWidget {
                       _Stat('أنجزت هذا الشهر', '${d['closedThisMonth']}', Brand.success, Icons.task_alt, null),
                       _Stat('النقدية معي', money(d['cash']), Brand.progress, Icons.payments_outlined, () => onOpenTab(3)),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.storefront_outlined, color: Brand.primary),
+                      title: const Text('الصيانة الداخلية'),
+                      subtitle: Text((d['workshopAll'] as int) == 0
+                          ? 'مفيش ماكينات متعيّنة عليك في المعرض أو مركز الخدمة'
+                          : '${d['workshop']} ماكينة محتاجة شغل من ${d['workshopAll']}'),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if ((d['workshop'] as int) > 0) Badge(label: Text('${d['workshop']}')),
+                        const Icon(Icons.chevron_left),
+                      ]),
+                      onTap: () async {
+                        await Navigator.push(context, MaterialPageRoute(builder: (_) => const WorkshopListScreen()));
+                        reload();
+                      },
+                    ),
                   ),
                   const SizedBox(height: 10),
                   Card(

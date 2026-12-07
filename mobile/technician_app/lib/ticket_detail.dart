@@ -91,6 +91,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             ),            const SizedBox(height: 10),
             SectionCard(title: 'الماكينة', children: [
               InfoRow('الموديل', '${m.str('brand')} ${m.str('model')}'),
+              if (m['kind'] != null) InfoRow('نوع الجهاز', machineKindLabel[m['kind']] ?? ''),
               if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
               InfoRow('النوع', ownershipLabel[m['ownership']] ?? ''),
               if (m['ownership'] == 'WARRANTY') InfoRow('الضمان', t['underWarranty'] == true ? 'ساري حتى ${dateFmt(m['warrantyEnd'])}' : 'منتهي'),

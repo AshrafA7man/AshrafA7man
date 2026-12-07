@@ -89,9 +89,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
             for (final (i, m) in _machines.indexed)
               ListTile(
                 contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.print),
+                leading: MachineKindIcon(m['kind'] as String?, size: 28),
                 title: Text('${m['brand'] ?? ''} ${m['model']}'),
-                subtitle: Text([if (m['serialNumber'] != null) m['serialNumber'], ownershipLabel[m['ownership']]].join(' · ')),
+                subtitle: Text([machineKindLabel[m['kind']] ?? '', if (m['serialNumber'] != null) m['serialNumber'], ownershipLabel[m['ownership']]].where((e) => e.toString().isNotEmpty).join(' · ')),
                 trailing: IconButton(icon: const Icon(Icons.delete_outline, color: Colors.red), onPressed: () => setState(() => _machines.removeAt(i))),
               ),
             OutlinedButton.icon(onPressed: _addMachine, icon: const Icon(Icons.add), label: const Text('إضافة ماكينة')),

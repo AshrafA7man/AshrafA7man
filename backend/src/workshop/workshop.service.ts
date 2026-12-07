@@ -37,7 +37,7 @@ const money = (d: Prisma.Decimal | number) => `${Number(d).toLocaleString('en-US
 
 const listInclude = {
   customer: { select: { ...briefUserSelect, address: true, companyName: true } },
-  machine: { select: { id: true, brand: true, model: true, serialNumber: true, ownership: true, warrantyStart: true, warrantyEnd: true } },
+  machine: { select: { id: true, brand: true, model: true, kind: true, serialNumber: true, ownership: true, warrantyStart: true, warrantyEnd: true } },
   location: true,
   technician: { select: briefUserSelect },
   deposits: { select: { id: true, amount: true, status: true, appliedAmount: true } },
@@ -287,6 +287,13 @@ export class WorkshopService {
   /** نقل الطلب للمرحلة اللي بعدها: استلام ← جاري الإصلاح ← جاهزة ← اتسلمت للعميل */
   async setStatus(user: AuthUser, id: number, dto: WorkshopStatusDto) {
     const o = await this.mustGet(id);
+    if (user.role === Role.TECHNICIAN) {
+      // الفني يحرّك طلباته هو بس: جاري الإصلاح ← جاهزة. الاستلام والتسليم عند الإدارة
+      if (o.technicianId !== user.id) throw new ForbiddenException();
+      if (dto.status !== WorkshopStatus.IN_REPAIR && dto.status !== WorkshopStatus.READY) throw new ForbiddenException('الفني يقدر يحوّل الطلب لـ "جاري الإصلاح" أو "جاهزة" بس');
+      if (o.status === WorkshopStatus.ACCEPTED) throw new BadRequestException('الماكينة لسه ما اتسلمتش في المكان');
+      dto.force = false; dto.accessories = undefined;
+    }
     const from = FLOW.indexOf(o.status);
     const to = FLOW.indexOf(dto.status);
     if (o.status === WorkshopStatus.REQUESTED) throw new BadRequestException('وافق على الطلب الأول (أو سجّل الاستلام من "استلام ماكينة")');
@@ -325,6 +332,9 @@ export class WorkshopService {
     };
     const m = msg[dto.status];
     if (m) await this.notifications.notifyUsers([o.customerId], { title: m[0], body: dto.note ? `${m[1]}. ${dto.note}` : m[1], data: { type: 'workshop', id: String(id) } });
+    if (user.role === Role.TECHNICIAN) {
+      await this.notifications.notifyAdmins({ title: `طلب الصيانة الداخلية #${id}: ${STATUS_AR[dto.status]}`, body: `${user.name} - ${machineName(o.machine)}${dto.note ? `. ${dto.note}` : ''}`, data: { type: 'workshop', id: String(id) } });
+    }
     return this.get(user, id);
   }
 

@@ -48,7 +48,7 @@ class WorkshopController {
   @Roles(Role.ADMIN) @Post(':id/reject')
   reject(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: WorkshopReasonDto) { return this.s.reject(u, id, dto.reason); }
 
-  @Roles(Role.ADMIN) @Post(':id/status')
+  @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/status')
   status(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: WorkshopStatusDto) { return this.s.setStatus(u, id, dto); }
 
   @Roles(Role.ADMIN, Role.CUSTOMER) @Post(':id/cancel')

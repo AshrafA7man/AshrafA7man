@@ -2,7 +2,7 @@ import { Type } from 'class-transformer';
 import {
   IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Max, Min, MinLength, ValidateIf, ValidateNested,
 } from 'class-validator';
-import { MachineOwnership, MachineStatus } from '@prisma/client';
+import { MachineKind, MachineOwnership, MachineStatus } from '@prisma/client';
 
 /** موقع الماكينة على الخريطة */
 export class MachineLocationDto {
@@ -24,6 +24,10 @@ export class NewMachineDto {
 
   @IsString() @MinLength(1, { message: 'الموديل مطلوب' })
   model!: string;
+
+  /** ماكينة تصوير / طابعة / مالتي (اختياري عشان النسخ القديمة من التطبيق) */
+  @IsOptional() @IsEnum(MachineKind, { message: 'اختار نوع الجهاز: ماكينة تصوير أو طابعة أو مالتي' })
+  kind?: MachineKind;
 
   /** مطلوب للضمان، واختياري للماكينات الملك */
   @ValidateIf((o) => o.ownership !== MachineOwnership.OWNED || !!o.serialNumber)
@@ -92,6 +96,7 @@ export class AdminCreateMachineDto extends NewMachineDto {
 export class UpdateMachineDto {
   @IsOptional() @IsString() brand?: string;
   @IsOptional() @IsString() model?: string;
+  @IsOptional() @IsEnum(MachineKind, { message: 'نوع الجهاز غير صحيح' }) kind?: MachineKind;
   @IsOptional() @IsString() serialNumber?: string;
   @IsOptional() @IsEnum(MachineOwnership) ownership?: MachineOwnership;
   @IsOptional() @IsEnum(MachineStatus) status?: MachineStatus;
@@ -104,6 +109,7 @@ export class UpdateMachineDto {
 export class MachineQuery {
   @IsOptional() @IsEnum(MachineStatus) status?: MachineStatus;
   @IsOptional() @IsEnum(MachineOwnership) ownership?: MachineOwnership;
+  @IsOptional() @IsEnum(MachineKind) kind?: MachineKind;
   @IsOptional() @Type(() => Number) @IsInt() customerId?: number;
   @IsOptional() @IsString() search?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;

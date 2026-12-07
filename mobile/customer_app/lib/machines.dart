@@ -41,7 +41,7 @@ class _MachinesScreenState extends State<MachinesScreen> {
                     contentPadding: const EdgeInsets.all(12),
                     leading: CircleAvatar(
                       backgroundColor: (ownershipColor[m['ownership']] ?? Colors.grey).withValues(alpha: 0.12),
-                      child: Icon(Icons.print, color: ownershipColor[m['ownership']]),
+                      child: MachineKindIcon(m['kind'] as String?, size: 24, color: ownershipColor[m['ownership']]),
                     ),
                     title: Text('${m.str('brand')} ${m.str('model')}', style: const TextStyle(fontWeight: FontWeight.bold)),
                     subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

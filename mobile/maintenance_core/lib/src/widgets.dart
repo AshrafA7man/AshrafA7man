@@ -221,7 +221,8 @@ class _ImagePickFieldState extends State<ImagePickField> {
 }
 
 /// نافذة إدخال نص (سبب / ملاحظة)
-Future<String?> askText(BuildContext context, {required String title, String label = 'السبب', String confirm = 'تأكيد'}) {
+/// required = false: يقبل فاضي (بيرجع '' لو الشخص أكّد من غير ما يكتب)
+Future<String?> askText(BuildContext context, {required String title, String label = 'السبب', String confirm = 'تأكيد', bool required = true}) {
   final c = TextEditingController();
   return showDialog<String>(
     context: context,
@@ -232,7 +233,7 @@ Future<String?> askText(BuildContext context, {required String title, String lab
         TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
         FilledButton(
           onPressed: () {
-            if (c.text.trim().length >= 2) Navigator.pop(ctx, c.text.trim());
+            if (!required || c.text.trim().length >= 2) Navigator.pop(ctx, c.text.trim());
           },
           child: Text(confirm),
         ),

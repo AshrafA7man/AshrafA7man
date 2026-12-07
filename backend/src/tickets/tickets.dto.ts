@@ -1,6 +1,6 @@
 import { Transform, Type } from 'class-transformer';
 import { IsArray, IsEnum, IsInt, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
-import { TicketStatus, TicketType } from '@prisma/client';
+import { MachineKind, TicketStatus, TicketType } from '@prisma/client';
 
 export class CreateTicketDto {
   /** البلاغ دايماً صيانة (طلبات الحبر اتلغت) */
@@ -80,6 +80,7 @@ export class QuickCustomerDto {
 export class QuickMachineDto {
   @IsOptional() @IsString() brand?: string;
   @IsString() @MinLength(1, { message: 'الموديل مطلوب' }) model!: string;
+  @IsOptional() @IsEnum(MachineKind, { message: 'نوع الجهاز غير صحيح' }) kind?: MachineKind;
   @IsOptional() @IsString() serialNumber?: string;
 }
 

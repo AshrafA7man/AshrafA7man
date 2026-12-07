@@ -85,6 +85,7 @@ export class AuthService {
             customerId: u.id,
             brand: m.brand,
             model: m.model.trim(),
+            kind: m.kind,
             serialNumber: serials[i],
             ownership: m.ownership,
             status: initialStatus(m.ownership),

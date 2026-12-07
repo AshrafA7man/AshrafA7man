@@ -1,5 +1,7 @@
-import type { Audience, DepositStatus, InvoiceStatus, InvoiceType, ItemKind, MachineStatus, Ownership, TicketStatus, TicketType, WorkshopStatus } from './types';
+import type { Audience, DepositStatus, InvoiceStatus, InvoiceType, ItemKind, MachineKind, MachineStatus, Ownership, TicketStatus, TicketType, WorkshopStatus } from './types';
 
+export const machineKindLabel: Record<MachineKind, string> = { COPIER: 'ماكينة تصوير', PRINTER: 'طابعة', MULTIFUNCTION: 'مالتي فانكشن' };
+export const machineKindHint: Record<MachineKind, string> = { COPIER: 'فوتوكوبي - تصوير مستندات', PRINTER: 'طباعة من الكمبيوتر', MULTIFUNCTION: 'طباعة + تصوير + سكانر' };
 export const ownershipLabel: Record<Ownership, string> = { OWNED: 'ملك العميل', WARRANTY: 'ضمان' };
 export const machineStatusLabel: Record<MachineStatus, string> = {
   PENDING: 'قيد المراجعة', ACTIVE: 'مفعّلة', REJECTED: 'مرفوضة', INACTIVE: 'موقوفة',
