@@ -7,6 +7,21 @@
     navigator.serviceWorker.register(root.href + 'sw.js', { scope: root.pathname }).catch(function () {});
   }
 
+  // أول مرة التطبيق بيفتح قبل ما عامل التخزين يشتغل، فنحفظ الملفات اللي اتحملت فعلاً
+  // (المحرك والخطوط والكود) عشان المرة الجاية يفتح من غير نت
+  if ('caches' in window) {
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        var urls = performance.getEntriesByType('resource').map(function (e) { return e.name.split('#')[0]; })
+          .filter(function (u) { return u.indexOf(root.href) === 0 && u.indexOf('/api/') === -1 && u.indexOf('/uploads/') === -1; });
+        urls.push(location.href.split('#')[0]);
+        caches.open('wecan-pwa-v1:' + root.href).then(function (c) {
+          return Promise.all(urls.map(function (u) { return c.add(u).catch(function () {}); }));
+        }).catch(function () {});
+      }, 10000);
+    });
+  }
+
   var installBtn = document.getElementById('install');
   if (!installBtn) return; // جوه التطبيق نفسه
   var standalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
