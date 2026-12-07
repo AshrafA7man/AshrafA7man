@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# تغيير دومين سيستم wecan، مع إبقاء الدومين القديم شغال (عشان التطبيقات اللي على الموبايلات لسه بتكلمه)
+# الاستخدام:  sudo bash change-domain.sh maintenance.example.com
+set -euo pipefail
+[ "$(id -u)" = 0 ] || { echo "شغّله بـ sudo"; exit 1; }
+new="${1:-}"; new="${new#https://}"; new="${new#http://}"; new="${new%%/*}"
+[ -n "$new" ] || { echo "اكتب الدومين الجديد:  sudo bash change-domain.sh maintenance.example.com"; exit 1; }
+cd /opt/wecan
+old="$(grep '^DOMAIN=' .env | cut -d= -f2 || true)"
+email="$(grep '^ADMIN_EMAIL=' .env | cut -d= -f2 || true)"
+extra="$(grep '^EXTRA_DOMAINS=' .env | cut -d= -f2 || true)"
+
+# 1) الدومين لازم يكون موجّه للسيرفر ده
+server_ips="$(hostname -I)"
+dns_ip="$(getent ahostsv4 "$new" | awk 'NR==1{print $1}' || true)"
+if [ -z "$dns_ip" ]; then
+  echo "⚠️ ${new} لسه مش موجّه لأي IP. اعمل سجل A في DNS الدومين برقم IP السيرفر، واستنى شوية وجرّب تاني."; exit 1
+fi
+if ! echo " $server_ips " | grep -q " $dns_ip "; then
+  echo "⚠️ ${new} موجّه لـ ${dns_ip}، وده مش IP السيرفر ده (${server_ips}). صلّح سجل A في DNS الأول."; exit 1
+fi
+echo "✓ ${new} موجّه للسيرفر (${dns_ip})"
+
+# 2) .env: الجديد يبقى الأساسي والقديم يفضل شغال
+all_extra="$(echo "${extra},${old}" | tr ',' '\n' | grep -v "^${new}$" | grep -v '^$' | sort -u | paste -sd, -)"
+sed -i "s|^DOMAIN=.*|DOMAIN=${new}|" .env
+sed -i '/^EXTRA_DOMAINS=/d' .env
+[ -n "$all_extra" ] && echo "EXTRA_DOMAINS=${all_extra}" >> .env
+echo "✓ الدومين الأساسي: ${new}  (وشغال كمان: ${all_extra:-—})"
+
+# 3) nginx: نضيف الدومين الجديد جنب القديم في كل server_name
+conf=""
+for f in /etc/nginx/sites-enabled/wecan.conf /etc/nginx/conf.d/wecan.conf /etc/nginx/sites-available/wecan.conf; do
+  [ -e "$f" ] && { conf="$(readlink -f "$f")"; break; }
+done
+[ -n "$conf" ] || { echo "⚠️ مش لاقي إعدادات nginx بتاعة wecan"; exit 1; }
+cp -a "$conf" "${conf}.bak.$(date +%s)"
+if ! grep -qE "server_name[^;]*\b${new//./\\.}\b" "$conf"; then
+  sed -i -E "s|^(\s*server_name\s+)([^;]*);|\1\2 ${new};|" "$conf"
+fi
+nginx -t && systemctl reload nginx
+echo "✓ nginx: ${conf}"
+
+# 4) شهادة HTTPS واحدة للدومينات كلها
+args=(-d "$new"); for d in $(echo "$all_extra" | tr ',' ' '); do args+=(-d "$d"); done
+certbot --nginx "${args[@]}" --expand --non-interactive --agree-tos -m "$email" --redirect
+nginx -t && systemctl reload nginx
+sleep 1
+code="$(curl -s -m 10 -o /dev/null -w '%{http_code}' --resolve "${new}:443:127.0.0.1" "https://${new}/api/health" || true)"
+[ "$code" = "200" ] || { echo "⚠️ https://${new} رد بـ ${code}. ابعت ناتج:  nginx -T | grep -A3 server_name"; exit 1; }
+echo
+echo "✅ تم. السيستم شغال على https://${new}"
+echo "   والدومين القديم لسه شغال للتطبيقات اللي ما اتحدثتش."
+echo "   للتأكد:  curl -sI https://${new}/api/health | head -1"

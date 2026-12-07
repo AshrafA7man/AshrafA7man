@@ -22,8 +22,8 @@ class Api {
   Api._();
   static final Api instance = Api._();
 
-  /// سيرفر wecan. ممكن يتغيّر وقت البناء بـ --dart-define=API_URL=...
-  static const _defaultUrl = String.fromEnvironment('API_URL', defaultValue: 'https://srv1781090.hstgr.cloud');
+  /// سيرفر wecan (maintenance.wecanegypt.cloud). ممكن يتغيّر وقت البناء بـ --dart-define=API_URL=...
+  static const _defaultUrl = String.fromEnvironment('API_URL', defaultValue: 'https://maintenance.wecanegypt.cloud');
   static const _urlKey = 'server_url';
   static const _tokenKey = 'auth_token';
 
@@ -38,8 +38,8 @@ class Api {
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
     final saved = _prefs.getString(_urlKey);
-    // عناوين التجربة القديمة (Cloudflare المؤقت، الشبكة المحلية، المحاكي) بترجع للسيرفر الأساسي
-    if (saved != null && RegExp(r'trycloudflare\.com|10\.0\.2\.2|localhost|127\.0\.0\.1|192\.168\.|:3000').hasMatch(saved)) {
+    // عناوين قديمة (التجربة، الشبكة المحلية، المحاكي، دومين Hostinger المؤقت) بترجع للدومين الأساسي
+    if (saved != null && RegExp(r'trycloudflare\.com|10\.0\.2\.2|localhost|127\.0\.0\.1|192\.168\.|:3000|srv1781090\.hstgr\.cloud').hasMatch(saved)) {
       await _prefs.remove(_urlKey);
       baseUrl = _defaultUrl;
     } else {

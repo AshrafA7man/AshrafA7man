@@ -58,7 +58,7 @@ jobs:
       - name: Build APK
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          API_URL: ${{ inputs.api_url || vars.API_URL || 'https://srv1781090.hstgr.cloud' }}
+          API_URL: ${{ inputs.api_url || vars.API_URL || 'https://maintenance.wecanegypt.cloud' }}
           FB_API_KEY: ${{ vars.FIREBASE_API_KEY }}
           FB_APP_ID: ${{ vars[matrix.firebase_app_id_var] }}
           FB_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}

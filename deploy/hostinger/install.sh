@@ -68,6 +68,8 @@ fi
 say "5/5 التشغيل (أول مرة بياخد كام دقيقة)"
 domain="$(grep '^DOMAIN=' .env | cut -d= -f2 || true)"
 admin_email="$(grep '^ADMIN_EMAIL=' .env | cut -d= -f2 || true)"
+# دومينات قديمة لسه شغالة جنب الأساسي (مثلاً التطبيقات القديمة على الموبايلات): EXTRA_DOMAINS=a.com,b.com
+extra_domains="$(grep '^EXTRA_DOMAINS=' .env | cut -d= -f2 | tr ',' ' ' || true)"
 api_port="$(grep '^API_HOST_PORT=' .env | cut -d= -f2 || true)"; api_port="${api_port:-3080}"
 listeners="$(ss -ltnpH 2>/dev/null | awk '$4 ~ /:(80|443)$/' || true)"
 ours="$(docker compose ps -q caddy 2>/dev/null || true)"
@@ -108,7 +110,7 @@ elif echo "$listeners" | grep -q '"nginx"'; then
 server {
     listen 80;
     ${ipv6_listen}
-    server_name ${domain};
+    server_name ${domain} ${extra_domains};
     client_max_body_size 10m;
     # منكشفش نسخة nginx ولا تقنيات السيرفر
     server_tokens off;
@@ -136,7 +138,8 @@ NGINX
   if ! command -v certbot >/dev/null 2>&1; then
     apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq certbot python3-certbot-nginx
   fi
-  if certbot --nginx -d "$domain" --non-interactive --agree-tos -m "$admin_email" --redirect; then
+  cert_args=(-d "$domain"); for d in $extra_domains; do cert_args+=(-d "$d"); done
+  if certbot --nginx "${cert_args[@]}" --expand --non-interactive --agree-tos -m "$admin_email" --redirect; then
     echo "تم تفعيل HTTPS"
   else
     echo "⚠️ مقدرناش نعمل شهادة HTTPS دلوقتي (اتأكد إن ${domain} موجّه لـ IP السيرفر). السيستم شغال على http://${domain}"

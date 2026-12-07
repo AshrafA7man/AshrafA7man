@@ -23,6 +23,8 @@
    - **Points to:** عنوان الـ IP بتاع الـ VPS
 3. الرابط هيبقى مثلاً `maintenance.yourcompany.com`. التفعيل بياخد من دقائق لساعات.
 
+السيستم شغال على https://maintenance.wecanegypt.cloud . لتغيير الدومين بعدين: `sudo bash deploy/hostinger/change-domain.sh الدومين-الجديد`
+
 مفيش دومين؟ الـ VPS ليه اسم جاهز من Hostinger (زي `srv123456.hstgr.cloud`) تقدر تستخدمه بدل الدومين.
 
 ### 3. شغّل السكريبت
