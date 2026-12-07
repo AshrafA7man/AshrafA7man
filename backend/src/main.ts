@@ -4,6 +4,8 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
+import { existsSync } from 'fs';
+import { resolve } from 'path';
 import { ValidationError } from 'class-validator';
 import { AppModule } from './app.module';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
@@ -32,12 +34,14 @@ async function bootstrap() {
         useDefaults: true,
         directives: {
           'default-src': ["'self'"],
-          'script-src': ["'self'"],
+          // نسخة المتصفح من التطبيقات (Flutter) بتشغّل محرك الرسم WebAssembly
+          'script-src': ["'self'", "'wasm-unsafe-eval'"],
           // الرسومات البيانية والخرايط بتحط style جوه العناصر
           'style-src': ["'self'", "'unsafe-inline'"],
           'img-src': ["'self'", 'data:', 'blob:', 'https://*.tile.openstreetmap.org'],
-          'font-src': ["'self'", 'data:'],
-          'connect-src': ["'self'"],
+          // Flutter بيجيب خطوط احتياطية (رموز/إيموجي) من Google Fonts لو احتاجها
+          'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
+          'connect-src': ["'self'", 'https://fonts.gstatic.com'],
           'frame-ancestors': ["'none'"],
           'object-src': ["'none'"],
           'base-uri': ["'self'"],
@@ -75,6 +79,17 @@ async function bootstrap() {
     }),
   );
   const port = Number(process.env.PORT) || 3000;
+  // نسخة المتصفح (PWA) من تطبيق العملاء والفنيين: /customer/app و /technician/app
+  // (صفحة كل تطبيق والـ manifest جايين من لوحة الإدارة المبنية)
+  const webappsDir = resolve(process.env.WEBAPPS_DIR || '../webapps');
+  if (existsSync(webappsDir)) {
+    app.useStaticAssets(webappsDir, {
+      index: 'index.html',
+      // ملفات Flutter أسماءها ثابتة، فلازم المتصفح يتأكد من النسخة كل مرة (ETag بيخليها سريعة)
+      setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache'),
+    });
+  }
+
   await app.listen(port, '0.0.0.0');
   console.log(`API شغال على http://localhost:${port}/api`);
 }

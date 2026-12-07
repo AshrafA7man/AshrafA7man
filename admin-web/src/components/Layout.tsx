@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, ClipboardList, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, Package, Printer, Receipt, TrendingUp, Users, Wallet, Wrench,
+  BarChart3, Bell, Check, ClipboardList, Copy, ExternalLink, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, MessageCircle, Package, Printer, Receipt, TrendingUp, Users, Wallet, Wrench,
 } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -7,6 +7,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
+import { useToast } from './ui';
 import type { Notification, Paged } from '../lib/types';
 
 const nav = [
@@ -125,7 +126,7 @@ export default function Layout({ children }: { children: ReactNode }) {
             ),
           )}
         </nav>
-        <div className="border-t border-hairline px-5 py-3 text-[12px] text-ink-mute">نظام الصيانة والتأجير</div>
+        <AppLinks />
       </aside>
       {menu && <div className="fixed inset-0 z-30 bg-ink/30 lg:hidden" onClick={() => setMenu(false)} />}
 
@@ -148,3 +149,70 @@ export default function Layout({ children }: { children: ReactNode }) {
   );
 }
 
+
+/** روابط صفحات التطبيقات: تتنسخ وتتبعت للعملاء والفنيين (تحميل أندرويد أو نسخة المتصفح) */
+const appLinks = [
+  { path: '/customer/', label: 'تطبيق العملاء', Icon: Users, share: 'حمّل تطبيق wecan للعملاء عشان تطلب صيانة أو حبر وتتابع طلباتك:' },
+  { path: '/technician/', label: 'تطبيق الفنيين', Icon: HardHat, share: 'تطبيق wecan للفنيين:' },
+];
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    // متصفحات قديمة
+    const t = document.createElement('textarea');
+    t.value = text;
+    document.body.appendChild(t);
+    t.select();
+    document.execCommand('copy');
+    t.remove();
+  }
+}
+
+function AppLinks() {
+  const toast = useToast();
+  const [copied, setCopied] = useState<string | null>(null);
+  return (
+    <div className="border-t border-hairline px-3 py-3">
+      <div className="mb-1.5 px-2 text-[11px] font-medium text-ink-mute">روابط التطبيقات</div>
+      {appLinks.map((a) => {
+        const url = `${window.location.origin}${a.path}`;
+        const done = copied === a.path;
+        return (
+          <div key={a.path} className="flex items-center gap-1 rounded-lg px-2 py-1 hover:bg-canvas-soft">
+            <a.Icon size={15} strokeWidth={1.75} className="shrink-0 text-ink-mute" />
+            <span className="flex-1 truncate text-[13px] text-ink-secondary" title={url}>{a.label}</span>
+            <button
+              type="button"
+              title="نسخ الرابط"
+              aria-label={`نسخ رابط ${a.label}`}
+              className={`rounded-md p-1.5 ${done ? 'text-success' : 'text-ink-mute hover:bg-white hover:text-primary'}`}
+              onClick={async () => {
+                await copyText(url);
+                setCopied(a.path);
+                toast(`اتنسخ رابط ${a.label}، ابعته في واتساب أو رسالة`);
+                setTimeout(() => setCopied((c) => (c === a.path ? null : c)), 2000);
+              }}
+            >
+              {done ? <Check size={15} /> : <Copy size={15} />}
+            </button>
+            <a
+              title="إرسال على واتساب"
+              aria-label={`إرسال رابط ${a.label} على واتساب`}
+              className="rounded-md p-1.5 text-ink-mute hover:bg-white hover:text-primary"
+              href={`https://wa.me/?text=${encodeURIComponent(`${a.share}\n${url}`)}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <MessageCircle size={15} />
+            </a>
+            <a title="فتح الصفحة" aria-label={`فتح صفحة ${a.label}`} className="rounded-md p-1.5 text-ink-mute hover:bg-white hover:text-primary" href={a.path} target="_blank" rel="noreferrer">
+              <ExternalLink size={15} />
+            </a>
+          </div>
+        );
+      })}
+    </div>
+  );
+}

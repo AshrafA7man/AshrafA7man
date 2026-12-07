@@ -1,4 +1,4 @@
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { Loading } from './components/ui';
 import { useAuth } from './lib/auth';
@@ -48,6 +48,8 @@ export default function App() {
         <Route path="/reports" element={<Reports />} />
         <Route path="/broadcast" element={<Broadcast />} />
         <Route path="/map" element={<LiveMap />} />
+        {/* بعد الدخول من رابط /login نروح للرئيسية */}
+        <Route path="/login" element={<Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </Layout>

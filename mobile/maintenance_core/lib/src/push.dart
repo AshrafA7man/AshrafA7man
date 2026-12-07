@@ -35,6 +35,8 @@ class Push {
   void Function(String title, String body, Map<String, dynamic> data)? onForeground;
 
   Future<void> init() async {
+    // نسخة المتصفح: الإشعارات بتظهر جوه التطبيق بس (Push على المتصفح محتاج إعدادات Firebase Web)
+    if (kIsWeb) return;
     if (_fbApiKey.isEmpty || _fbAppId.isEmpty || _fbSenderId.isEmpty || _fbProjectId.isEmpty) {
       debugPrint('إعدادات Firebase غير موجودة: Push غير مفعّل');
       return;

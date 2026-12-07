@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -188,7 +186,7 @@ class _ImagePickFieldState extends State<ImagePickField> {
     if (x == null) return;
     setState(() => _busy = true);
     try {
-      widget.onChanged(await Api.instance.upload(File(x.path)));
+      widget.onChanged(await Api.instance.upload(x));
     } catch (e) {
       if (mounted) showMsg(context, e.toString(), error: true);
     } finally {

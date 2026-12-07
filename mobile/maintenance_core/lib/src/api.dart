@@ -1,8 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
+import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -23,7 +24,10 @@ class Api {
   static final Api instance = Api._();
 
   /// سيرفر wecan (maintenance.wecanegypt.cloud). ممكن يتغيّر وقت البناء بـ --dart-define=API_URL=...
-  static const _defaultUrl = String.fromEnvironment('API_URL', defaultValue: 'https://maintenance.wecanegypt.cloud');
+  static const _buildUrl = String.fromEnvironment('API_URL', defaultValue: 'https://maintenance.wecanegypt.cloud');
+
+  /// نسخة المتصفح (PWA) بتكلم نفس السيرفر اللي فتحها
+  static String get _defaultUrl => kIsWeb ? Uri.base.origin : _buildUrl;
   static const _urlKey = 'server_url';
   static const _tokenKey = 'auth_token';
 
@@ -37,7 +41,7 @@ class Api {
 
   Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
-    final saved = _prefs.getString(_urlKey);
+    final saved = kIsWeb ? null : _prefs.getString(_urlKey);
     // عناوين قديمة (التجربة، الشبكة المحلية، المحاكي، دومين Hostinger المؤقت) بترجع للدومين الأساسي
     if (saved != null && RegExp(r'trycloudflare\.com|10\.0\.2\.2|localhost|127\.0\.0\.1|192\.168\.|:3000|srv1781090\.hstgr\.cloud').hasMatch(saved)) {
       await _prefs.remove(_urlKey);
@@ -128,11 +132,13 @@ class Api {
   Future<dynamic> delete(String path) => _send(() => http.delete(_uri(path), headers: _headers));
 
   /// رفع صورة وبيرجع مسارها على السيرفر
-  Future<String> upload(File file) async {
+  Future<String> upload(XFile file) async {
     final req = http.MultipartRequest('POST', _uri('/uploads'));
-    final ext = file.path.split('.').last.toLowerCase();
+    final name = file.name.isNotEmpty ? file.name : file.path;
+    final ext = name.split('.').last.toLowerCase();
     final mime = ext == 'png' ? 'png' : ext == 'webp' ? 'webp' : 'jpeg';
-    req.files.add(await http.MultipartFile.fromPath('file', file.path,
+    // بالبايتس عشان تشتغل على الموبايل والمتصفح
+    req.files.add(http.MultipartFile.fromBytes('file', await file.readAsBytes(),
         filename: 'image.${mime == 'jpeg' ? 'jpg' : mime}', contentType: http.MediaType('image', mime)));
     final res = await _send(() async => http.Response.fromStream(await req.send()));
     return (res as Json)['url'] as String;
@@ -144,9 +150,10 @@ class Api {
       res = await fn().timeout(const Duration(seconds: 30));
     } on TimeoutException {
       throw ApiException(0, 'السيرفر مش بيرد، حاول تاني');
-    } on SocketException {
-      throw ApiException(0, 'مفيش اتصال بالسيرفر، اتأكد من الإنترنت');
     } on http.ClientException {
+      // انقطاع النت (على الموبايل والمتصفح) بيوصل هنا
+      throw ApiException(0, 'مفيش اتصال بالسيرفر، اتأكد من الإنترنت');
+    } on Exception {
       throw ApiException(0, 'تعذّر الاتصال بالسيرفر');
     }
     dynamic data;
