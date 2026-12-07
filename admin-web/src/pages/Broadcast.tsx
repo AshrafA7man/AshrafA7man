@@ -137,6 +137,7 @@ export default function Broadcast() {
             <ErrorBox error={send.error} />
             {sent && <SendResult sent={sent} />}
             <div className="flex justify-end">
+              {audience === 'SELECTED' && !picked.length && <span className="ml-3 self-center text-xs text-ink-mute">اختار عميل أو فني واحد على الأقل</span>}
               <Button type="submit" loading={send.isPending} disabled={audience === 'SELECTED' && !picked.length}><Megaphone size={16} /> إرسال</Button>
             </div>
           </form>

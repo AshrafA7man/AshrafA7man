@@ -69,7 +69,7 @@ export default function LiveMap() {
                         <div className="truncate text-sm font-medium text-ink">{t.name}</div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-1">
                           {t.trackLocation ? <Badge tone={f.tone}>{f.text}</Badge> : <Badge>التتبع مقفول</Badge>}
-                          {t.technicianTickets.length > 0 && <Badge tone="violet">{num(t.technicianTickets.length)} بلاغ جاري</Badge>}
+                          {t.technicianTickets.length > 0 && <Badge tone="violet">{num(t.technicianTickets.length)} بلاغ مفتوح{t.technicianTickets.some((x: { status: string }) => x.status === 'DONE') ? `، منها ${num(t.technicianTickets.filter((x: { status: string }) => x.status === 'DONE').length)} بانتظار العميل` : ''}</Badge>}
                         </div>
                       </button>
                       <Button size="sm" variant={t.trackLocation ? 'secondary' : 'primary'} onClick={() => toggle.mutate({ id: t.id, on: !t.trackLocation })}>

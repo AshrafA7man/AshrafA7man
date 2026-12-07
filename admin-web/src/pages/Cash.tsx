@@ -21,7 +21,7 @@ export default function CashPage() {
                 <tr key={t.id}>
                   <td><Link className="text-primary" to={`/technicians/${t.id}`}>{t.name}</Link></td>
                   <td className="font-semibold">{money(t.balance)}</td>
-                  <td><Button size="sm" variant="success" disabled={Number(t.balance) <= 0} onClick={() => setHandover({ id: t.id, balance: Number(t.balance) })}>استلام</Button></td>
+                  <td><Button size="sm" variant="success" disabled={Number(t.balance) <= 0} title={Number(t.balance) <= 0 ? 'مفيش فلوس مع الفني' : undefined} onClick={() => setHandover({ id: t.id, balance: Number(t.balance) })}>استلام</Button></td>
                 </tr>
               ))}
             </tbody>

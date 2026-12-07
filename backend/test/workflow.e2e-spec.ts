@@ -30,7 +30,7 @@ describe('دورة العمل الكاملة', () => {
 
   beforeAll(async () => {
     await prisma.$executeRawUnsafe(`
-      TRUNCATE "Notification","DeviceToken","CashMovement","CustodyMovement","InvoiceLine","Invoice",
+      TRUNCATE "Notification","DeviceToken","Payment","Counter","CashMovement","CustodyMovement","InvoiceLine","Invoice",
       "CustodyBalance","Item","TicketEvent","MeterReading","Ticket","RentalContract","Machine","User"
       RESTART IDENTITY CASCADE`);
     await prisma.user.create({
@@ -55,7 +55,7 @@ describe('دورة العمل الكاملة', () => {
   });
 
   it('المدير يسجل دخول بالإيميل', async () => {
-    const res = await http.post('/api/auth/login').send({ identifier: 'admin@test.com', password: 'admin123' }).expect(201);
+    const res = await http.post('/api/auth/login').send({ identifier: 'admin@test.com', password: 'admin123' }).expect(200);
     adminToken = res.body.token;
     expect(res.body.user.role).toBe('ADMIN');
     expect(res.body.user.passwordHash).toBeUndefined();
@@ -122,7 +122,7 @@ describe('دورة العمل الكاملة', () => {
   });
 
   it('العميل يدخل برقم التليفون', async () => {
-    const res = await http.post('/api/auth/login').send({ identifier: '01200000000', password: '123456' }).expect(201);
+    const res = await http.post('/api/auth/login').send({ identifier: '01200000000', password: '123456' }).expect(200);
     expect(res.body.user.role).toBe('CUSTOMER');
   });
 
@@ -146,7 +146,7 @@ describe('دورة العمل الكاملة', () => {
       .send({ name: 'أحمد', email: 'Tech@Test.com', password: 'temp123' }).expect(201);
     techId = res.body.id;
     expect(res.body.mustChangePassword).toBe(true);
-    const login = await http.post('/api/auth/login').send({ identifier: 'tech@test.com', password: 'temp123' }).expect(201);
+    const login = await http.post('/api/auth/login').send({ identifier: 'tech@test.com', password: 'temp123' }).expect(200);
     techToken = login.body.token;
     await http.post('/api/auth/change-password').set(auth(techToken))
       .send({ currentPassword: 'temp123', newPassword: 'newpass1' }).expect(201);
@@ -361,5 +361,122 @@ describe('دورة العمل الكاملة', () => {
     expect(res.body.customers).toBe(2);
     expect(res.body.technicians).toBe(1);
     expect(res.body.cashWithTechnicians).toBe(0);
+  });
+
+  // ---------- الفلوس والبيانات ----------
+  it('إلغاء فاتورة بعد ما الفني ورّد فلوسها: رصيده ميبقاش بالسالب والمرتجع من خزنة الإدارة', async () => {
+    // فاتورة الحبر من الاختبار اللي فات: اتحصّلت 500 والفني سلّمهم
+    const inv = await prisma.invoice.findFirst({ where: { status: 'PAID', type: 'SERVICE' }, orderBy: { id: 'desc' } });
+    const res = await http.post(`/api/invoices/${inv!.id}/cancel`).set(auth(adminToken)).send({ reason: 'العميل رجّع الحبر' }).expect(201);
+    expect(res.body.status).toBe('CANCELLED');
+    expect(Number(res.body.refundedAmount)).toBe(500);
+    const cash = await http.get('/api/cash/me').set(auth(techToken)).expect(200);
+    expect(Number(cash.body.balance)).toBe(0);
+  });
+
+  it('إلغاء فاتورة الفني لسه شايل فلوسها: بيترد من رصيده', async () => {
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر تاني' }).expect(201);
+    const inv = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
+    await http.post(`/api/tickets/${t.body.id}/complete`).set(auth(techToken)).send({}).expect(201);
+    await http.post(`/api/tickets/${t.body.id}/confirm`).set(auth(customerToken)).send({}).expect(201);
+    await http.post(`/api/invoices/${inv.body.id}/pay`).set(auth(techToken)).send({}).expect(201);
+    const res = await http.post(`/api/invoices/${inv.body.id}/cancel`).set(auth(adminToken)).send({ reason: 'غلط' }).expect(201);
+    expect(Number(res.body.refundedAmount)).toBe(0);
+    expect(Number((await http.get('/api/cash/me').set(auth(techToken))).body.balance)).toBe(0);
+  });
+
+  it('أرقام الفواتير متسلسلة من غير فجوات حتى لو حفظ فشل', async () => {
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
+    // محاولة فاشلة (كمية أكبر من العهدة) مبتاخدش رقم
+    await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 999 }] }).expect(400);
+    await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
+    const numbers = (await prisma.invoice.findMany({ orderBy: { number: 'asc' }, select: { number: true } })).map((i) => i.number);
+    expect(numbers).toEqual(numbers.map((_, i) => i + 1));
+  });
+
+  it('دفع جزئي بطريقة وتاريخ، والمدير ميدفعش قبل موافقة العميل من غير تأكيد', async () => {
+    const inv = await prisma.invoice.findFirst({ where: { status: 'UNPAID', type: 'SERVICE' }, orderBy: { id: 'desc' } });
+    // العميل لسه موافقش
+    await http.post(`/api/invoices/${inv!.id}/pay`).set(auth(adminToken)).send({ amount: 100 }).expect(400);
+    const p1 = await http.post(`/api/invoices/${inv!.id}/pay`).set(auth(adminToken))
+      .send({ amount: 200, method: 'VODAFONE_CASH', paidAt: '2026-12-01', confirmUnapproved: true }).expect(201);
+    expect(p1.body.status).toBe('UNPAID');
+    expect(Number(p1.body.paidAmount)).toBe(200);
+    expect(p1.body.payments).toHaveLength(1);
+    expect(p1.body.payments[0].method).toBe('VODAFONE_CASH');
+    // أكتر من الباقي مرفوض
+    await http.post(`/api/invoices/${inv!.id}/pay`).set(auth(adminToken)).send({ amount: 999999, confirmUnapproved: true }).expect(400);
+    const p2 = await http.post(`/api/invoices/${inv!.id}/pay`).set(auth(adminToken)).send({ confirmUnapproved: true }).expect(201);
+    expect(p2.body.status).toBe('PAID');
+    expect(Number(p2.body.paidAmount)).toBe(Number(p2.body.total));
+    const fin = await http.get('/api/dashboard/finance?from=2026-01-01&to=2026-12-31').set(auth(adminToken)).expect(200);
+    expect(fin.body.byMethod.VODAFONE_CASH).toBe(200);
+  });
+
+  it('بلاغ بعميل جديد ورقم شاسيه مكرر: مفيش عميل يتيم', async () => {
+    const before = await prisma.user.count();
+    await http.post('/api/tickets/quick').set(auth(adminToken)).send({
+      type: 'MAINTENANCE', description: 'عطل',
+      newCustomer: { name: 'عميل يتيم', phone: '01099990001' },
+      newMachine: { model: 'X', serialNumber: 'hp-001' },
+    }).expect(409);
+    expect(await prisma.user.count()).toBe(before);
+    const ok = await http.post('/api/tickets/quick').set(auth(adminToken)).send({
+      type: 'MAINTENANCE', description: 'عطل',
+      newCustomer: { name: 'عميل جديد', phone: '01099990001' },
+      newMachine: { model: 'X' },
+    }).expect(201);
+    expect(ok.body.ticketId).toBeTruthy();
+    expect(ok.body.password).toMatch(/^\d{8}$/);
+    const login = await http.post('/api/auth/login').send({ identifier: '01099990001', password: ok.body.password }).expect(200);
+    expect(login.body.user.mustChangePassword).toBe(true);
+  });
+
+  it('عقد بنهاية قبل البداية، وعداد أقل من عداد البداية: مرفوضين', async () => {
+    const c = await prisma.user.findFirst({ where: { phone: '01200000000' } });
+    await http.post('/api/machines/admin').set(auth(adminToken)).send({
+      customerId: c!.id, model: 'R', serialNumber: 'RENT-BAD', ownership: 'RENTAL',
+      contract: { baseFee: 100, baseCopies: 100, extraCopyPrice: 1, startDate: '2026-12-07', endDate: '2026-01-01' },
+    }).expect(400);
+    const m = await http.post('/api/machines/admin').set(auth(adminToken)).send({
+      customerId: c!.id, model: 'R', serialNumber: 'RENT-OK', ownership: 'RENTAL',
+      contract: { baseFee: 100, baseCopies: 100, extraCopyPrice: 1, initialCounter: 5000, startDate: '2026-01-01' },
+    }).expect(201);
+    const r = await http.post(`/api/machines/${m.body.id}/readings`).set(auth(adminToken)).send({ counter: 3000 }).expect(400);
+    expect(r.body.message).toContain('عداد بداية العقد');
+    await http.post(`/api/machines/${m.body.id}/readings`).set(auth(adminToken)).send({ counter: 5100 }).expect(201);
+  });
+
+  it('سعر التكلفة بيتسجل على بند الفاتورة والربح بيتحسب', async () => {
+    await http.patch(`/api/items/${itemId}`).set(auth(adminToken)).send({ cost: 300 }).expect(200);
+    await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 1 }] }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
+    const inv = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
+    const line = await prisma.invoiceLine.findFirst({ where: { invoiceId: inv.body.id } });
+    expect(Number(line!.unitCost)).toBe(300);
+    const fin = await http.get('/api/dashboard/finance?from=2026-01-01&to=2026-12-31').set(auth(adminToken)).expect(200);
+    expect(fin.body.cost).toBeGreaterThanOrEqual(300);
+    expect(fin.body.profit).toBe(Math.round((fin.body.revenue - fin.body.cost) * 100) / 100);
+  });
+
+  // ---------- الأمان ----------
+  it('لوحة الإدارة: الجلسة في كوكي httpOnly، والتعديل بالكوكي محتاج هيدر الحماية', async () => {
+    const res = await http.post('/api/auth/login').set('X-Client', 'admin-web')
+      .send({ identifier: 'admin@test.com', password: 'admin123' }).expect(200);
+    expect(res.body.token).toBeUndefined();
+    const cookie = res.headers['set-cookie'][0] as string;
+    expect(cookie).toContain('wecan_session=');
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('SameSite=Strict');
+    const me = await http.get('/api/auth/me').set('Cookie', cookie.split(';')[0]).expect(200);
+    expect(me.body.role).toBe('ADMIN');
+  });
+
+  it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
+    for (let i = 0; i < 5; i++) {
+      await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);
+    }
+    const blocked = await http.post('/api/auth/login').send({ identifier: '01277777777', password: 'wrong' }).expect(429);
+    expect(blocked.body.message).toContain('جرّب تاني');
   });
 });

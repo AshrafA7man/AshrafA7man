@@ -2,15 +2,13 @@ import { Plus, Search, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
-import { useAction, useApi } from '../lib/hooks';
+import { useAction, useApi, useSameNameCustomers } from '../lib/hooks';
 import { customerTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel } from '../lib/labels';
 import type { CustomerType, Machine, Paged, Ticket, TicketType, User } from '../lib/types';
 import { Badge, Button, Combo, ErrorBox, Field, Modal, ModalActions, PhoneInput } from './ui';
 import { normalizePhone, phoneError } from '../lib/phone';
 
 /** كلمة سر مؤقتة للعميل الجديد (المدير يقدر يغيّرها من صفحة العميل) */
-const tempPassword = () => Math.random().toString(36).slice(2, 6) + Math.floor(1000 + Math.random() * 9000);
-
 function useDebounced<T>(value: T, ms = 300) {
   const [v, setV] = useState(value);
   useEffect(() => { const t = setTimeout(() => setV(value), ms); return () => clearTimeout(t); }, [value, ms]);
@@ -50,26 +48,26 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
   const { data: results, isFetching } = useApi<Paged<Machine>>(open && mode === 'search' && !picked && query.length >= 2 ? '/machines' : null, { search: query, pageSize: 8 });
   const { data: customers } = useApi<Paged<User & { _count: { machines: number } }>>(open && mode === 'new' && !existingCustomer && custQuery.length >= 2 ? '/customers' : null, { search: custQuery, pageSize: 6 });
 
+  // عميل/ماكينة جديدة: كله بيتحفظ على السيرفر في عملية واحدة، لو جزء فشل مفيش حاجة بتتسجل
+  const sameName = useSameNameCustomers(open && mode === 'new' && !existingCustomer ? nc.name : '');
   const submit = useAction(async () => {
-    let machineId = picked?.id;
-    let creds: { phone?: string; password?: string } = {};
+    const tech = technicianId ? Number(technicianId) : undefined;
     if (mode === 'new') {
-      let customerId = existingCustomer?.id;
-      if (!customerId) {
-        const password = tempPassword();
-        const c = await api<User>('/customers', {
-          body: { ...nc, phone: normalizePhone(nc.phone), customerTypeOther: nc.customerType === 'OTHER' ? nc.customerTypeOther : undefined, address: nc.address || undefined, password },
-        });
-        customerId = c.id;
-        creds = { phone: c.phone ?? undefined, password };
-      }
-      const m = await api<Machine>('/machines/admin', {
-        body: { customerId, brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined, ownership: 'OWNED' },
+      const r = await api<{ ticketId: number; phone: string | null; password: string | null }>('/tickets/quick', {
+        body: {
+          type, description, technicianId: tech,
+          customerId: existingCustomer?.id,
+          newCustomer: existingCustomer ? undefined : {
+            name: nc.name, phone: normalizePhone(nc.phone), customerType: nc.customerType,
+            customerTypeOther: nc.customerType === 'OTHER' ? nc.customerTypeOther : undefined, address: nc.address || undefined,
+          },
+          newMachine: { brand: nm.brand || undefined, model: nm.model, serialNumber: nm.serialNumber.trim() || undefined },
+        },
       });
-      machineId = m.id;
+      return { ticketId: r.ticketId, phone: r.phone ?? undefined, password: r.password ?? undefined };
     }
-    const t = await api<Ticket>('/tickets', { body: { machineId, type, description, technicianId: technicianId ? Number(technicianId) : undefined } });
-    return { ticketId: t.id, ...creds };
+    const t = await api<Ticket>('/tickets', { body: { machineId: picked?.id, type, description, technicianId: tech } });
+    return { ticketId: t.id };
   }, 'تم إنشاء البلاغ');
 
   // رسالة واضحة تحت كل حقل ناقص بدل زرار رمادي من غير سبب
@@ -180,7 +178,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
                   />
                 </Field>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <Field label="اسم العميل الجديد *" error={err('name')}><input className="input" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} /></Field>
+                  <Field label="اسم العميل الجديد *" error={err('name')} hint={sameName.length ? <span className="text-warning">⚠ فيه عميل بنفس الاسم ({sameName.map((c) => c.phone).filter(Boolean).join('، ')}). لو هو نفسه، اختاره من البحث فوق.</span> : undefined}><input className="input" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} /></Field>
                   <Field label="رقم التليفون *" error={err('phone')}><PhoneInput value={nc.phone} invalid={!!err('phone')} onChange={(v) => setNc({ ...nc, phone: v })} /></Field>
                   <Field label="التصنيف">
                     <select className="input" value={nc.customerType} onChange={(e) => setNc({ ...nc, customerType: e.target.value as CustomerType })}>

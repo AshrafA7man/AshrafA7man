@@ -15,8 +15,9 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
   const [lines, setLines] = useState<Line[]>([]);
   const [discount, setDiscount] = useState(0);
   const [notes, setNotes] = useState('');
-  const [collected, setCollected] = useState(false);
-  useEffect(() => { if (open) { setLines([]); setDiscount(0); setNotes(''); setCollected(false); } }, [open]);
+  const [collected, setCollected] = useState<'' | 'tech' | 'office'>('');
+  const [tried, setTried] = useState(false);
+  useEffect(() => { if (open) { setLines([]); setDiscount(0); setNotes(''); setCollected(''); setTried(false); } }, [open]);
   const create = useAction((body: object) => api('/invoices/service', { body }), 'تم إنشاء الفاتورة');
 
   const total = useMemo(() => lines.reduce((s, l) => s + (l.covered ? 0 : l.qty * l.unitPrice), 0) - discount, [lines, discount]);
@@ -64,32 +65,41 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
           <Field label="خصم"><input className="input" type="number" min={0} value={discount} onChange={(e) => setDiscount(Number(e.target.value))} /></Field>
           <Field label="ملاحظات"><input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         </div>
-        {techId && (
-          <label className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={collected} onChange={(e) => setCollected(e.target.checked)} />
-            الفني حصّل المبلغ كاش (يتسجل في عهدته النقدية)
-          </label>
-        )}
+        <Field label="الدفع" hint={collected ? 'العميل لسه موافقش على الفاتورة من التطبيق: اختار ده بس لو الفلوس اتدفعت فعلاً' : 'الطبيعي: العميل يوافق على الفاتورة من التطبيق وبعدين يدفع'}>
+          <select className="input" value={collected} onChange={(e) => setCollected(e.target.value as '' | 'tech' | 'office')}>
+            <option value="">لسه متدفعتش</option>
+            {techId && <option value="tech">اتدفعت كاش للفني (تدخل عهدته النقدية)</option>}
+            <option value="office">اتدفعت للإدارة مباشرة</option>
+          </select>
+        </Field>
         <div className="flex items-center justify-between rounded-lg bg-canvas-soft px-3 py-2">
           <span className="text-sm text-ink-mute">الإجمالي</span>
           <span className="text-lg font-bold">{money(Math.max(0, total))}</span>
         </div>
+        {tried && lines.length === 0 && <div className="text-sm font-medium text-danger">ضيف بند واحد على الأقل (صنف من العهدة أو بند خدمة)</div>}
+        {lines.some((l) => !l.description.trim()) && tried && <div className="text-sm font-medium text-danger">كل بند لازم يكون له وصف</div>}
+        {total < 0 && <div className="text-sm font-medium text-danger">الخصم أكبر من قيمة البنود</div>}
         <ErrorBox error={create.error} />
         <ModalActions>
           <Button variant="secondary" onClick={onClose}>إلغاء</Button>
           <Button
-            disabled={lines.length === 0}
             loading={create.isPending}
-            onClick={() => create.mutate(
+            onClick={() => {
+              setTried(true);
+              if (!lines.length || lines.some((l) => !l.description.trim()) || total < 0) return;
+              create.mutate(
               {
                 ticketId: ticket.id,
                 lines: lines.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty, unitPrice: l.unitPrice, covered: l.covered })),
                 discount,
                 notes: notes || undefined,
-                collectNow: collected,
+                collectNow: !!collected,
+                confirmUnapproved: !!collected,
+                paidToOffice: collected === 'office',
               },
               { onSuccess: onClose },
-            )}
+            );
+            }}
           >
             حفظ الفاتورة
           </Button>

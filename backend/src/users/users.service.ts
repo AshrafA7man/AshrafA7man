@@ -63,13 +63,15 @@ export class UsersService {
       select: {
         ...publicUserSelect,
         _count: { select: { technicianTickets: { where: { status: { in: OPEN_STATUSES } } } } },
+        technicianTickets: { where: { status: 'DONE' }, select: { id: true } },
       },
       orderBy: { name: 'asc' },
     });
     const cash = await this.cashBalances(techs.map((t) => t.id));
-    return techs.map(({ _count, ...t }) => ({
+    return techs.map(({ _count, technicianTickets, ...t }) => ({
       ...t,
       openTickets: _count.technicianTickets,
+      waitingCustomer: technicianTickets.length,
       cashBalance: cash.get(t.id) ?? 0,
     }));
   }
@@ -93,12 +95,13 @@ export class UsersService {
   async getTechnician(id: number) {
     const tech = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN }, select: publicUserSelect });
     if (!tech) throw new NotFoundException('الفني غير موجود');
-    const [custody, cash, openTickets] = await Promise.all([
+    const [custody, cash, openTickets, waitingCustomer] = await Promise.all([
       this.prisma.custodyBalance.findMany({ where: { technicianId: id, qty: { gt: 0 } }, include: { item: true } }),
       this.cashBalances([id]),
       this.prisma.ticket.count({ where: { technicianId: id, status: { in: OPEN_STATUSES } } }),
+      this.prisma.ticket.count({ where: { technicianId: id, status: 'DONE' } }),
     ]);
-    return { ...tech, custody, cashBalance: cash.get(id) ?? 0, openTickets };
+    return { ...tech, custody, cashBalance: cash.get(id) ?? 0, openTickets, waitingCustomer };
   }
 
   // ---------- العملاء ----------

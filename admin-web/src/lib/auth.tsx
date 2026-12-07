@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useState } from 'react';
-import { api, setUnauthorizedHandler, tokenStore } from './api';
+import { api, setUnauthorizedHandler } from './api';
 import type { User } from './types';
 
 interface AuthCtx {
@@ -17,16 +17,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
-    tokenStore.clear();
     setUser(null);
+    api('/auth/logout', { method: 'POST' }).catch(() => {});
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!tokenStore.get()) { setLoading(false); return; }
     try {
       setUser(await api<User>('/auth/me'));
     } catch {
-      logout();
+      setUser(null);
     } finally {
       setLoading(false);
     }
@@ -38,9 +37,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [logout, refresh]);
 
   const login = async (identifier: string, password: string) => {
-    const res = await api<{ token: string; user: User }>('/auth/login', { body: { identifier, password } });
-    if (res.user.role !== 'ADMIN') throw new Error('لوحة الإدارة للمديرين فقط');
-    tokenStore.set(res.token);
+    const res = await api<{ user: User }>('/auth/login', { body: { identifier, password } });
+    if (res.user.role !== 'ADMIN') {
+      await api('/auth/logout', { method: 'POST' }).catch(() => {});
+      throw new Error('لوحة الإدارة للمديرين فقط');
+    }
     setUser(res.user);
   };
 

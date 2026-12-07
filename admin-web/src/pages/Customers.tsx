@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { ReactNode, useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader, Pagination, ModalActions, PhoneInput, PasswordInput } from '../components/ui';
 import { normalizePhone, phoneError } from '../lib/phone';
 import { rowClick } from '../lib/rowClick';
 import { api } from '../lib/api';
 import { date } from '../lib/format';
-import { useAction, useApi } from '../lib/hooks';
+import { useAction, useApi, useSameNameCustomers } from '../lib/hooks';
 import { customerTypeLabel, customerTypeText, customerTypeTone } from '../lib/labels';
 import type { CustomerType, Paged, User } from '../lib/types';
 
@@ -77,6 +77,7 @@ export function CustomerFormModal({ open, onClose, customer }: { open: boolean; 
   const set = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value }) });
   const [showErrors, setShowErrors] = useState(false);
   useEffect(() => { if (open) setShowErrors(false); }, [open]);
+  const sameName = useSameNameCustomers(open ? f.name : '', customer?.id);
   const errors = {
     name: f.name.trim().length < 2 ? 'الاسم مطلوب' : null,
     // التعديل: الرقم القديم يفضل مقبول حتى لو مش بالصيغة الجديدة
@@ -95,7 +96,7 @@ export function CustomerFormModal({ open, onClose, customer }: { open: boolean; 
         const restBody = { ...rest, customerTypeOther: f.customerType === 'OTHER' ? f.customerTypeOther : undefined };
         save.mutate(customer ? restBody : body, { onSuccess: (u: any) => { onClose(); if (!customer) nav(`/customers/${u.id}`); } });
       }}>
-        <Field label="الاسم *" error={err('name')}><input className="input" autoFocus {...set('name')} /></Field>
+        <Field label="الاسم *" error={err('name')} hint={sameName.length ? <span className="text-warning">⚠ فيه عميل بنفس الاسم: {sameName.map((c) => <Link key={c.id} to={`/customers/${c.id}`} target="_blank" className="underline">{c.phone ?? `#${c.id}`}</Link>).reduce<ReactNode[]>((a, x, i) => (i ? [...a, '، ', x] : [x]), [])}. اتأكد إنه مش نفس العميل.</span> : undefined}><input className="input" autoFocus {...set('name')} /></Field>
         <Field label="رقم التليفون *" hint="العميل بيدخل التطبيق بيه" error={err('phone')}>
           <PhoneInput value={f.phone} invalid={!!err('phone')} onChange={(v) => setF({ ...f, phone: v })} />
         </Field>

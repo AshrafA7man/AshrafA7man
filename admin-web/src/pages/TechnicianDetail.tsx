@@ -14,7 +14,7 @@ import { TechnicianFormModal } from './Technicians';
 export default function TechnicianDetail() {
   const { id } = useParams();
   const [mPage, setMPage] = useState(1);
-  const { data: t, isLoading } = useApi<User & { custody: CustodyBalance[]; cashBalance: number; openTickets: number }>(`/technicians/${id}`);
+  const { data: t, isLoading } = useApi<User & { custody: CustodyBalance[]; cashBalance: number; openTickets: number; waitingCustomer?: number }>(`/technicians/${id}`);
   const { data: tickets } = useApi<Paged<Ticket>>('/tickets', { technicianId: id, scope: 'open', pageSize: 50 });
   const { data: movements } = useApi<Paged<any>>('/custody/movements', { technicianId: id, page: mPage, pageSize: 15 });
   const { data: cash } = useApi<Paged<any>>(`/cash/technicians/${id}`, { pageSize: 10 });
@@ -33,8 +33,8 @@ export default function TechnicianDetail() {
         actions={
           <>
             <Button onClick={() => setModal('issue')}>صرف عهدة</Button>
-            <Button variant="secondary" onClick={() => setModal('return')} disabled={!t.custody.length}>مرتجع</Button>
-            <Button variant="secondary" onClick={() => setModal('handover')} disabled={t.cashBalance <= 0}>استلام نقدية</Button>
+            <Button variant="secondary" onClick={() => setModal('return')} disabled={!t.custody.length} title={!t.custody.length ? 'عهدة الفني فاضية' : undefined}>مرتجع</Button>
+            <Button variant="secondary" onClick={() => setModal('handover')} disabled={t.cashBalance <= 0} title={t.cashBalance <= 0 ? 'مفيش فلوس مع الفني' : undefined}>استلام نقدية</Button>
             <Button variant="secondary" onClick={() => setModal('edit')}>تعديل</Button>
             <Button variant="secondary" onClick={() => setModal('password')}>كلمة السر</Button>
             <Button variant={t.trackLocation ? 'secondary' : 'ghost'} onClick={() => track.mutate(!t.trackLocation)}>{t.trackLocation ? 'إيقاف تتبع الموقع' : 'تفعيل تتبع الموقع'}</Button>
@@ -45,7 +45,7 @@ export default function TechnicianDetail() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="ملخص">
           <InfoRow label="التليفون"><span dir="ltr">{t.phone || '—'}</span></InfoRow>
-          <InfoRow label="بلاغات مفتوحة">{t.openTickets}</InfoRow>
+          <InfoRow label="بلاغات مفتوحة">{t.openTickets}{!!t.waitingCustomer && <span className="text-xs text-ink-mute"> (منها {t.waitingCustomer} بانتظار العميل)</span>}</InfoRow>
           <InfoRow label="تتبع الموقع">{t.trackLocation ? <Link className="text-primary" to="/map">مفعّل · عرض على الخريطة</Link> : 'مقفول'}</InfoRow>
           <InfoRow label="النقدية معه">{money(t.cashBalance)}</InfoRow>
           <InfoRow label="قيمة العهدة">{money(custodyValue)}</InfoRow>
@@ -109,7 +109,7 @@ export default function TechnicianDetail() {
                     <span>{cashTypeLabel[c.type]}</span>
                     <span className={c.type === 'COLLECT' ? 'text-emerald-600' : 'text-danger'}>{c.type === 'COLLECT' ? '+' : '−'}{money(c.amount)}</span>
                   </div>
-                  <div className="text-xs text-ink-mute">{dateTime(c.createdAt)} {c.invoice && `· فاتورة #${c.invoice.id}`}</div>
+                  <div className="text-xs text-ink-mute">{dateTime(c.createdAt)} {c.invoice && `· فاتورة #${c.invoice.number ?? c.invoice.id}`}</div>
                 </li>
               ))}
             </ul>

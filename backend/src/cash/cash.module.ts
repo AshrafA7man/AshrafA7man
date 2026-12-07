@@ -33,7 +33,7 @@ export class CashService {
     const [items, total, balance] = await Promise.all([
       this.prisma.cashMovement.findMany({
         where,
-        include: { invoice: { select: { id: true, ticketId: true, customer: { select: { id: true, name: true } } } }, createdBy: { select: { id: true, name: true } } },
+        include: { invoice: { select: { id: true, number: true, ticketId: true, customer: { select: { id: true, name: true } } } }, createdBy: { select: { id: true, name: true } } },
         orderBy: { createdAt: 'desc' },
         skip,
         take,

@@ -47,15 +47,20 @@ export interface Ticket {
   events?: TicketEvent[]; invoices?: Invoice[]; meterReadings?: Reading[]; underWarranty?: boolean;
 }
 export interface Item {
-  id: number; name: string; sku?: string | null; kind: ItemKind; unit: string; price: string;
+  id: number; name: string; sku?: string | null; kind: ItemKind; unit: string; price: string; cost?: string;
   warehouseQty: number; active: boolean; inCustodyQty?: number;
 }
 export interface InvoiceLine {
-  id: number; itemId?: number | null; description: string; qty: number; unitPrice: string; covered: boolean; total: string;
+  id: number; itemId?: number | null; description: string; qty: number; unitPrice: string; unitCost?: string; covered: boolean; total: string;
   item?: { id: number; name: string; unit: string } | null;
 }
+export type PaymentMethod = 'CASH' | 'VODAFONE_CASH' | 'INSTAPAY' | 'BANK_TRANSFER' | 'OTHER';
+export interface Payment {
+  id: number; amount: string; method: PaymentMethod; paidAt: string; note?: string | null;
+  collectedBy?: { id: number; name: string } | null; createdBy?: { id: number; name: string };
+}
 export interface Invoice {
-  id: number; type: InvoiceType; status: InvoiceStatus; subtotal: string; discount: string; total: string;
+  id: number; number: number; paidAmount: string; refundedAmount: string; payments?: Payment[]; type: InvoiceType; status: InvoiceStatus; subtotal: string; discount: string; total: string;
   notes?: string | null; createdAt: string; paidAt?: string | null; cancelledAt?: string | null; customerApprovedAt?: string | null;
   customer: Brief & { address?: string | null; companyName?: string | null };
   technician?: Brief | null; createdBy?: { id: number; name: string };

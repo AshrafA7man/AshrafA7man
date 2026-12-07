@@ -2,7 +2,7 @@ import {
   BadRequestException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import {
-  CashMovementType, CustodyMovementType, InvoiceStatus, InvoiceType, MachineOwnership, Prisma, Role, TicketStatus,
+  CashMovementType, CustodyMovementType, InvoiceStatus, InvoiceType, MachineOwnership, PaymentMethod, Prisma, Role, TicketStatus,
 } from '@prisma/client';
 import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
@@ -23,7 +23,27 @@ const invoiceInclude = {
   createdBy: { select: { id: true, name: true, role: true } },
   machine: { select: { id: true, model: true, brand: true, serialNumber: true, ownership: true } },
   ticket: { select: { id: true, type: true, status: true } },
+  payments: {
+    orderBy: { paidAt: 'asc' },
+    include: { collectedBy: { select: { id: true, name: true } }, createdBy: { select: { id: true, name: true } } },
+  },
 } satisfies Prisma.InvoiceInclude;
+
+const METHOD_AR: Record<PaymentMethod, string> = {
+  CASH: 'كاش', VODAFONE_CASH: 'فودافون كاش', INSTAPAY: 'إنستاباي', BANK_TRANSFER: 'تحويل بنكي', OTHER: 'أخرى',
+};
+
+/**
+ * رقم الفاتورة التالي. بيتاخد جوه نفس الـ transaction بتاعة الحفظ، فلو الحفظ فشل
+ * الرقم بيرجع تاني (مفيش فجوات)، والصف بيتقفل لحد الـ commit فمفيش رقمين زي بعض.
+ */
+async function nextInvoiceNumber(tx: Prisma.TransactionClient): Promise<number> {
+  const rows = await tx.$queryRaw<{ value: number }[]>`
+    INSERT INTO "Counter" ("key", "value") VALUES ('invoice', 1)
+    ON CONFLICT ("key") DO UPDATE SET "value" = "Counter"."value" + 1
+    RETURNING "value"`;
+  return Number(rows[0].value);
+}
 
 const money = (d: Prisma.Decimal | number) => `${Number(d).toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م`;
 
@@ -50,10 +70,13 @@ export class InvoicesService {
     const [items, total, sums] = await Promise.all([
       this.prisma.invoice.findMany({ where, include: invoiceInclude, orderBy: { createdAt: 'desc' }, skip, take }),
       this.prisma.invoice.count({ where }),
-      this.prisma.invoice.groupBy({ by: ['status'], where, _sum: { total: true } }),
+      this.prisma.invoice.groupBy({ by: ['status'], where, _sum: { total: true, paidAmount: true } }),
     ]);
     const totals = Object.fromEntries(sums.map((s) => [s.status, Number(s._sum.total ?? 0)]));
-    return { ...paged(items, total, page, pageSize), totals };
+    // الباقي فعلاً على الفواتير اللي لسه متدفعتش بالكامل (بعد خصم الدفعات الجزئية)
+    const unpaid = sums.find((s) => s.status === InvoiceStatus.UNPAID);
+    const outstanding = unpaid ? Number(unpaid._sum.total ?? 0) - Number(unpaid._sum.paidAmount ?? 0) : 0;
+    return { ...paged(items, total, page, pageSize), totals, outstanding };
   }
 
   async get(user: AuthUser, id: number) {
@@ -100,11 +123,11 @@ export class InvoicesService {
         const item = items.get(l.itemId);
         if (!item) throw new BadRequestException('صنف غير موجود');
         const unitPrice = isAdmin && l.unitPrice !== undefined ? l.unitPrice : item.price;
-        return { itemId: item.id, description: l.description?.trim() || item.name, qty: l.qty, unitPrice, covered, itemName: item.name };
+        return { itemId: item.id, description: l.description?.trim() || item.name, qty: l.qty, unitPrice, unitCost: item.cost, covered, itemName: item.name };
       }
       if (!l.description?.trim()) throw new BadRequestException('وصف بند الخدمة مطلوب');
       if (l.unitPrice === undefined) throw new BadRequestException(`سعر البند "${l.description}" مطلوب`);
-      return { itemId: null, description: l.description.trim(), qty: l.qty, unitPrice: l.unitPrice, covered, itemName: '' };
+      return { itemId: null, description: l.description.trim(), qty: l.qty, unitPrice: l.unitPrice, unitCost: new Prisma.Decimal(0), covered, itemName: '' };
     });
 
     const totals = invoiceTotals(lines, dto.discount ?? 0);
@@ -113,12 +136,18 @@ export class InvoicesService {
     if (!isAdmin && dto.collectNow && !free) {
       throw new BadRequestException('التحصيل بيتسجل بعد موافقة العميل على الفاتورة');
     }
-    const collect = isAdmin && !free && !!dto.collectNow && !!technicianId;
+    // المدير: الدفع قبل موافقة العميل من التطبيق لازم يتأكد صراحة
+    if (isAdmin && dto.collectNow && !free && !dto.confirmUnapproved) {
+      throw new BadRequestException('العميل لسه موافقش على الفاتورة. لو استلمت الفلوس فعلاً، أكّد إن الدفع اتعمل قبل موافقته');
+    }
+    const collect = isAdmin && !free && !!dto.collectNow;
     const status = free || collect ? InvoiceStatus.PAID : InvoiceStatus.UNPAID;
 
     const invoice = await this.prisma.$transaction(async (tx) => {
+      const number = await nextInvoiceNumber(tx);
       const inv = await tx.invoice.create({
         data: {
+          number,
           type: InvoiceType.SERVICE,
           status,
           customerId: ticket.customerId,
@@ -131,12 +160,14 @@ export class InvoicesService {
           total: totals.total,
           notes: dto.notes,
           paidAt: status === InvoiceStatus.PAID ? new Date() : null,
+          paidAmount: collect ? totals.total : 0,
           lines: {
             create: lines.map((l, i) => ({
               itemId: l.itemId,
               description: l.description,
               qty: l.qty,
               unitPrice: l.unitPrice,
+              unitCost: l.unitCost,
               covered: l.covered,
               total: totals.lineTotals[i],
             })),
@@ -148,16 +179,25 @@ export class InvoicesService {
         await decrementCustody(tx, technicianId!, l.itemId, l.qty, l.itemName);
         await recordMovement(tx, {
           technicianId: technicianId!, itemId: l.itemId, type: CustodyMovementType.CONSUME, qty: l.qty,
-          createdById: user.id, invoiceId: inv.id, note: `فاتورة #${inv.id} - بلاغ #${ticket.id}`,
+          createdById: user.id, invoiceId: inv.id, note: `فاتورة #${inv.number} - بلاغ #${ticket.id}`,
         });
       }
       if (collect) {
-        await tx.cashMovement.create({
-          data: { technicianId: technicianId!, type: CashMovementType.COLLECT, amount: totals.total, invoiceId: inv.id, createdById: user.id, note: `تحصيل فاتورة #${inv.id}` },
+        const collectorId = dto.paidToOffice ? null : technicianId;
+        await tx.payment.create({
+          data: {
+            invoiceId: inv.id, amount: totals.total, method: dto.method ?? PaymentMethod.CASH, collectedById: collectorId, createdById: user.id,
+            note: 'دفع وقت عمل الفاتورة (قبل موافقة العميل من التطبيق)',
+          },
         });
+        if (collectorId) {
+          await tx.cashMovement.create({
+            data: { technicianId: collectorId, type: CashMovementType.COLLECT, amount: totals.total, invoiceId: inv.id, createdById: user.id, note: `تحصيل فاتورة #${inv.number}` },
+          });
+        }
       }
       await tx.ticketEvent.create({
-        data: { ticketId: ticket.id, actorId: user.id, fromStatus: ticket.status, toStatus: ticket.status, note: `فاتورة #${inv.id} بإجمالي ${money(totals.total)}` },
+        data: { ticketId: ticket.id, actorId: user.id, fromStatus: ticket.status, toStatus: ticket.status, note: `فاتورة #${inv.number} بإجمالي ${money(totals.total)}` },
       });
       return inv;
     });
@@ -165,7 +205,7 @@ export class InvoicesService {
     // فاتورة الفني بتوصل للعميل مع إشعار "تم التنفيذ". فاتورة المدير بتتبعت على طول.
     if (isAdmin) {
       await this.notifications.notifyUsers([ticket.customerId], {
-        title: `فاتورة جديدة #${invoice.id}`,
+        title: `فاتورة جديدة #${invoice.number}`,
         body: free ? 'فاتورة مشمولة بالضمان / العقد بدون مقابل' : `الإجمالي ${money(totals.total)}${collect ? ' - تم التحصيل' : ''}`,
         data: { type: 'invoice', id: String(invoice.id) },
       });
@@ -213,6 +253,7 @@ export class InvoicesService {
       customer: { id: machine.customer.id, name: machine.customer.name },
       contract,
       lastInvoiceId: lastInvoice?.id ?? null,
+      lastInvoiceNumber: lastInvoice?.number ?? null,
       latestReading,
       periodStart,
       periodEnd: new Date(),
@@ -227,6 +268,9 @@ export class InvoicesService {
     const { machine, contract } = await this.rentalContext(dto.machineId);
     if (new Date(dto.periodStart) > new Date(dto.periodEnd)) {
       throw new BadRequestException('بداية الفترة بعد نهايتها');
+    }
+    if (dto.currentCounter < dto.previousCounter) {
+      throw new BadRequestException(`العداد الحالي (${dto.currentCounter}) أقل من العداد السابق (${dto.previousCounter})`);
     }
     const baseFee = dto.baseFee ?? contract.baseFee;
     const baseCopies = dto.baseCopies ?? contract.baseCopies;
@@ -244,8 +288,9 @@ export class InvoicesService {
     }
     const totals = invoiceTotals(lines, dto.discount ?? 0);
 
-    const invoice = await this.prisma.invoice.create({
+    const invoice = await this.prisma.$transaction(async (tx) => tx.invoice.create({
       data: {
+        number: await nextInvoiceNumber(tx),
         type: InvoiceType.RENTAL,
         customerId: machine.customerId,
         machineId: machine.id,
@@ -267,9 +312,9 @@ export class InvoicesService {
           create: lines.map((l, i) => ({ description: l.description, qty: l.qty, unitPrice: l.unitPrice, covered: false, total: totals.lineTotals[i] })),
         },
       },
-    });
+    }));
     await this.notifications.notifyUsers([machine.customerId], {
-      title: `فاتورة إيجار #${invoice.id}`,
+      title: `فاتورة إيجار #${invoice.number}`,
       body: `${machineName(machine)}: ${calc.copies} نسخة - الإجمالي ${money(totals.total)}`,
       data: { type: 'invoice', id: String(invoice.id) },
     });
@@ -277,8 +322,12 @@ export class InvoicesService {
   }
 
   // ---------- الدفع والإلغاء ----------
+  /**
+   * تسجيل دفعة (كاملة أو جزئية). الفلوس اللي الفني استلمها بتدخل عهدته النقدية،
+   * والباقي (تحويل أو دفع في المكتب) بيتسجل إنه وصل الإدارة على طول.
+   */
   async pay(user: AuthUser, id: number, dto: PayDto) {
-    const inv = await this.prisma.invoice.findUnique({ where: { id } });
+    const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { ticket: true } });
     if (!inv) throw new NotFoundException('الفاتورة غير موجودة');
     if (inv.status !== InvoiceStatus.UNPAID) throw new BadRequestException('الفاتورة مش في حالة انتظار الدفع');
 
@@ -289,79 +338,132 @@ export class InvoicesService {
         throw new BadRequestException('العميل لسه موافقش على الفاتورة من التطبيق');
       }
       collectorId = user.id;
-    } else if (dto.collectedByTechnicianId) {
-      const tech = await this.prisma.user.findFirst({ where: { id: dto.collectedByTechnicianId, role: Role.TECHNICIAN } });
-      if (!tech) throw new BadRequestException('الفني غير موجود');
-      collectorId = tech.id;
+    } else {
+      // ترتيب المراحل: فاتورة الصيانة بتتدفع بعد موافقة العميل، إلا لو المدير أكّد إنه استلم فعلاً
+      if (inv.type === InvoiceType.SERVICE && !inv.customerApprovedAt && !dto.confirmUnapproved) {
+        throw new BadRequestException('العميل لسه موافقش على الفاتورة. لو استلمت الفلوس فعلاً، أكّد إن الدفع اتعمل قبل موافقته');
+      }
+      if (dto.collectedByTechnicianId) {
+        const tech = await this.prisma.user.findFirst({ where: { id: dto.collectedByTechnicianId, role: Role.TECHNICIAN } });
+        if (!tech) throw new BadRequestException('الفني غير موجود');
+        collectorId = tech.id;
+      }
     }
+    const paidAt = dto.paidAt ? new Date(dto.paidAt) : new Date();
+    if (paidAt.getTime() > Date.now() + 60_000) throw new BadRequestException('تاريخ الدفع في المستقبل');
+    const method = dto.method ?? PaymentMethod.CASH;
 
-    await this.prisma.$transaction(async (tx) => {
-      // تحديث مشروط عشان الفاتورة متتحصلش مرتين
-      const res = await tx.invoice.updateMany({
-        where: { id, status: InvoiceStatus.UNPAID },
-        data: { status: InvoiceStatus.PAID, paidAt: new Date() },
+    const result = await this.prisma.$transaction(async (tx) => {
+      // قفل صف الفاتورة عشان دفعتين في نفس اللحظة ميعدّوش الإجمالي
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
+      const cur = await tx.invoice.findUniqueOrThrow({ where: { id } });
+      if (cur.status !== InvoiceStatus.UNPAID) throw new BadRequestException('الفاتورة اتدفعت بالفعل');
+      const remaining = new Prisma.Decimal(cur.total).sub(cur.paidAmount);
+      const amount = dto.amount !== undefined ? new Prisma.Decimal(dto.amount) : remaining;
+      if (amount.lte(0)) throw new BadRequestException('المبلغ لازم يكون أكبر من صفر');
+      if (amount.gt(remaining)) throw new BadRequestException(`المبلغ أكبر من الباقي على الفاتورة (${remaining.toFixed(2)})`);
+      const paidAmount = new Prisma.Decimal(cur.paidAmount).add(amount);
+      const full = paidAmount.gte(cur.total);
+      await tx.payment.create({
+        data: { invoiceId: id, amount, method, paidAt, collectedById: collectorId, createdById: user.id, note: dto.note },
       });
-      if (res.count === 0) throw new BadRequestException('الفاتورة اتدفعت بالفعل');
       if (collectorId) {
         await tx.cashMovement.create({
-          data: { technicianId: collectorId, type: CashMovementType.COLLECT, amount: inv.total, invoiceId: id, createdById: user.id, note: dto.note ?? `تحصيل فاتورة #${id}` },
+          data: { technicianId: collectorId, type: CashMovementType.COLLECT, amount, invoiceId: id, createdById: user.id, note: dto.note ?? `تحصيل فاتورة #${cur.number}` },
         });
       }
+      await tx.invoice.update({
+        where: { id },
+        data: { paidAmount, ...(full ? { status: InvoiceStatus.PAID, paidAt } : {}) },
+      });
+      return { amount, remaining: new Prisma.Decimal(cur.total).sub(paidAmount), full };
     });
     await this.notifications.notifyUsers([inv.customerId], {
-      title: `تم استلام دفع الفاتورة #${id}`,
-      body: `المبلغ ${money(inv.total)}`,
+      title: result.full ? `تم دفع الفاتورة #${inv.number} بالكامل` : `تم استلام دفعة من الفاتورة #${inv.number}`,
+      body: result.full
+        ? `آخر دفعة ${money(result.amount)} (${METHOD_AR[method]})`
+        : `المبلغ ${money(result.amount)} (${METHOD_AR[method]})، والباقي ${money(result.remaining)}`,
       data: { type: 'invoice', id: String(id) },
     });
     return this.get({ ...user, role: Role.ADMIN }, id);
   }
 
-  /** إلغاء فاتورة: الأصناف ترجع لعهدة الفني والتحصيل يتلغي */
+  /**
+   * إلغاء فاتورة: الأصناف ترجع لعهدة الفني. لو الفاتورة اتدفع منها حاجة:
+   * - اللي لسه مع الفني (موجود في رصيده) بيترد منه للعميل
+   * - اللي الفني ورّده أو اللي اتدفع للإدارة مباشرة بيتسجل مرتجع للعميل من خزنة الإدارة
+   * فرصيد الفني عمره ما يبقى بالسالب.
+   */
   async cancel(user: AuthUser, id: number, reason: string) {
-    const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { lines: true, cashMovements: true } });
+    const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { lines: true } });
     if (!inv) throw new NotFoundException('الفاتورة غير موجودة');
     if (inv.status === InvoiceStatus.CANCELLED) throw new BadRequestException('الفاتورة ملغية بالفعل');
-    // الفني يقدر يلغي فاتورته عشان يعدّلها، طالما العميل موافقش عليها ومتحصّلتش
+    // الفني يقدر يلغي فاتورته عشان يعدّلها، طالما العميل موافقش عليها ومتدفعش منها حاجة
     if (user.role === Role.TECHNICIAN) {
       if (inv.technicianId !== user.id) throw new ForbiddenException();
-      if (inv.customerApprovedAt || inv.status !== InvoiceStatus.UNPAID) {
-        throw new BadRequestException('مينفعش تلغي فاتورة العميل وافق عليها أو اتحصّلت، تواصل مع الإدارة');
+      if (inv.customerApprovedAt || inv.status !== InvoiceStatus.UNPAID || new Prisma.Decimal(inv.paidAmount).gt(0)) {
+        throw new BadRequestException('مينفعش تلغي فاتورة العميل وافق عليها أو اتدفع منها، تواصل مع الإدارة');
       }
     }
 
-    await this.prisma.$transaction(async (tx) => {
-      const res = await tx.invoice.updateMany({
-        where: { id, status: { not: InvoiceStatus.CANCELLED } },
-        data: { status: InvoiceStatus.CANCELLED, cancelledAt: new Date(), notes: [inv.notes, `سبب الإلغاء: ${reason}`].filter(Boolean).join('\n') },
-      });
-      if (res.count === 0) throw new BadRequestException('الفاتورة ملغية بالفعل');
-      if (inv.technicianId) {
+    const refund = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
+      const cur = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { cashMovements: true } });
+      if (cur.status === InvoiceStatus.CANCELLED) throw new BadRequestException('الفاتورة ملغية بالفعل');
+      if (cur.technicianId) {
         for (const l of inv.lines) {
           if (!l.itemId) continue;
-          await incrementCustody(tx, inv.technicianId, l.itemId, l.qty);
+          await incrementCustody(tx, cur.technicianId, l.itemId, l.qty);
           await recordMovement(tx, {
-            technicianId: inv.technicianId, itemId: l.itemId, type: CustodyMovementType.REVERSE, qty: l.qty,
-            createdById: user.id, invoiceId: id, note: `إلغاء فاتورة #${id}`,
+            technicianId: cur.technicianId, itemId: l.itemId, type: CustodyMovementType.REVERSE, qty: l.qty,
+            createdById: user.id, invoiceId: id, note: `إلغاء فاتورة #${cur.number}`,
           });
         }
       }
-      // إلغاء التحصيل النقدي المرتبط بالفاتورة
+      // الكاش اللي اتحصّل للفاتورة دي عن طريق كل فني
       const byTech = new Map<number, Prisma.Decimal>();
-      for (const c of inv.cashMovements) {
+      for (const c of cur.cashMovements) {
         const sign = c.type === CashMovementType.COLLECT ? 1 : c.type === CashMovementType.REVERSE ? -1 : 0;
         if (!sign) continue;
         byTech.set(c.technicianId, (byTech.get(c.technicianId) ?? new Prisma.Decimal(0)).add(new Prisma.Decimal(c.amount).mul(sign)));
       }
-      for (const [technicianId, amount] of byTech) {
-        if (amount.lte(0)) continue;
-        await tx.cashMovement.create({
-          data: { technicianId, type: CashMovementType.REVERSE, amount, invoiceId: id, createdById: user.id, note: `إلغاء فاتورة #${id}` },
-        });
+      let fromTechs = new Prisma.Decimal(0);
+      for (const [technicianId, collected] of byTech) {
+        if (collected.lte(0)) continue;
+        await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${technicianId} FOR UPDATE`;
+        const rows = await tx.cashMovement.groupBy({ by: ['type'], where: { technicianId }, _sum: { amount: true } });
+        const balance = rows.reduce(
+          (s, r) => s.add(new Prisma.Decimal(r._sum.amount ?? 0).mul(r.type === CashMovementType.COLLECT ? 1 : -1)),
+          new Prisma.Decimal(0),
+        );
+        // اللي لسه في إيد الفني بس هو اللي يترد منه
+        const back = Prisma.Decimal.min(collected, Prisma.Decimal.max(balance, 0));
+        if (back.gt(0)) {
+          await tx.cashMovement.create({
+            data: { technicianId, type: CashMovementType.REVERSE, amount: back, invoiceId: id, createdById: user.id, note: `إلغاء فاتورة #${cur.number}: الفني يرجّع المبلغ للعميل` },
+          });
+          fromTechs = fromTechs.add(back);
+        }
       }
+      const paid = new Prisma.Decimal(cur.paidAmount);
+      const fromAdmin = Prisma.Decimal.max(paid.sub(fromTechs), 0);
+      const refundNote = paid.gt(0)
+        ? `المرتجع للعميل: ${money(fromTechs)} من الفني، و${money(fromAdmin)} من خزنة الإدارة`
+        : null;
+      await tx.invoice.update({
+        where: { id },
+        data: {
+          status: InvoiceStatus.CANCELLED,
+          cancelledAt: new Date(),
+          refundedAmount: fromAdmin,
+          notes: [cur.notes, `سبب الإلغاء: ${reason}`, refundNote].filter(Boolean).join('\n'),
+        },
+      });
+      return { paid, fromTechs, fromAdmin };
     });
     await this.notifications.notifyUsers([inv.customerId, ...(inv.technicianId ? [inv.technicianId] : [])], {
-      title: `تم إلغاء الفاتورة #${id}`,
-      body: reason,
+      title: `تم إلغاء الفاتورة #${inv.number}`,
+      body: refund.paid.gt(0) ? `${reason}. هيرجعلك ${money(refund.paid)}` : reason,
       data: { type: 'invoice', id: String(id) },
     });
     return this.get(user, id);

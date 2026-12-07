@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../lib/api';
 import { isoDate } from '../lib/format';
-import { useAction } from '../lib/hooks';
+import { useAction, useApi } from '../lib/hooks';
 import { ownershipLabel } from '../lib/labels';
-import type { Machine, Ownership } from '../lib/types';
-import { Button, ErrorBox, Field, ImageUpload, Modal, ModalActions } from './ui';
+import type { Machine, Ownership, Paged, User } from '../lib/types';
+import { Button, Combo, ErrorBox, Field, ImageUpload, Modal, ModalActions, DateInput } from './ui';
 
 export interface ContractForm { baseFee: string; baseCopies: string; extraCopyPrice: string; initialCounter: string; startDate: string; endDate: string }
 
@@ -38,8 +38,8 @@ export function OwnershipFields({
   if (ownership === 'WARRANTY') {
     return (
       <div className="grid gap-3 sm:grid-cols-2">
-        <Field label="بداية الضمان"><input type="date" className="input" value={warranty.start} onChange={(e) => setWarranty({ ...warranty, start: e.target.value })} /></Field>
-        <Field label="نهاية الضمان *"><input type="date" className="input" required value={warranty.end} onChange={(e) => setWarranty({ ...warranty, end: e.target.value })} /></Field>
+        <Field label="بداية الضمان"><DateInput value={warranty.start} max={warranty.end || undefined} onChange={(v) => setWarranty({ ...warranty, start: v })} /></Field>
+        <Field label="نهاية الضمان *"><DateInput required value={warranty.end} min={warranty.start || undefined} onChange={(v) => setWarranty({ ...warranty, end: v })} /></Field>
       </div>
     );
   }
@@ -50,8 +50,8 @@ export function OwnershipFields({
         <Field label="عدد النسخ الأساسي *" hint="النسخ اللي المبلغ الثابت بيغطيها"><input type="number" min={0} className="input" required {...c('baseCopies')} /></Field>
         <Field label="سعر النسخة الزيادة (ج.م) *"><input type="number" min={0} step="0.0001" className="input" required {...c('extraCopyPrice')} /></Field>
         <Field label="عداد بداية العقد"><input type="number" min={0} className="input" {...c('initialCounter')} /></Field>
-        <Field label="بداية العقد *"><input type="date" className="input" required {...c('startDate')} /></Field>
-        <Field label="نهاية العقد"><input type="date" className="input" {...c('endDate')} /></Field>
+        <Field label="بداية العقد *"><DateInput required value={contract.startDate} max={contract.endDate || undefined} onChange={(v) => setContract({ ...contract, startDate: v })} /></Field>
+        <Field label="نهاية العقد" hint="لازم تكون بعد البداية"><DateInput value={contract.endDate} min={contract.startDate || undefined} onChange={(v) => setContract({ ...contract, endDate: v })} /></Field>
       </div>
     );
   }
@@ -105,8 +105,17 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
   const [ownership, setOwnership] = useState<Ownership>('OWNED');
   const [contract, setContract] = useState(contractFrom(machine));
   const [warranty, setWarranty] = useState({ start: '', end: '' });
+  // من صفحة الماكينات: المدير بيختار العميل الأول
+  const pickCustomer = !machine && !customerId;
+  const [custQ, setCustQ] = useState('');
+  const [cust, setCust] = useState<{ id: number; name: string; phone?: string | null } | null>(null);
+  const [custErr, setCustErr] = useState(false);
+  const [custSearch, setCustSearch] = useState('');
+  useEffect(() => { const t = setTimeout(() => setCustSearch(custQ.trim()), 300); return () => clearTimeout(t); }, [custQ]);
+  const { data: customers } = useApi<Paged<User>>(open && pickCustomer && !cust && custSearch.length >= 2 ? '/customers' : null, { search: custSearch, pageSize: 6 });
   useEffect(() => {
     if (!open) return;
+    setCust(null); setCustQ(''); setCustErr(false);
     setF({
       brand: machine?.brand ?? '', model: machine?.model ?? '', serialNumber: machine?.serialNumber ?? '',
       location: machine?.location ?? '', notes: machine?.notes ?? '', testSheetUrl: machine?.testSheetUrl ?? '',
@@ -117,7 +126,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
   }, [open, machine]);
 
   const save = useAction(
-    (body: object) => (machine ? api(`/machines/${machine.id}`, { method: 'PATCH', body }) : api('/machines/admin', { body: { ...body, customerId } })),
+    (body: object) => (machine ? api(`/machines/${machine.id}`, { method: 'PATCH', body }) : api<Machine>('/machines/admin', { body: { ...body, customerId: customerId ?? cust?.id } })),
     machine ? 'تم حفظ التعديلات' : 'تمت إضافة الماكينة',
   );
   const set = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value }) });
@@ -128,6 +137,7 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
+          if (pickCustomer && !cust) { setCustErr(true); return; }
           save.mutate(
             {
               ...f,
@@ -141,6 +151,28 @@ export function MachineFormModal({ open, onClose, customerId, machine }: { open:
           );
         }}
       >
+        {pickCustomer && (
+          cust ? (
+            <div className="flex items-center justify-between rounded-lg bg-brand-ice px-3 py-2 text-sm">
+              <span>العميل: <b>{cust.name}</b> <span className="num text-ink-mute" dir="ltr">{cust.phone}</span></span>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setCust(null)}>تغيير</Button>
+            </div>
+          ) : (
+            <Field label="العميل *" error={custErr ? 'اختار العميل من نتايج البحث' : null} hint="ابحث بالاسم أو التليفون. عميل جديد؟ ضيفه من صفحة العملاء الأول">
+              <Combo
+                autoFocus
+                value={custQ}
+                onChange={setCustQ}
+                items={custSearch === custQ.trim() ? customers?.items : undefined}
+                loading={custSearch !== custQ.trim()}
+                onPick={(c) => { setCust(c); setCustErr(false); }}
+                getKey={(c) => c.id}
+                empty="مفيش عميل بالبيانات دي"
+                renderItem={(c) => <div className="text-sm text-ink">{c.name} <span className="num text-xs text-ink-mute" dir="ltr">{c.phone}</span></div>}
+              />
+            </Field>
+          )
+        )}
         <div className="grid gap-3 sm:grid-cols-3">
           <Field label="الماركة"><input className="input" {...set('brand')} /></Field>
           <Field label="الموديل *"><input className="input" required {...set('model')} /></Field>

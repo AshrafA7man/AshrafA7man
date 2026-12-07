@@ -58,8 +58,8 @@ export default function Custody() {
                     <td className="num">{num(t.totalQty)}</td>
                     <td className="num font-medium">{money(t.value)}</td>
                     <td className="whitespace-nowrap">
-                      <Button size="sm" onClick={() => setModal({ mode: 'issue', technicianId: t.id })} disabled={!t.active}>صرف</Button>{' '}
-                      <Button size="sm" variant="secondary" onClick={() => setModal({ mode: 'return', technicianId: t.id })} disabled={!t.totalQty}>مرتجع</Button>
+                      <Button size="sm" onClick={() => setModal({ mode: 'issue', technicianId: t.id })} disabled={!t.active} title={!t.active ? 'حساب الفني موقوف' : undefined}>صرف</Button>{' '}
+                      <Button size="sm" variant="secondary" onClick={() => setModal({ mode: 'return', technicianId: t.id })} disabled={!t.totalQty} title={!t.totalQty ? 'عهدة الفني فاضية' : undefined}>مرتجع</Button>
                     </td>
                   </tr>
                 ))}

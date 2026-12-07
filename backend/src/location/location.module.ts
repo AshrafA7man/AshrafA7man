@@ -15,7 +15,8 @@ class TrailQuery {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(72) hours?: number;
 }
 
-const OPEN = [TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS];
+// نفس تعريف "مفتوح" في صفحة الفنيين: متعيّن + جاري + بانتظار موافقة العميل
+const OPEN = [TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS, TicketStatus.DONE];
 
 /**
  * الموقع المباشر للفني: بيتبعت من تطبيق الفني بس لو المدير فعّل التتبع له،

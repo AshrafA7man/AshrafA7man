@@ -10,7 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   AdminCreateMachineDto, ApproveMachineDto, MachineQuery, NewMachineDto, UpdateMachineDto,
 } from './machine.dto';
-import { assertSerialForOwnership, contractData, initialStatus, isUnderWarranty, machineName, normalizeSerial, validateWarranty } from './machine.helpers';
+import { assertCounterNotBack, assertSerialForOwnership, contractData, initialStatus, isUnderWarranty, machineName, normalizeSerial, validateWarranty } from './machine.helpers';
 import { NewReadingDto } from './reading.dto';
 
 const OWNERSHIP_AR: Record<MachineOwnership, string> = {
@@ -237,10 +237,7 @@ export class MachinesService {
     if (user.role === Role.CUSTOMER && machine.status !== MachineStatus.ACTIVE) {
       throw new BadRequestException('الماكينة لسه مش مفعّلة');
     }
-    const last = await this.prisma.meterReading.findFirst({ where: { machineId }, orderBy: { createdAt: 'desc' } });
-    if (last && dto.counter < last.counter && user.role !== Role.ADMIN) {
-      throw new BadRequestException(`قراءة العداد أقل من آخر قراءة مسجلة (${last.counter})`);
-    }
+    await assertCounterNotBack(this.prisma, machineId, dto.counter);
     if (dto.ticketId) {
       const t = await this.prisma.ticket.findUnique({ where: { id: dto.ticketId } });
       if (!t || t.machineId !== machineId) throw new BadRequestException('البلاغ لا يخص هذه الماكينة');

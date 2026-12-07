@@ -110,6 +110,9 @@ server {
     ${ipv6_listen}
     server_name ${domain};
     client_max_body_size 10m;
+    # منكشفش نسخة nginx ولا تقنيات السيرفر
+    server_tokens off;
+    proxy_hide_header X-Powered-By;
     location / {
         proxy_pass http://127.0.0.1:${api_port};
         proxy_http_version 1.1;

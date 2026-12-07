@@ -4,6 +4,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { MachineOwnership, Role, User } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { LoginLimiter } from './login-limiter';
 import { normalizePhone, PHONE_REGEX } from '../common/phone';
 import { publicUserSelect } from '../common/user-select';
 import { assertSerialForOwnership, initialStatus, normalizeSerial } from '../machines/machine.helpers';
@@ -25,14 +26,20 @@ export class AuthService {
     return this.jwt.sign({ sub: user.id, role: user.role, name: user.name });
   }
 
-  async login(dto: LoginDto) {
+  private limiter = new LoginLimiter();
+
+  async login(dto: LoginDto, ip = 'unknown') {
     const id = dto.identifier.trim();
+    const account = id.includes('@') ? id.toLowerCase() : normalizePhone(id);
+    this.limiter.check(ip, account);
     const user = id.includes('@')
-      ? await this.prisma.user.findUnique({ where: { email: id.toLowerCase() } })
-      : await this.prisma.user.findUnique({ where: { phone: normalizePhone(id) } });
+      ? await this.prisma.user.findUnique({ where: { email: account } })
+      : await this.prisma.user.findUnique({ where: { phone: account } });
     if (!user || !(await bcrypt.compare(dto.password, user.passwordHash))) {
+      this.limiter.fail(ip, account);
       throw new UnauthorizedException('بيانات الدخول غير صحيحة');
     }
+    this.limiter.success(account);
     if (!user.active) throw new UnauthorizedException('الحساب موقوف، تواصل مع الإدارة');
     const profile = await this.me(user.id);
     return { token: this.token(user), user: profile };

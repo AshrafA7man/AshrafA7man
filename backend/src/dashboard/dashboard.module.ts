@@ -1,11 +1,16 @@
 import { Controller, Get, Module, Query } from '@nestjs/common';
-import { CashMovementType, InvoiceStatus, InvoiceType, MachineStatus, Role, TicketStatus } from '@prisma/client';
+import { CashMovementType, InvoiceStatus, InvoiceType, MachineStatus, PaymentMethod, Prisma, Role, TicketStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsDateString, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 class RangeQuery {
   /** عدد الأيام اللي فاتت (افتراضي 30) */
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(365) days?: number;
+}
+
+class FinanceQuery {
+  @IsOptional() @IsDateString({}, { message: 'تاريخ البداية غير صحيح' }) from?: string;
+  @IsOptional() @IsDateString({}, { message: 'تاريخ النهاية غير صحيح' }) to?: string;
 }
 
 /** تاريخ اليوم بتوقيت القاهرة بصيغة yyyy-mm-dd */
@@ -32,8 +37,8 @@ class DashboardController {
         this.prisma.machine.count({ where: { status: MachineStatus.PENDING } }),
         this.prisma.user.count({ where: { role: Role.CUSTOMER } }),
         this.prisma.user.count({ where: { role: Role.TECHNICIAN, active: true } }),
-        this.prisma.invoice.aggregate({ where: { status: InvoiceStatus.UNPAID }, _sum: { total: true }, _count: true }),
-        this.prisma.invoice.aggregate({ where: { status: InvoiceStatus.PAID, paidAt: { gte: startOfMonth } }, _sum: { total: true } }),
+        this.prisma.invoice.aggregate({ where: { status: InvoiceStatus.UNPAID }, _sum: { total: true, paidAmount: true }, _count: true }),
+        this.prisma.payment.aggregate({ where: { paidAt: { gte: startOfMonth } }, _sum: { amount: true } }),
         this.prisma.item.findMany({ where: { active: true, warehouseQty: { lte: 5 } }, orderBy: { warehouseQty: 'asc' }, take: 10 }),
         this.prisma.cashMovement.groupBy({ by: ['type'], _sum: { amount: true } }),
         this.prisma.ticket.findMany({
@@ -57,8 +62,10 @@ class DashboardController {
       pendingMachines,
       customers,
       technicians,
-      unpaidInvoices: { count: unpaid._count, total: Number(unpaid._sum.total ?? 0) },
-      paidThisMonth: Number(monthPaid._sum.total ?? 0),
+      // الباقي على الفواتير اللي لسه متدفعتش بالكامل
+      unpaidInvoices: { count: unpaid._count, total: Number(unpaid._sum.total ?? 0) - Number(unpaid._sum.paidAmount ?? 0) },
+      // كل الدفعات اللي اتسجلت الشهر ده (كاملة أو جزئية)
+      paidThisMonth: Number(monthPaid._sum.amount ?? 0),
       cashWithTechnicians,
       lowStock,
       recentTickets,
@@ -107,7 +114,7 @@ class StatsController {
         _sum: { amount: true },
       }),
       this.prisma.cashMovement.groupBy({ by: ['technicianId', 'type'], where: { technicianId: { in: ids } }, _sum: { amount: true } }),
-      this.prisma.custodyBalance.findMany({ where: { technicianId: { in: ids }, qty: { gt: 0 } }, include: { item: { select: { price: true } } } }),
+      this.prisma.custodyBalance.findMany({ where: { technicianId: { in: ids }, qty: { gt: 0 } }, include: { item: { select: { price: true, cost: true } } } }),
     ]);
     const sign = (t: CashMovementType) => (t === 'COLLECT' ? 1 : -1);
     return techs.map((t) => {
@@ -128,6 +135,95 @@ class StatsController {
         custodyValue: custody.filter((c) => c.technicianId === t.id).reduce((s, c) => s + c.qty * Number(c.item.price), 0),
       };
     });
+  }
+
+  /**
+   * التقرير المالي لفترة: الإيرادات (الفواتير)، التحصيل (الدفعات حسب الطريقة)،
+   * المرتجعات، التكلفة والربح، وأرقام كل فني.
+   */
+  @Get('finance')
+  async finance(@Query() q: FinanceQuery) {
+    const to = q.to ? new Date(q.to) : new Date();
+    if (q.to && q.to.length <= 10) to.setHours(23, 59, 59, 999);
+    const from = q.from ? new Date(q.from) : new Date(to.getFullYear(), to.getMonth(), 1);
+    const invWhere: Prisma.InvoiceWhereInput = { status: { not: InvoiceStatus.CANCELLED }, createdAt: { gte: from, lte: to } };
+    const [invoices, payments, refunds, outstanding, techs] = await Promise.all([
+      this.prisma.invoice.findMany({
+        where: invWhere,
+        select: {
+          id: true, type: true, total: true, discount: true, paidAmount: true, technicianId: true, createdAt: true,
+          lines: { select: { qty: true, unitCost: true } },
+        },
+      }),
+      this.prisma.payment.findMany({
+        where: { paidAt: { gte: from, lte: to } },
+        select: { amount: true, method: true, collectedById: true, paidAt: true, invoice: { select: { status: true } } },
+      }),
+      this.prisma.invoice.aggregate({
+        where: { status: InvoiceStatus.CANCELLED, cancelledAt: { gte: from, lte: to } },
+        _sum: { refundedAmount: true, paidAmount: true },
+        _count: true,
+      }),
+      this.prisma.invoice.aggregate({ where: { status: InvoiceStatus.UNPAID }, _sum: { total: true, paidAmount: true }, _count: true }),
+      this.prisma.user.findMany({ where: { role: Role.TECHNICIAN }, select: { id: true, name: true }, orderBy: { name: 'asc' } }),
+    ]);
+    const n = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0);
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const costOf = (i: (typeof invoices)[number]) => i.lines.reduce((s, l) => s + l.qty * n(l.unitCost), 0);
+
+    const byType = { SERVICE: { count: 0, total: 0 }, RENTAL: { count: 0, total: 0 } } as Record<InvoiceType, { count: number; total: number }>;
+    let revenue = 0, cost = 0, discounts = 0;
+    for (const i of invoices) {
+      byType[i.type].count++;
+      byType[i.type].total += n(i.total);
+      revenue += n(i.total);
+      discounts += n(i.discount);
+      cost += costOf(i);
+    }
+    const byMethod = Object.fromEntries(Object.values(PaymentMethod).map((m) => [m, 0])) as Record<PaymentMethod, number>;
+    let collected = 0;
+    for (const p of payments) { byMethod[p.method] += n(p.amount); collected += n(p.amount); }
+
+    // شهور الفترة
+    const months: { month: string; revenue: number; collected: number; cost: number }[] = [];
+    const key = (d: Date) => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Cairo' }).slice(0, 7);
+    for (let d = new Date(from.getFullYear(), from.getMonth(), 1); d <= to; d = new Date(d.getFullYear(), d.getMonth() + 1, 1)) {
+      months.push({ month: key(new Date(d.getFullYear(), d.getMonth(), 15)), revenue: 0, collected: 0, cost: 0 });
+    }
+    const mIdx = new Map(months.map((m, i) => [m.month, i]));
+    for (const i of invoices) { const k = mIdx.get(key(i.createdAt)); if (k !== undefined) { months[k].revenue += n(i.total); months[k].cost += costOf(i); } }
+    for (const p of payments) { const k = mIdx.get(key(p.paidAt)); if (k !== undefined) months[k].collected += n(p.amount); }
+
+    const technicians = techs.map((t) => {
+      const mine = invoices.filter((i) => i.technicianId === t.id);
+      const total = mine.reduce((s, i) => s + n(i.total), 0);
+      const c = mine.reduce((s, i) => s + costOf(i), 0);
+      return {
+        id: t.id,
+        name: t.name,
+        invoicesCount: mine.length,
+        revenue: r2(total),
+        cost: r2(c),
+        profit: r2(total - c),
+        collected: r2(payments.filter((p) => p.collectedById === t.id).reduce((s, p) => s + n(p.amount), 0)),
+      };
+    }).filter((t) => t.invoicesCount || t.collected);
+
+    return {
+      from, to,
+      invoicesCount: invoices.length,
+      revenue: r2(revenue),
+      discounts: r2(discounts),
+      cost: r2(cost),
+      profit: r2(revenue - cost),
+      byType,
+      collected: r2(collected),
+      byMethod,
+      refunds: { count: refunds._count, fromOffice: r2(n(refunds._sum.refundedAmount)), totalPaidBack: r2(n(refunds._sum.paidAmount)) },
+      outstanding: { count: outstanding._count, total: r2(n(outstanding._sum.total) - n(outstanding._sum.paidAmount)) },
+      months: months.map((m) => ({ ...m, revenue: r2(m.revenue), collected: r2(m.collected), cost: r2(m.cost) })),
+      technicians,
+    };
   }
 
   /** إحصائيات البلاغات خلال فترة */

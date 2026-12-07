@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Badge, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
+import { Plus } from 'lucide-react';
+import { MachineFormModal } from '../components/MachineForms';
+import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
 import { date } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import { machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone } from '../lib/labels';
@@ -9,6 +11,7 @@ import type { Machine, MachineStatus, Ownership, Paged } from '../lib/types';
 export default function Machines() {
   const [params, setParams] = useSearchParams();
   const [page, setPage] = useState(1);
+  const [adding, setAdding] = useState(false);
   const [search, setSearch] = useState('');
   const status = params.get('status') ?? '';
   const ownership = params.get('ownership') ?? '';
@@ -18,7 +21,9 @@ export default function Machines() {
 
   return (
     <>
-      <PageHeader title="الماكينات والطابعات" subtitle="الماكينات المسجلة والموافقة على ماكينات الضمان والإيجار" />
+      <PageHeader title="الماكينات والطابعات" subtitle="الماكينات المسجلة والموافقة على ماكينات الضمان والإيجار"
+        actions={<Button onClick={() => setAdding(true)}><Plus size={16} /> ماكينة جديدة</Button>} />
+      <MachineFormModal open={adding} onClose={() => setAdding(false)} />
       <Card>
         <div className="mb-4 grid gap-2 sm:grid-cols-4">
           <input className="input sm:col-span-2" placeholder="بحث: الشاسيه، الموديل، العميل" value={search} onChange={(e) => setSearch(e.target.value)} />

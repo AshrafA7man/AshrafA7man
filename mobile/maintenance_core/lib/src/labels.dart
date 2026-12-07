@@ -11,6 +11,7 @@ const ticketStatusLabel = {
   'CLOSED': 'مغلق',
   'CANCELLED': 'ملغي',
 };
+const paymentMethodLabel = {'CASH': 'كاش', 'VODAFONE_CASH': 'فودافون كاش', 'INSTAPAY': 'إنستاباي', 'BANK_TRANSFER': 'تحويل بنكي', 'OTHER': 'أخرى'};
 const invoiceStatusLabel = {'UNPAID': 'غير مدفوعة', 'PAID': 'مدفوعة', 'CANCELLED': 'ملغية'};
 const invoiceTypeLabel = {'SERVICE': 'صيانة / حبر', 'RENTAL': 'إيجار'};
 const custodyTypeLabel = {'ISSUE': 'صرف', 'RETURN': 'مرتجع', 'CONSUME': 'خصم بفاتورة', 'REVERSE': 'إرجاع (إلغاء فاتورة)'};

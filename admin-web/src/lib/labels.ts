@@ -32,3 +32,7 @@ export const audienceLabel: Record<Audience, string> = {
 /** نص التصنيف للعرض: لو "أخرى" بيعرض اللي العميل كتبه */
 export const customerTypeText = (t?: CustomerType | null, other?: string | null) =>
   !t ? 'غير محدد' : t === 'OTHER' && other ? `أخرى: ${other}` : customerTypeLabel[t];
+
+export const paymentMethodLabel: Record<string, string> = {
+  CASH: 'كاش', VODAFONE_CASH: 'فودافون كاش / محفظة', INSTAPAY: 'إنستاباي', BANK_TRANSFER: 'تحويل بنكي', OTHER: 'أخرى',
+};

@@ -7,7 +7,7 @@ import { money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import type { User } from '../lib/types';
 
-type TechRow = User & { openTickets: number; cashBalance: number };
+type TechRow = User & { openTickets: number; waitingCustomer?: number; cashBalance: number };
 
 export default function Technicians() {
   const { data, isLoading } = useApi<TechRow[]>('/technicians');
@@ -26,7 +26,7 @@ export default function Technicians() {
                     <td><Link className="font-medium text-primary" to={`/technicians/${t.id}`}>{t.name}</Link></td>
                     <td dir="ltr" className="text-right">{t.email}</td>
                     <td dir="ltr" className="text-right">{t.phone}</td>
-                    <td>{t.openTickets}</td>
+                    <td>{t.openTickets}{!!t.waitingCustomer && <span className="block text-xs text-ink-mute">منها {t.waitingCustomer} بانتظار العميل</span>}</td>
                     <td>{money(t.cashBalance)}</td>
                     <td>
                       {t.active ? <Badge tone="green">نشط</Badge> : <Badge>موقوف</Badge>}

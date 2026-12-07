@@ -90,7 +90,7 @@ export default function CustomerDetail() {
               <tbody>
                 {invoices.items.map((i) => (
                   <tr key={i.id}>
-                    <td><Link className="font-semibold text-primary" to={`/invoices/${i.id}`}>#{i.id}</Link></td>
+                    <td><Link className="font-semibold text-primary" to={`/invoices/${i.id}`}>#{i.number}</Link></td>
                     <td>{invoiceTypeLabel[i.type]}</td>
                     <td>{money(i.total)}</td>
                     <td><Badge tone={invoiceStatusTone[i.status]}>{invoiceStatusLabel[i.status]}</Badge></td>

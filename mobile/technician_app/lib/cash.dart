@@ -36,7 +36,7 @@ class CashScreen extends StatelessWidget {
                     title: Text(cashTypeLabel[c['type']] ?? ''),
                     subtitle: Text([
                       dateTimeFmt(c['createdAt']),
-                      if (c.obj('invoice') != null) 'فاتورة #${c.obj('invoice')!['id']} - ${c.obj('invoice')!.obj('customer')?.str('name') ?? ''}',
+                      if (c.obj('invoice') != null) 'فاتورة #${c.obj('invoice')!['number'] ?? c.obj('invoice')!['id']} - ${c.obj('invoice')!.obj('customer')?.str('name') ?? ''}',
                     ].join('\n')),
                     trailing: Text('${c['type'] == 'COLLECT' ? '+' : '−'}${money(c['amount'])}', style: TextStyle(fontWeight: FontWeight.bold, color: c['type'] == 'COLLECT' ? Colors.green : Colors.red)),
                   ),

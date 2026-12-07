@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useToast } from '../components/ui';
 import { api } from './api';
 
@@ -28,4 +28,13 @@ export function useAction<A = any, R = any>(fn: (args: A) => Promise<R>, success
 
 export function usePage() {
   return useState(1);
+}
+
+/** تنبيه لو فيه عميل تاني بنفس الاسم بالظبط (مش ممنوع، بس يمكن يكون مكرر) */
+export function useSameNameCustomers(name: string, exceptId?: number) {
+  const [q, setQ] = useState('');
+  useEffect(() => { const t = setTimeout(() => setQ(name.trim()), 400); return () => clearTimeout(t); }, [name]);
+  const { data } = useApi<{ items: { id: number; name: string; phone?: string | null }[] }>(q.length >= 3 ? '/customers' : null, { search: q, pageSize: 5 });
+  const norm = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+  return q.length >= 3 ? (data?.items ?? []).filter((c) => c.id !== exceptId && norm(c.name) === norm(q)) : [];
 }

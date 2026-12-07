@@ -1,9 +1,13 @@
+import { Download, Printer } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { downloadCsv } from '../lib/csv';
+import { isoDate } from '../lib/format';
 import { GroupedBarChart, HBarList, InlineBar } from '../components/charts';
-import { Badge, Card, Empty, Loading, PageHeader, StatCard } from '../components/ui';
+import { Badge, Button, Card, DateInput, Empty, Loading, PageHeader, StatCard } from '../components/ui';
 import { money, num } from '../lib/format';
 import { useApi } from '../lib/hooks';
-import { customerTypeLabel, ticketStatusLabel, ticketTypeLabel } from '../lib/labels';
+import { customerTypeLabel, paymentMethodLabel, ticketStatusLabel, ticketTypeLabel } from '../lib/labels';
 import type { CustomerType, TicketStatus, TicketType } from '../lib/types';
 
 const RANGES = [7, 30, 90];
@@ -21,9 +25,9 @@ export default function Reports() {
     <>
       <PageHeader
         title="التقارير"
-        subtitle="أداء الفنيين وحركة البلاغات"
-        actions={
-          <div className="flex rounded-full border border-hairline bg-white p-1">
+        subtitle="أداء الفنيين وحركة البلاغات والأرقام المالية"
+        actions={tab === 'finance' ? null : (
+          <div className="no-print flex rounded-full border border-hairline bg-white p-1">
             {RANGES.map((d) => (
               <button key={d} onClick={() => set('days', String(d))}
                 className={`rounded-full px-3 py-1 text-xs font-medium ${days === d ? 'bg-primary text-white' : 'text-ink-secondary hover:bg-canvas-soft'}`}>
@@ -31,17 +35,17 @@ export default function Reports() {
               </button>
             ))}
           </div>
-        }
+        )}
       />
-      <div className="mb-5 flex gap-1 border-b border-hairline">
-        {[['tickets', 'البلاغات'], ['technicians', 'الفنيين']].map(([k, l]) => (
+      <div className="no-print mb-5 flex gap-1 border-b border-hairline">
+        {[['tickets', 'البلاغات'], ['technicians', 'الفنيين'], ['finance', 'المالية']].map(([k, l]) => (
           <button key={k} onClick={() => set('tab', k)}
             className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-brand text-ink' : 'border-transparent text-ink-mute hover:text-ink'}`}>
             {l}
           </button>
         ))}
       </div>
-      {tab === 'tickets' ? <TicketsReport days={days} /> : <TechniciansReport days={days} />}
+      {tab === 'tickets' ? <TicketsReport days={days} /> : tab === 'finance' ? <FinanceReport /> : <TechniciansReport days={days} />}
     </>
   );
 }
@@ -140,6 +144,128 @@ function TechniciansReport({ days }: { days: number }) {
           </table>
         </div>
       </Card>
+    </div>
+  );
+}
+
+const monthLabel = (ym: string) => new Date(`${ym}-15T12:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' });
+
+/** التقرير المالي: الإيرادات والتحصيل والتكلفة والربح وأرقام كل فني، مع تصدير Excel وطباعة PDF */
+function FinanceReport() {
+  const now = new Date();
+  const [from, setFrom] = useState(isoDate(new Date(now.getFullYear(), now.getMonth(), 1).toISOString()));
+  const [to, setTo] = useState(isoDate(now.toISOString()));
+  const { data, isLoading } = useApi<any>(from && to ? '/dashboard/finance' : null, { from, to });
+  const presets: [string, () => [Date, Date]][] = [
+    ['الشهر ده', () => [new Date(now.getFullYear(), now.getMonth(), 1), now]],
+    ['الشهر اللي فات', () => [new Date(now.getFullYear(), now.getMonth() - 1, 1), new Date(now.getFullYear(), now.getMonth(), 0)]],
+    ['آخر 3 شهور', () => [new Date(now.getFullYear(), now.getMonth() - 2, 1), now]],
+    ['السنة دي', () => [new Date(now.getFullYear(), 0, 1), now]],
+  ];
+  const exportCsv = () => {
+    if (!data) return;
+    const rows: (string | number)[][] = [
+      ['الفترة', `${from} إلى ${to}`],
+      [],
+      ['الإيرادات (إجمالي الفواتير)', data.revenue],
+      ['عدد الفواتير', data.invoicesCount],
+      ['الخصومات', data.discounts],
+      ['تكلفة الأصناف', data.cost],
+      ['الربح (الإيرادات − التكلفة)', data.profit],
+      ['التحصيل (الدفعات)', data.collected],
+      ...Object.entries(data.byMethod as Record<string, number>).map(([k, v]) => [`  ${paymentMethodLabel[k]}`, v]),
+      ['مرتجعات من خزنة الإدارة', data.refunds.fromOffice],
+      ['الباقي على العملاء (كل الفترات)', data.outstanding.total],
+      [],
+      ['الشهر', 'الإيرادات', 'التحصيل', 'التكلفة', 'الربح'],
+      ...data.months.map((m: any) => [monthLabel(m.month), m.revenue, m.collected, m.cost, Math.round((m.revenue - m.cost) * 100) / 100]),
+      [],
+      ['الفني', 'عدد الفواتير', 'الإيرادات', 'التكلفة', 'الربح', 'اللي حصّله'],
+      ...data.technicians.map((t: any) => [t.name, t.invoicesCount, t.revenue, t.cost, t.profit, t.collected]),
+    ];
+    downloadCsv(`تقرير-مالي-${from}-${to}`, ['البند', 'القيمة'], rows);
+  };
+  return (
+    <div className="space-y-4">
+      <Card>
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="block"><span className="label">من</span><DateInput value={from} max={to} onChange={setFrom} className="w-40" /></label>
+          <label className="block"><span className="label">إلى</span><DateInput value={to} min={from} onChange={setTo} className="w-40" /></label>
+          <div className="no-print flex flex-wrap gap-1">
+            {presets.map(([l, f]) => (
+              <button key={l} onClick={() => { const [a, b] = f(); setFrom(isoDate(a.toISOString())); setTo(isoDate(b.toISOString())); }}
+                className="rounded-full border border-hairline px-3 py-1 text-xs text-ink-secondary hover:bg-canvas-soft">{l}</button>
+            ))}
+          </div>
+          <div className="no-print mr-auto flex gap-2">
+            <Button variant="secondary" onClick={exportCsv} disabled={!data}><Download size={15} /> تصدير Excel</Button>
+            <Button variant="secondary" onClick={() => window.print()} disabled={!data}><Printer size={15} /> طباعة / PDF</Button>
+          </div>
+        </div>
+      </Card>
+      {isLoading || !data ? <Loading /> : (
+        <>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            <StatCard label="الإيرادات" value={money(data.revenue)} tone="blue" hint={`${num(data.invoicesCount)} فاتورة (غير الملغية)`} />
+            <StatCard label="التحصيل" value={money(data.collected)} tone="green" hint="الدفعات اللي اتسجلت في الفترة" />
+            <StatCard label="الربح" value={money(data.profit)} tone={data.profit >= 0 ? 'green' : 'red'} hint={`الإيرادات − تكلفة الأصناف (${money(data.cost)})`} />
+            <StatCard label="الباقي على العملاء" value={money(data.outstanding.total)} tone="amber" hint={`${num(data.outstanding.count)} فاتورة، كل الفترات`} />
+          </div>
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card title="التحصيل حسب طريقة الدفع">
+              <HBarList format={(v) => money(v)} rows={Object.entries(data.byMethod as Record<string, number>).filter(([, v]) => v > 0).map(([k, v]) => ({ label: paymentMethodLabel[k], value: v }))} />
+              {data.refunds.count > 0 && (
+                <div className="mt-3 rounded-lg bg-canvas-soft p-3 text-sm text-ink-secondary">
+                  مرتجعات: {num(data.refunds.count)} فاتورة اتلغت بعد الدفع، منها <b>{money(data.refunds.fromOffice)}</b> رجعت للعملاء من خزنة الإدارة.
+                </div>
+              )}
+            </Card>
+            <Card title="الإيرادات حسب النوع">
+              <table className="table-base">
+                <thead><tr><th>النوع</th><th>العدد</th><th>الإجمالي</th></tr></thead>
+                <tbody>
+                  <tr><td>صيانة / حبر</td><td>{num(data.byType.SERVICE.count)}</td><td>{money(data.byType.SERVICE.total)}</td></tr>
+                  <tr><td>إيجار</td><td>{num(data.byType.RENTAL.count)}</td><td>{money(data.byType.RENTAL.total)}</td></tr>
+                  {data.discounts > 0 && <tr><td className="text-ink-mute">الخصومات</td><td /><td className="text-ink-mute">− {money(data.discounts)}</td></tr>}
+                </tbody>
+              </table>
+            </Card>
+          </div>
+          {data.months.length > 1 && (
+            <Card title="شهر بشهر">
+              <GroupedBarChart
+                series={[{ name: 'الإيرادات', color: '#0b9eda' }, { name: 'التحصيل', color: '#1f7a3d' }]}
+                data={data.months.map((m: any) => ({ label: m.month, values: [m.revenue, m.collected] }))}
+                formatLabel={monthLabel}
+              />
+            </Card>
+          )}
+          <Card title="أرقام الفنيين في الفترة">
+            {!data.technicians.length ? <Empty>مفيش فواتير فنيين في الفترة دي</Empty> : (
+              <div className="overflow-x-auto">
+                <table className="table-base">
+                  <thead><tr><th>الفني</th><th>الفواتير</th><th>الإيرادات</th><th>تكلفة الأصناف</th><th>الربح</th><th>اللي حصّله</th></tr></thead>
+                  <tbody>
+                    {data.technicians.map((t: any) => (
+                      <tr key={t.id}>
+                        <td className="font-medium"><Link className="text-primary" to={`/technicians/${t.id}`}>{t.name}</Link></td>
+                        <td className="num">{num(t.invoicesCount)}</td>
+                        <td>{money(t.revenue)}</td>
+                        <td className="text-ink-mute">{money(t.cost)}</td>
+                        <td className={t.profit < 0 ? 'text-danger' : 'font-medium'}>{money(t.profit)}</td>
+                        <td>{money(t.collected)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {data.cost === 0 && data.revenue > 0 && (
+              <p className="mt-3 text-xs text-ink-mute">التكلفة صفر لأن الأصناف لسه ملهاش سعر تكلفة. ضيفه من صفحة المخزن عشان الربح يتحسب صح (بيتطبق على الفواتير الجديدة).</p>
+            )}
+          </Card>
+        </>
+      )}
     </div>
   );
 }

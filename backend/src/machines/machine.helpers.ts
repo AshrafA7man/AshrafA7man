@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Machine, MachineOwnership, MachineStatus } from '@prisma/client';
+import { Machine, MachineOwnership, MachineStatus, Prisma, PrismaClient } from '@prisma/client';
 import { ContractDto } from './machine.dto';
 
 export function normalizeSerial(serial?: string | null): string | null {
@@ -37,6 +37,9 @@ export function isCovered(machine: Pick<Machine, 'ownership' | 'warrantyStart' |
 }
 
 export function contractData(c: ContractDto) {
+  if (c.endDate && new Date(c.endDate) < new Date(c.startDate)) {
+    throw new BadRequestException('تاريخ نهاية العقد قبل تاريخ بدايته');
+  }
   return {
     baseFee: c.baseFee,
     baseCopies: c.baseCopies,
@@ -51,5 +54,25 @@ export function validateWarranty(start?: string | null, end?: string | null) {
   if (!end) throw new BadRequestException('تاريخ نهاية الضمان مطلوب');
   if (start && new Date(start) > new Date(end)) {
     throw new BadRequestException('تاريخ بداية الضمان بعد تاريخ نهايته');
+  }
+}
+
+/** العداد مبيرجعش لورا: لازم يكون >= عداد بداية العقد وآخر قراءة وعداد آخر فاتورة إيجار */
+export async function assertCounterNotBack(prisma: PrismaClient | Prisma.TransactionClient, machineId: number, counter: number) {
+  const [contract, last, lastInvoice] = await Promise.all([
+    prisma.rentalContract.findUnique({ where: { machineId } }),
+    prisma.meterReading.findFirst({ where: { machineId }, orderBy: { createdAt: 'desc' } }),
+    prisma.invoice.findFirst({
+      where: { machineId, type: 'RENTAL', status: { not: 'CANCELLED' }, currentCounter: { not: null } },
+      orderBy: { currentCounter: 'desc' },
+    }),
+  ]);
+  const floors: [number, string][] = [];
+  if (contract) floors.push([contract.initialCounter, 'عداد بداية العقد']);
+  if (last) floors.push([last.counter, 'آخر قراءة مسجلة']);
+  if (lastInvoice?.currentCounter != null) floors.push([lastInvoice.currentCounter, `عداد آخر فاتورة إيجار (#${lastInvoice.number})`]);
+  const floor = floors.sort((a, b) => b[0] - a[0])[0];
+  if (floor && counter < floor[0]) {
+    throw new BadRequestException(`قراءة العداد (${counter}) أقل من ${floor[1]} (${floor[0]})`);
   }
 }

@@ -19,11 +19,13 @@ export default function CustodyModal({
   const { data: balances } = useApi<CustodyBalance[]>(open && mode === 'return' && techId ? `/custody/technicians/${techId}` : null);
   const [lines, setLines] = useState<{ itemId: number; qty: number }[]>([]);
   const [note, setNote] = useState('');
+  const [tried, setTried] = useState(false);
   useEffect(() => {
     if (open) {
       setTechId(technicianId);
       setLines(initialItemId ? [{ itemId: initialItemId, qty: 1 }] : []);
       setNote('');
+      setTried(false);
     }
   }, [open, technicianId, initialItemId]);
   const act = useAction((body: object) => api(`/custody/${mode}`, { body }), mode === 'issue' ? 'تم الصرف وإرسال إشعار للفني' : 'تم تسجيل المرتجع');
@@ -39,7 +41,7 @@ export default function CustodyModal({
     <Modal open={open} onClose={onClose} title={mode === 'issue' ? 'صرف عهدة لفني' : 'مرتجع عهدة للمخزن'}>
       <div className="space-y-4">
         {!technicianId && (
-          <Field label="الفني">
+          <Field label="الفني *" error={tried && !techId ? 'اختار الفني' : null}>
             <select className="input" value={techId ?? ''} onChange={(e) => { setTechId(e.target.value ? Number(e.target.value) : undefined); if (mode === 'return') setLines([]); }}>
               <option value="">اختار الفني...</option>
               {techs?.filter((t) => t.active).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
@@ -54,7 +56,7 @@ export default function CustodyModal({
             ) : 'عهدة الفني ده فاضية.'}
           </div>
         ) : (
-          <Field label="الأصناف">
+          <Field label="الأصناف *" error={tried && !lines.length ? 'ضيف صنف واحد على الأقل' : null} hint={mode === 'return' && !techId ? 'اختار الفني الأول عشان تظهر عهدته' : undefined}>
             <select className="input" value="" disabled={mode === 'return' && !techId} onChange={(e) => {
               const id = Number(e.target.value);
               if (id && !lines.some((l) => l.itemId === id)) setLines([...lines, { itemId: id, qty: 1 }]);
@@ -77,7 +79,7 @@ export default function CustodyModal({
                   <span className="flex-1 text-sm">{o?.name ?? 'صنف غير متاح'}</span>
                   <input type="number" className={`input w-24 ${over ? 'border-danger' : ''}`} min={1} max={o?.available} value={l.qty}
                     onChange={(e) => setLines(lines.map((x, j) => (j === i ? { ...x, qty: Math.max(1, Number(e.target.value)) } : x)))} />
-                  <span className="num w-20 text-xs text-ink-mute">من {num(o?.available ?? 0)} {o?.unit}</span>
+                  <span className={`num w-24 text-xs ${over ? 'font-medium text-danger' : 'text-ink-mute'}`}>{over ? `المتاح ${num(o?.available ?? 0)} بس` : `من ${num(o?.available ?? 0)} ${o?.unit}`}</span>
                   <button className="rounded-full px-2 text-danger hover:bg-danger/10" onClick={() => setLines(lines.filter((_, j) => j !== i))} aria-label="إزالة">✕</button>
                 </div>
               );
@@ -89,7 +91,12 @@ export default function CustodyModal({
         <ErrorBox error={act.error} />
         <ModalActions>
           <Button variant="secondary" onClick={onClose}>إلغاء</Button>
-          <Button disabled={!techId || !lines.length || invalid} loading={act.isPending} onClick={() => act.mutate({ technicianId: techId, lines, note: note || undefined }, { onSuccess: onClose })}>
+          {tried && (!techId || !lines.length || invalid) && <span className="ml-auto self-center text-xs font-medium text-danger">{invalid ? 'في كمية أكبر من المتاح' : 'كمّل البيانات المعلّمة بالأحمر'}</span>}
+          <Button loading={act.isPending} onClick={() => {
+            setTried(true);
+            if (!techId || !lines.length || invalid) return;
+            act.mutate({ technicianId: techId, lines, note: note || undefined }, { onSuccess: onClose });
+          }}>
             {mode === 'issue' ? 'صرف للفني' : 'تسجيل المرتجع'}
           </Button>
         </ModalActions>

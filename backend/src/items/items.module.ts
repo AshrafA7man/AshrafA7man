@@ -13,7 +13,8 @@ class CreateItemDto {
   @IsOptional() @IsString() sku?: string;
   @IsOptional() @IsEnum(ItemKind) kind?: ItemKind;
   @IsOptional() @IsString() unit?: string;
-  @Type(() => Number) @IsNumber() @Min(0) price!: number;
+  @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر البيع لازم يكون صفر أو أكتر' }) price!: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر التكلفة لازم يكون صفر أو أكتر' }) cost?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) warehouseQty?: number;
 }
 
@@ -23,6 +24,7 @@ class UpdateItemDto {
   @IsOptional() @IsEnum(ItemKind) kind?: ItemKind;
   @IsOptional() @IsString() unit?: string;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0) price?: number;
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0) cost?: number;
   @IsOptional() @IsBoolean() active?: boolean;
 }
 

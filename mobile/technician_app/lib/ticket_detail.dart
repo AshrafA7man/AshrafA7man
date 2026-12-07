@@ -84,7 +84,7 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
                 for (final inv in invoices)
                   ListTile(
                     contentPadding: EdgeInsets.zero,
-                    title: Text('فاتورة #${inv['id']}'),
+                    title: Text('فاتورة #${inv['number'] ?? inv['id']}'),
                     subtitle: Text(dateTimeFmt(inv['createdAt'])),
                     trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Text(money(inv['total']), style: const TextStyle(fontWeight: FontWeight.bold)),

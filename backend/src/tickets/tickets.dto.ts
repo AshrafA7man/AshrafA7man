@@ -1,7 +1,6 @@
-import { Transform } from 'class-transformer';
-import { Type } from 'class-transformer';
-import { IsArray, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
-import { TicketStatus, TicketType } from '@prisma/client';
+import { Transform, Type } from 'class-transformer';
+import { IsArray, IsEnum, IsInt, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
+import { CustomerType, TicketStatus, TicketType } from '@prisma/client';
 
 export class CreateTicketDto {
   @IsEnum(TicketType, { message: 'نوع الطلب غير صحيح' })
@@ -69,4 +68,29 @@ export class TicketQuery {
   @IsOptional() @IsString() search?: string;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) pageSize?: number;
+}
+
+export class QuickCustomerDto {
+  @IsString() @MinLength(2, { message: 'اسم العميل مطلوب' }) name!: string;
+  @IsString() phone!: string;
+  @IsOptional() @IsEnum(CustomerType) customerType?: CustomerType;
+  @IsOptional() @IsString() customerTypeOther?: string;
+  @IsOptional() @IsString() address?: string;
+}
+
+export class QuickMachineDto {
+  @IsOptional() @IsString() brand?: string;
+  @IsString() @MinLength(1, { message: 'الموديل مطلوب' }) model!: string;
+  @IsOptional() @IsString() serialNumber?: string;
+}
+
+/** المدير: بلاغ مع عميل و/أو ماكينة جديدة في عملية واحدة */
+export class QuickTicketDto {
+  @IsEnum(TicketType, { message: 'نوع الطلب غير صحيح' }) type!: TicketType;
+  @IsString() @MinLength(2, { message: 'وصف المشكلة مطلوب' }) description!: string;
+  @IsOptional() @Type(() => Number) @IsInt() technicianId?: number;
+  /** عميل موجود، أو newCustomer */
+  @IsOptional() @Type(() => Number) @IsInt() customerId?: number;
+  @IsOptional() @ValidateNested() @Type(() => QuickCustomerDto) newCustomer?: QuickCustomerDto;
+  @ValidateNested() @Type(() => QuickMachineDto) newMachine!: QuickMachineDto;
 }

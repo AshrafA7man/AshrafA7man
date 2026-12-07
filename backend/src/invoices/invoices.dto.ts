@@ -2,7 +2,7 @@ import { Type } from 'class-transformer';
 import {
   ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, ValidateNested,
 } from 'class-validator';
-import { InvoiceStatus, InvoiceType } from '@prisma/client';
+import { InvoiceStatus, InvoiceType, PaymentMethod } from '@prisma/client';
 
 export class ServiceLineDto {
   /** صنف من العهدة. لو فاضي يبقى بند خدمة (مصنعية / زيارة) */
@@ -38,9 +38,20 @@ export class CreateServiceInvoiceDto {
   @IsOptional() @IsString()
   notes?: string;
 
-  /** الفني حصّل المبلغ كاش وقت عمل الفاتورة */
+  /** المدير: العميل دفع وقت عمل الفاتورة */
   @IsOptional() @IsBoolean()
   collectNow?: boolean;
+
+  /** المدير أكّد إن الدفع اتعمل قبل موافقة العميل من التطبيق */
+  @IsOptional() @IsBoolean()
+  confirmUnapproved?: boolean;
+
+  /** الفلوس وصلت الإدارة مباشرة (مش مع الفني) */
+  @IsOptional() @IsBoolean()
+  paidToOffice?: boolean;
+
+  @IsOptional() @IsEnum(PaymentMethod, { message: 'طريقة الدفع غير صحيحة' })
+  method?: PaymentMethod;
 }
 
 export class ExtraLineDto {
@@ -87,9 +98,23 @@ export class RentalPreviewQuery {
 }
 
 export class PayDto {
+  /** لو فاضي = الباقي كله */
+  @IsOptional() @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }, { message: 'المبلغ غير صحيح' }) @Min(0.01, { message: 'المبلغ لازم يكون أكبر من صفر' })
+  amount?: number;
+
+  @IsOptional() @IsEnum(PaymentMethod, { message: 'طريقة الدفع غير صحيحة' })
+  method?: PaymentMethod;
+
+  @IsOptional() @IsDateString({}, { message: 'تاريخ الدفع غير صحيح' })
+  paidAt?: string;
+
   /** للمدير: لو الفلوس اتحصّلت عن طريق فني، تتسجل في عهدته النقدية */
   @IsOptional() @Type(() => Number) @IsInt()
   collectedByTechnicianId?: number;
+
+  /** المدير أكّد إن الدفع اتعمل قبل موافقة العميل من التطبيق */
+  @IsOptional() @IsBoolean()
+  confirmUnapproved?: boolean;
 
   @IsOptional() @IsString()
   note?: string;

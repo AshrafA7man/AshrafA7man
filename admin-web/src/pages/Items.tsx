@@ -31,7 +31,7 @@ export default function Items() {
         {isLoading ? <Loading /> : !data?.length ? <Empty /> : (
           <div className="overflow-x-auto">
             <table className="table-base">
-              <thead><tr><th>الصنف</th><th>الكود</th><th>النوع</th><th>السعر</th><th>في المخزن</th><th>في عهدة الفنيين</th><th /></tr></thead>
+              <thead><tr><th>الصنف</th><th>الكود</th><th>النوع</th><th>سعر البيع</th><th>التكلفة</th><th>في المخزن</th><th>في عهدة الفنيين</th><th /></tr></thead>
               <tbody>
                 {data.map((i) => (
                   <tr key={i.id} className={i.active ? '' : 'opacity-50'}>
@@ -39,10 +39,11 @@ export default function Items() {
                     <td dir="ltr" className="text-right text-xs">{i.sku}</td>
                     <td>{itemKindLabel[i.kind]}</td>
                     <td>{money(i.price)}</td>
+                    <td className="text-ink-mute">{Number(i.cost ?? 0) > 0 ? money(i.cost!) : '—'}</td>
                     <td><Badge tone={i.warehouseQty === 0 ? 'red' : i.warehouseQty <= 5 ? 'amber' : 'green'}>{num(i.warehouseQty)} {i.unit}</Badge></td>
                     <td>{num(i.inCustodyQty)}</td>
                     <td className="whitespace-nowrap">
-                      <Button size="sm" onClick={() => setIssue(i)} disabled={!i.active || i.warehouseQty <= 0}>صرف لفني</Button>{' '}
+                      <Button size="sm" onClick={() => setIssue(i)} disabled={!i.active || i.warehouseQty <= 0} title={!i.active ? 'الصنف موقوف' : i.warehouseQty <= 0 ? 'رصيد المخزن صفر' : undefined}>صرف لفني</Button>{' '}
                       <Button size="sm" variant="secondary" onClick={() => setStock(i)}>رصيد</Button>{' '}
                       <Button size="sm" variant="ghost" onClick={() => setEditing(i)}>تعديل</Button>
                     </td>
@@ -61,11 +62,11 @@ export default function Items() {
 }
 
 function ItemModal({ open, onClose, item }: { open: boolean; onClose: () => void; item?: Item }) {
-  const [f, setF] = useState({ name: '', sku: '', kind: 'PART' as ItemKind, unit: 'قطعة', price: '', warehouseQty: '0', active: true });
+  const [f, setF] = useState({ name: '', sku: '', kind: 'PART' as ItemKind, unit: 'قطعة', price: '', cost: '', warehouseQty: '0', active: true });
   useEffect(() => {
     if (open) setF({
       name: item?.name ?? '', sku: item?.sku ?? '', kind: item?.kind ?? 'PART', unit: item?.unit ?? 'قطعة',
-      price: item ? String(Number(item.price)) : '', warehouseQty: '0', active: item?.active ?? true,
+      price: item ? String(Number(item.price)) : '', cost: item ? String(Number(item.cost ?? 0)) : '', warehouseQty: '0', active: item?.active ?? true,
     });
   }, [open, item]);
   const save = useAction(
@@ -76,7 +77,7 @@ function ItemModal({ open, onClose, item }: { open: boolean; onClose: () => void
     <Modal open={open} onClose={onClose} title={item ? 'تعديل صنف' : 'صنف جديد'}>
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
-        const body: any = { name: f.name, sku: f.sku || undefined, kind: f.kind, unit: f.unit, price: Number(f.price) };
+        const body: any = { name: f.name, sku: f.sku || undefined, kind: f.kind, unit: f.unit, price: Number(f.price), cost: Number(f.cost) || 0 };
         if (item) body.active = f.active; else body.warehouseQty = Number(f.warehouseQty);
         save.mutate(body, { onSuccess: onClose });
       }}>
@@ -90,6 +91,9 @@ function ItemModal({ open, onClose, item }: { open: boolean; onClose: () => void
           </Field>
           <Field label="الوحدة"><input className="input" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
           <Field label="سعر البيع *"><input className="input" type="number" min={0} step="0.01" required value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+          <Field label="سعر التكلفة" hint={Number(f.price) > 0 && f.cost !== '' ? `الربح في الوحدة ${money(Number(f.price) - Number(f.cost))}` : 'بيستخدم في حساب الربح في التقارير'}>
+            <input className="input" type="number" min={0} step="0.01" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />
+          </Field>
           {!item && <Field label="الكمية الافتتاحية"><input className="input" type="number" min={0} value={f.warehouseQty} onChange={(e) => setF({ ...f, warehouseQty: e.target.value })} /></Field>}
         </div>
         {item && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> الصنف نشط</label>}

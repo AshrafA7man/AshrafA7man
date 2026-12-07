@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../api.dart';
 import '../format.dart';
 import '../labels.dart';
+import '../theme.dart';
 import '../widgets.dart';
 
 /// قائمة الفواتير (العميل بيشوف فواتيره، والفني بيشوف الفواتير اللي عملها)
@@ -50,13 +51,13 @@ class InvoiceTile extends StatelessWidget {
     return Card(
       child: ListTile(
         onTap: onTap,
-        title: Text('فاتورة ${invoiceTypeLabel[inv['type']]} #${inv['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text('فاتورة ${invoiceTypeLabel[inv['type']]} #${inv['number'] ?? inv['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text([if (m != null) m.str('serialNumber').isEmpty ? m.str('model') : '${m.str('model')} (${m.str('serialNumber')})', dateFmt(inv['createdAt'])].join('\n')),
         isThreeLine: m != null,
         trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(money(inv['total']), style: const TextStyle(fontWeight: FontWeight.bold)),
           const SizedBox(height: 4),
-          StatusChip(invoiceStatusLabel[inv['status']] ?? '', invoiceStatusColor[inv['status']] ?? Colors.grey),
+          invoiceStatusChip(inv),
         ]),
       ),
     );
@@ -72,7 +73,7 @@ class InvoiceDetailScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('فاتورة #$id')),
+        appBar: AppBar(title: const Text('الفاتورة')),
         body: AsyncView<Json>(
           load: () async => await Api.instance.get('/invoices/$id') as Json,
           builder: (context, inv, reload) {
@@ -81,8 +82,8 @@ class InvoiceDetailScreen extends StatelessWidget {
             final rental = inv['type'] == 'RENTAL';
             return ListView(padding: const EdgeInsets.all(12), children: [
               SectionCard(
-                title: 'فاتورة ${invoiceTypeLabel[inv['type']]}',
-                trailing: StatusChip(invoiceStatusLabel[inv['status']] ?? '', invoiceStatusColor[inv['status']] ?? Colors.grey),
+                title: 'فاتورة ${invoiceTypeLabel[inv['type']]} #${inv['number'] ?? inv['id']}',
+                trailing: invoiceStatusChip(inv),
                 children: [
                   InfoRow('العميل', inv.obj('customer')?.str('name') ?? ''),
                   if (m != null) InfoRow('الماكينة', [m.str('model'), if (m.str('serialNumber').isNotEmpty) m.str('serialNumber')].join(' - ')),
@@ -122,13 +123,28 @@ class InvoiceDetailScreen extends StatelessWidget {
                   _TotalRow('الخصم', '- ${money(inv['discount'])}'),
                 ],
                 _TotalRow('الإجمالي', money(inv['total']), bold: true),
-                if (inv['paidAt'] != null) Text('تم الدفع ${dateTimeFmt(inv['paidAt'])}', style: const TextStyle(color: Colors.green, fontSize: 12)),
+                if (inv.numOf('paidAmount') > 0 && inv['status'] != 'CANCELLED') _TotalRow('المدفوع', money(inv['paidAmount'])),
+                if (_remaining(inv) > 0 && inv.numOf('paidAmount') > 0 && inv['status'] == 'UNPAID') _TotalRow('الباقي', money(_remaining(inv)), bold: true),
+                if (inv['paidAt'] != null) Text('تم الدفع بالكامل ${dateTimeFmt(inv['paidAt'])}', style: const TextStyle(color: Colors.green, fontSize: 12)),
               ]),
+              if (inv.list('payments').isNotEmpty) ...[
+                const SizedBox(height: 10),
+                SectionCard(title: 'الدفعات', children: [
+                  for (final p in inv.list('payments'))
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(children: [
+                        Expanded(child: Text('${dateFmt(p['paidAt'])} · ${paymentMethodLabel[p['method']] ?? ''}${p.obj('collectedBy') != null ? ' · ${p.obj('collectedBy')!.str('name')}' : ''}', style: const TextStyle(fontSize: 13))),
+                        Text(money(p['amount']), style: const TextStyle(fontWeight: FontWeight.w600)),
+                      ]),
+                    ),
+                ]),
+              ],
               if (inv.str('notes').isNotEmpty) ...[
                 const SizedBox(height: 10),
                 SectionCard(title: 'ملاحظات', children: [Text(inv.str('notes'))]),
               ],
-              if (canCollect && inv['status'] == 'UNPAID' && inv['customerApprovedAt'] == null && inv['type'] == 'SERVICE') ...[
+              if (canCollect && inv['status'] == 'UNPAID' && inv['customerApprovedAt'] == null && inv['type'] == 'SERVICE' && inv.numOf('paidAmount') == 0) ...[
                 const SizedBox(height: 16),
                 Card(
                   color: Colors.orange.shade50,
@@ -156,7 +172,7 @@ class InvoiceDetailScreen extends StatelessWidget {
                 const SizedBox(height: 16),
                 FilledButton.icon(
                   icon: const Icon(Icons.payments),
-                  label: Text('تم تحصيل ${money(inv['total'])} كاش'),
+                  label: Text('تم تحصيل ${money(_remaining(inv))}'),
                   onPressed: () async {
                     if (!await confirmDialog(context, 'تأكيد التحصيل', 'المبلغ هيتسجل في عهدتك النقدية لحد ما تسلّمه للإدارة.')) return;
                     if (!context.mounted) return;
@@ -183,4 +199,14 @@ class _TotalRow extends StatelessWidget {
       child: Row(children: [Expanded(child: Text(label, style: s)), Text(value, style: s)]),
     );
   }
+}
+
+double _remaining(Json inv) => (inv.numOf('total') - inv.numOf('paidAmount')).clamp(0, double.infinity).toDouble();
+
+/// حالة الفاتورة، مع "مدفوعة جزئياً" لو اتدفع منها جزء
+Widget invoiceStatusChip(Json inv) {
+  final partial = inv['status'] == 'UNPAID' && inv.numOf('paidAmount') > 0;
+  return partial
+      ? const StatusChip('مدفوعة جزئياً', Brand.primary)
+      : StatusChip(invoiceStatusLabel[inv['status']] ?? '', invoiceStatusColor[inv['status']] ?? Colors.grey);
 }

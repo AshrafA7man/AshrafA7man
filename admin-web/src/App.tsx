@@ -1,4 +1,4 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Route, Routes } from 'react-router-dom';
 import Layout from './components/Layout';
 import { Loading } from './components/ui';
 import { useAuth } from './lib/auth';
@@ -14,6 +14,7 @@ import Items from './pages/Items';
 import LiveMap from './pages/LiveMap';
 import Login from './pages/Login';
 import MachineDetail from './pages/MachineDetail';
+import NotFound from './pages/NotFound';
 import Machines from './pages/Machines';
 import RentalBilling from './pages/RentalBilling';
 import Reports from './pages/Reports';
@@ -47,7 +48,7 @@ export default function App() {
         <Route path="/reports" element={<Reports />} />
         <Route path="/broadcast" element={<Broadcast />} />
         <Route path="/map" element={<LiveMap />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route path="*" element={<NotFound />} />
       </Routes>
     </Layout>
   );

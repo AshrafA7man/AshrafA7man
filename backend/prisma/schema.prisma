@@ -22,7 +22,7 @@ enum CustomerType {
   INDIVIDUAL // فردي
   GOVERNMENT // حكومي
   COMMERCIAL // تجاري
-  OTHER      // أخرى (بيكتب التصنيف)
+  OTHER // أخرى (بيكتب التصنيف)
 }
 
 /// جمهور الإشعار اللي بيبعته المدير
@@ -34,13 +34,13 @@ enum NotificationAudience {
 }
 
 enum MachineOwnership {
-  OWNED    // ملك العميل (اشتراها من برة) - صيانة بفلوس
+  OWNED // ملك العميل (اشتراها من برة) - صيانة بفلوس
   WARRANTY // اشتراها من الشركة وفي الضمان
-  RENTAL   // إيجار
+  RENTAL // إيجار
 }
 
 enum MachineStatus {
-  PENDING  // قيد مراجعة المدير (ضمان أو إيجار)
+  PENDING // قيد مراجعة المدير (ضمان أو إيجار)
   ACTIVE
   REJECTED
   INACTIVE
@@ -48,34 +48,34 @@ enum MachineStatus {
 
 enum TicketType {
   MAINTENANCE // صيانة
-  INK         // حبر
+  INK // حبر
 }
 
 enum TicketStatus {
-  NEW         // جديد - لم يتم التعيين
-  ASSIGNED    // تم التعيين لفني
+  NEW // جديد - لم يتم التعيين
+  ASSIGNED // تم التعيين لفني
   IN_PROGRESS // جاري العمل
-  DONE        // الفني أنهى العمل - في انتظار تأكيد العميل
-  CLOSED      // مغلق (العميل أكد أو المدير أغلق يدوياً)
-  CANCELLED   // ملغي
+  DONE // الفني أنهى العمل - في انتظار تأكيد العميل
+  CLOSED // مغلق (العميل أكد أو المدير أغلق يدوياً)
+  CANCELLED // ملغي
 }
 
 enum ItemKind {
-  PART  // قطعة غيار
-  INK   // حبر
+  PART // قطعة غيار
+  INK // حبر
   OTHER
 }
 
 enum CustodyMovementType {
-  ISSUE   // صرف من المخزن لعهدة الفني
-  RETURN  // مرتجع من العهدة للمخزن
+  ISSUE // صرف من المخزن لعهدة الفني
+  RETURN // مرتجع من العهدة للمخزن
   CONSUME // خصم بسبب بند في فاتورة
   REVERSE // إرجاع للعهدة بسبب إلغاء فاتورة
 }
 
 enum InvoiceType {
   SERVICE // صيانة أو حبر (يعملها الفني)
-  RENTAL  // إيجار (يعملها المدير)
+  RENTAL // إيجار (يعملها المدير)
 }
 
 enum InvoiceStatus {
@@ -84,76 +84,86 @@ enum InvoiceStatus {
   CANCELLED
 }
 
+enum PaymentMethod {
+  CASH // كاش
+  VODAFONE_CASH // فودافون كاش / محفظة
+  INSTAPAY // إنستاباي
+  BANK_TRANSFER // تحويل بنكي
+  OTHER
+}
+
 enum CashMovementType {
-  COLLECT  // الفني حصّل من العميل
+  COLLECT // الفني حصّل من العميل
   HANDOVER // الفني سلّم للإدارة
-  REVERSE  // إلغاء تحصيل بسبب إلغاء فاتورة
+  REVERSE // إلغاء تحصيل بسبب إلغاء فاتورة
 }
 
 model User {
-  id                 Int      @id @default(autoincrement())
+  id                 Int           @id @default(autoincrement())
   role               Role
   name               String
-  email              String?  @unique
-  phone              String?  @unique
+  email              String?       @unique
+  phone              String?       @unique
   passwordHash       String
-  mustChangePassword Boolean  @default(false)
-  active             Boolean  @default(true)
+  mustChangePassword Boolean       @default(false)
+  active             Boolean       @default(true)
   address            String?
   companyName        String?
   customerType       CustomerType?
   customerTypeOther  String?
   /// تتبع الموقع المباشر للفني (المدير بيفعّله لفني معين)
-  trackLocation      Boolean   @default(false)
+  trackLocation      Boolean       @default(false)
   lastLat            Float?
   lastLng            Float?
   lastAccuracy       Float?
   lastLocationAt     DateTime?
-  createdAt          DateTime @default(now())
-  updatedAt          DateTime @updatedAt
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
 
-  machines          Machine[]          @relation("CustomerMachines")
-  customerTickets   Ticket[]           @relation("CustomerTickets")
-  technicianTickets Ticket[]           @relation("TechnicianTickets")
-  createdTickets    Ticket[]           @relation("CreatedTickets")
-  ticketEvents      TicketEvent[]
-  meterReadings     MeterReading[]
-  custodyBalances   CustodyBalance[]
-  custodyMovements  CustodyMovement[]  @relation("TechnicianCustody")
-  createdCustody    CustodyMovement[]  @relation("CustodyCreatedBy")
-  customerInvoices  Invoice[]          @relation("CustomerInvoices")
+  machines           Machine[]         @relation("CustomerMachines")
+  customerTickets    Ticket[]          @relation("CustomerTickets")
+  technicianTickets  Ticket[]          @relation("TechnicianTickets")
+  createdTickets     Ticket[]          @relation("CreatedTickets")
+  ticketEvents       TicketEvent[]
+  meterReadings      MeterReading[]
+  custodyBalances    CustodyBalance[]
+  custodyMovements   CustodyMovement[] @relation("TechnicianCustody")
+  createdCustody     CustodyMovement[] @relation("CustodyCreatedBy")
+  customerInvoices   Invoice[]         @relation("CustomerInvoices")
   technicianInvoices Invoice[]         @relation("TechnicianInvoices")
-  createdInvoices   Invoice[]          @relation("InvoiceCreatedBy")
-  cashMovements     CashMovement[]     @relation("TechnicianCash")
-  createdCash       CashMovement[]     @relation("CashCreatedBy")
-  notifications     Notification[]
-  deviceTokens      DeviceToken[]
-  broadcasts        Broadcast[]
-  locationPoints    LocationPoint[]
+  createdInvoices    Invoice[]         @relation("InvoiceCreatedBy")
+  cashMovements      CashMovement[]    @relation("TechnicianCash")
+  collectedPayments  Payment[]         @relation("PaymentCollector")
+  createdPayments    Payment[]         @relation("PaymentCreatedBy")
+  createdCash        CashMovement[]    @relation("CashCreatedBy")
+  notifications      Notification[]
+  deviceTokens       DeviceToken[]
+  broadcasts         Broadcast[]
+  locationPoints     LocationPoint[]
 }
 
 model Machine {
-  id             Int              @id @default(autoincrement())
-  customerId     Int
-  customer       User             @relation("CustomerMachines", fields: [customerId], references: [id])
-  brand          String?
-  model          String
-  serialNumber   String?          @unique // رقم الشاسيه (اختياري للماكينات الملك)
-  ownership      MachineOwnership
-  status         MachineStatus    @default(PENDING)
-  rejectReason   String?
-  warrantyStart  DateTime?
-  warrantyEnd    DateTime?
-  location       String?
-  notes          String?
-  testSheetUrl   String? // صورة ورقة التست عند التسجيل
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  id            Int              @id @default(autoincrement())
+  customerId    Int
+  customer      User             @relation("CustomerMachines", fields: [customerId], references: [id])
+  brand         String?
+  model         String
+  serialNumber  String?          @unique // رقم الشاسيه (اختياري للماكينات الملك)
+  ownership     MachineOwnership
+  status        MachineStatus    @default(PENDING)
+  rejectReason  String?
+  warrantyStart DateTime?
+  warrantyEnd   DateTime?
+  location      String?
+  notes         String?
+  testSheetUrl  String? // صورة ورقة التست عند التسجيل
+  createdAt     DateTime         @default(now())
+  updatedAt     DateTime         @updatedAt
 
-  contract       RentalContract?
-  tickets        Ticket[]
-  meterReadings  MeterReading[]
-  invoices       Invoice[]
+  contract      RentalContract?
+  tickets       Ticket[]
+  meterReadings MeterReading[]
+  invoices      Invoice[]
 }
 
 /// عقد إيجار: مبلغ ثابت يغطي عدد نسخ أساسي + سعر لكل نسخة زيادة
@@ -240,6 +250,8 @@ model Item {
   kind         ItemKind @default(PART)
   unit         String   @default("قطعة")
   price        Decimal  @db.Decimal(12, 2)
+  /// سعر التكلفة (لحساب الربح)
+  cost         Decimal  @default(0) @db.Decimal(12, 2)
   warehouseQty Int      @default(0)
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
@@ -280,23 +292,29 @@ model CustodyMovement {
 }
 
 model Invoice {
-  id           Int           @id @default(autoincrement())
-  type         InvoiceType
-  status       InvoiceStatus @default(UNPAID)
-  customerId   Int
-  customer     User          @relation("CustomerInvoices", fields: [customerId], references: [id])
-  machineId    Int?
-  machine      Machine?      @relation(fields: [machineId], references: [id])
-  ticketId     Int?
-  ticket       Ticket?       @relation(fields: [ticketId], references: [id])
-  technicianId Int?
-  technician   User?         @relation("TechnicianInvoices", fields: [technicianId], references: [id])
-  createdById  Int
-  createdBy    User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
-  subtotal     Decimal       @db.Decimal(12, 2)
-  discount     Decimal       @default(0) @db.Decimal(12, 2)
-  total        Decimal       @db.Decimal(12, 2)
-  notes        String?
+  id             Int           @id @default(autoincrement())
+  /// رقم الفاتورة المتسلسل من غير فجوات (بيتاخد جوه نفس الـ transaction)
+  number         Int           @unique
+  type           InvoiceType
+  status         InvoiceStatus @default(UNPAID)
+  customerId     Int
+  customer       User          @relation("CustomerInvoices", fields: [customerId], references: [id])
+  machineId      Int?
+  machine        Machine?      @relation(fields: [machineId], references: [id])
+  ticketId       Int?
+  ticket         Ticket?       @relation(fields: [ticketId], references: [id])
+  technicianId   Int?
+  technician     User?         @relation("TechnicianInvoices", fields: [technicianId], references: [id])
+  createdById    Int
+  createdBy      User          @relation("InvoiceCreatedBy", fields: [createdById], references: [id])
+  subtotal       Decimal       @db.Decimal(12, 2)
+  discount       Decimal       @default(0) @db.Decimal(12, 2)
+  total          Decimal       @db.Decimal(12, 2)
+  /// مجموع الدفعات (الدفع الجزئي)
+  paidAmount     Decimal       @default(0) @db.Decimal(12, 2)
+  /// عند إلغاء فاتورة مدفوعة: المبلغ اللي رجع للعميل من خزنة الإدارة
+  refundedAmount Decimal       @default(0) @db.Decimal(12, 2)
+  notes          String?
 
   // بيانات فاتورة الإيجار
   periodStart     DateTime?
@@ -306,19 +324,20 @@ model Invoice {
   copies          Int?
   baseCopies      Int?
   extraCopies     Int?
-  baseFee         Decimal? @db.Decimal(12, 2)
-  extraCopyPrice  Decimal? @db.Decimal(12, 4)
+  baseFee         Decimal?  @db.Decimal(12, 2)
+  extraCopyPrice  Decimal?  @db.Decimal(12, 4)
 
-  createdAt   DateTime  @default(now())
-  updatedAt   DateTime  @updatedAt
-  paidAt      DateTime?
-  cancelledAt DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  paidAt             DateTime?
+  cancelledAt        DateTime?
   /// العميل ضغط "إتمام وموافقة" على البلاغ فوافق على الفاتورة
   customerApprovedAt DateTime?
 
   lines            InvoiceLine[]
   custodyMovements CustodyMovement[]
   cashMovements    CashMovement[]
+  payments         Payment[]
 
   @@index([customerId])
   @@index([technicianId])
@@ -335,6 +354,34 @@ model InvoiceLine {
   unitPrice   Decimal @db.Decimal(12, 2)
   covered     Boolean @default(false) // مشمول بالضمان / العقد = بدون مقابل
   total       Decimal @db.Decimal(12, 2)
+  /// تكلفة الوحدة وقت الفاتورة (من سعر تكلفة الصنف)
+  unitCost    Decimal @default(0) @db.Decimal(12, 2)
+}
+
+/// دفعة على فاتورة (ممكن الفاتورة تتدفع على أكتر من دفعة)
+model Payment {
+  id            Int           @id @default(autoincrement())
+  invoiceId     Int
+  invoice       Invoice       @relation(fields: [invoiceId], references: [id])
+  amount        Decimal       @db.Decimal(12, 2)
+  method        PaymentMethod @default(CASH)
+  paidAt        DateTime      @default(now())
+  /// لو الفني هو اللي استلم الكاش، بيدخل في عهدته النقدية
+  collectedById Int?
+  collectedBy   User?         @relation("PaymentCollector", fields: [collectedById], references: [id])
+  note          String?
+  createdById   Int
+  createdBy     User          @relation("PaymentCreatedBy", fields: [createdById], references: [id])
+  createdAt     DateTime      @default(now())
+
+  @@index([invoiceId])
+  @@index([paidAt])
+}
+
+/// عدّادات متسلسلة (رقم الفاتورة)
+model Counter {
+  key   String @id
+  value Int
 }
 
 /// العهدة النقدية للفني

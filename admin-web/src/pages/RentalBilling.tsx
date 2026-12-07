@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Thumb } from '../components/ui';
+import { Button, Card, Empty, ErrorBox, Field, Loading, PageHeader, Thumb, DateInput, useLeaveGuard } from '../components/ui';
 import { api } from '../lib/api';
 import { date, dateTime, isoDate, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -60,7 +60,13 @@ function RentalForm({ machineId }: { machineId: number }) {
   const c = useMemo(() => calc(Number(f.prev), Number(f.cur), Number(f.baseFee), Number(f.baseCopies), Number(f.extraPrice)), [f]);
   const create = useAction((body: object) => api<Invoice>('/invoices/rental', { body }), 'تم إنشاء الفاتورة وإرسال إشعار للعميل');
   const set = (k: keyof typeof f) => ({ value: f[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value }) });
-  const invalid = Number(f.cur) < Number(f.prev);
+  const counterBack = Number(f.cur) < Number(f.prev);
+  const net = c.total - (Number(f.discount) || 0);
+  const negative = !counterBack && net < 0;
+  const [tried, setTried] = useState(false);
+  // منع ضياع التعديلات لو خرجت من الصفحة قبل الحفظ
+  const dirty = useRef(false);
+  useLeaveGuard(useCallback(() => dirty.current && !create.isSuccess, [create.isSuccess]));
 
   if (isLoading) return <Card><Loading /></Card>;
   if (error) return <Card><ErrorBox error={error} /></Card>;
@@ -79,40 +85,45 @@ function RentalForm({ machineId }: { machineId: number }) {
             </div>
           </div>
         )}
-        <form className="space-y-4" onSubmit={(e) => {
+        <form className="space-y-4" onInput={() => { dirty.current = true; }} onSubmit={(e) => {
           e.preventDefault();
+          if (counterBack || negative) { setTried(true); return; }
           create.mutate({
             machineId, previousCounter: Number(f.prev), currentCounter: Number(f.cur),
             periodStart: f.start, periodEnd: f.end,
             baseFee: Number(f.baseFee), baseCopies: Number(f.baseCopies), extraCopyPrice: Number(f.extraPrice),
             discount: Number(f.discount) || 0, notes: f.notes || undefined,
-          }, { onSuccess: (inv) => nav(`/invoices/${inv.id}`) });
+          }, { onSuccess: (inv) => { dirty.current = false; nav(`/invoices/${inv.id}`); } });
         }}>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="من تاريخ"><input type="date" className="input" required {...set('start')} /></Field>
-            <Field label="إلى تاريخ"><input type="date" className="input" required {...set('end')} /></Field>
-            <Field label="العداد السابق" hint={p.lastInvoiceId ? `من فاتورة #${p.lastInvoiceId}` : 'عداد بداية العقد'}><input type="number" min={0} className="input" required {...set('prev')} /></Field>
-            <Field label="العداد الحالي"><input type="number" min={0} className="input" required {...set('cur')} /></Field>
+            <Field label="من تاريخ"><DateInput required value={f.start} max={f.end || undefined} onChange={(v) => setF({ ...f, start: v })} /></Field>
+            <Field label="إلى تاريخ"><DateInput required value={f.end} min={f.start || undefined} onChange={(v) => setF({ ...f, end: v })} /></Field>
+            <Field label="العداد السابق" hint={p.lastInvoiceId ? `من فاتورة #${p.lastInvoiceNumber ?? p.lastInvoiceId}` : 'عداد بداية العقد'}><input type="number" min={0} className="input" required {...set('prev')} /></Field>
+            <Field label="العداد الحالي" error={counterBack ? `لازم يكون ${num(Number(f.prev))} أو أكتر` : null}><input type="number" min={0} className="input" required {...set('cur')} /></Field>
             <Field label="المبلغ الثابت"><input type="number" min={0} step="0.01" className="input" required {...set('baseFee')} /></Field>
             <Field label="النسخ الأساسية"><input type="number" min={0} className="input" required {...set('baseCopies')} /></Field>
             <Field label="سعر النسخة الزيادة"><input type="number" min={0} step="0.0001" className="input" required {...set('extraPrice')} /></Field>
-            <Field label="خصم"><input type="number" min={0} className="input" {...set('discount')} /></Field>
+            <Field label="خصم" error={negative ? `الخصم أكبر من قيمة الفاتورة (${money(c.total)})` : null}><input type="number" min={0} step="0.01" className="input" {...set('discount')} /></Field>
           </div>
           <Field label="ملاحظات"><input className="input" {...set('notes')} /></Field>
 
           <div className="rounded-lg border border-hairline p-3 text-sm">
-            {invalid ? <div className="text-danger">العداد الحالي أقل من السابق</div> : (
+            {counterBack ? <div className="text-danger">العداد الحالي أقل من السابق، راجع القراءة</div> : (
               <div className="space-y-1">
                 <div className="flex justify-between"><span>عدد النسخ</span><b>{num(c.copies)}</b></div>
                 <div className="flex justify-between"><span>إيجار أساسي (حتى {num(Number(f.baseCopies))} نسخة)</span><span>{money(f.baseFee)}</span></div>
                 <div className="flex justify-between"><span>نسخ زيادة: {num(c.extra)} × {f.extraPrice}</span><span>{money(c.extraAmount)}</span></div>
                 {Number(f.discount) > 0 && <div className="flex justify-between"><span>خصم</span><span>− {money(f.discount)}</span></div>}
-                <div className="flex justify-between border-t border-hairline pt-2 text-lg font-bold"><span>الإجمالي</span><span>{money(c.total - (Number(f.discount) || 0))}</span></div>
+                <div className={`flex justify-between border-t border-hairline pt-2 text-lg font-bold ${negative ? 'text-danger' : ''}`}><span>الإجمالي</span><span>{money(net)}</span></div>
+                {negative && <div className="text-xs font-medium text-danger">الإجمالي بالسالب: قلّل الخصم لحد {money(c.total)} بالكتير</div>}
               </div>
             )}
           </div>
           <ErrorBox error={create.error} />
-          <div className="flex justify-end"><Button type="submit" disabled={invalid} loading={create.isPending}>إنشاء الفاتورة</Button></div>
+          <div className="flex items-center justify-end gap-3">
+            {tried && (counterBack || negative) && <span className="text-xs font-medium text-danger">صلّح الخانات المعلّمة بالأحمر الأول</span>}
+            <Button type="submit" loading={create.isPending}>إنشاء الفاتورة</Button>
+          </div>
         </form>
       </Card>
       {!!history?.items.length && (
@@ -122,7 +133,7 @@ function RentalForm({ machineId }: { machineId: number }) {
             <tbody>
               {history.items.map((i) => (
                 <tr key={i.id} className="cursor-pointer" onClick={() => nav(`/invoices/${i.id}`)}>
-                  <td className="text-primary">#{i.id}</td>
+                  <td className="text-primary">#{i.number}</td>
                   <td className="text-xs">{date(i.periodStart)} — {date(i.periodEnd)}</td>
                   <td>{num(i.copies)}</td>
                   <td>{money(i.total)}{i.status === 'CANCELLED' && ' (ملغية)'}</td>

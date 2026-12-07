@@ -1,5 +1,6 @@
-import { ButtonHTMLAttributes, createContext, InputHTMLAttributes, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { ButtonHTMLAttributes, createContext, forwardRef, InputHTMLAttributes, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useBlocker } from 'react-router-dom';
 import { fileUrl, uploadImage } from '../lib/api';
 import type { Tone } from '../lib/labels';
 
@@ -15,11 +16,12 @@ const variants: Record<Variant, string> = {
   ghost: 'text-ink-secondary hover:bg-canvas-soft',
 };
 
-export function Button({
+export const Button = forwardRef<HTMLButtonElement, ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md'; loading?: boolean }>(function Button({
   variant = 'primary', size = 'md', loading, className, children, disabled, ...rest
-}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; size?: 'sm' | 'md'; loading?: boolean }) {
+}, ref) {
   return (
     <button
+      ref={ref}
       {...rest}
       disabled={disabled || loading}
       className={cx(
@@ -33,7 +35,7 @@ export function Button({
       {children}
     </button>
   );
-}
+});
 
 // ---------- Badge ----------
 const tones: Record<Tone, string> = {
@@ -100,14 +102,98 @@ export function ErrorBox({ error }: { error: unknown }) {
   return <div className="rounded-lg border border-danger/20 bg-[#fcecee] px-3 py-2 text-sm text-danger">{(error as Error).message}</div>;
 }
 
+/**
+ * خانة بعنوان. لو الخانة اللي جواها فيها required/min/minLength... والمستخدم داس حفظ،
+ * الرسالة بتظهر تحتها بالعربي بدل فقاعة المتصفح (انظر lib/validity).
+ */
 export function Field({ label, children, hint, error }: { label: string; children: ReactNode; hint?: ReactNode; error?: string | null }) {
+  const [native, setNative] = useState<string | null>(null);
+  const shown = error ?? native;
   return (
-    <label className="block">
+    <label
+      className="block"
+      onInvalidCapture={(e) => {
+        const el = e.target as HTMLInputElement;
+        e.preventDefault(); // من غير فقاعة المتصفح
+        setNative(el.validationMessage);
+        if (el.form && el.form.querySelector(':invalid') === el) el.focus();
+      }}
+      onInputCapture={() => native && setNative(null)}
+      onChangeCapture={() => native && setNative(null)}
+    >
       <span className="label">{label}</span>
       {children}
-      {error ? <span className="mt-1 block text-xs font-medium text-danger" role="alert">{error}</span>
+      {shown ? <span className="mt-1 block text-xs font-medium text-danger" role="alert">{shown}</span>
         : hint && <span className="mt-1 block text-xs text-ink-mute">{hint}</span>}
     </label>
+  );
+}
+
+/**
+ * خانة تاريخ بصيغة يوم/شهر/سنة (المتصفح كان بيعرضها mm/dd/yyyy).
+ * القيمة جوه yyyy-mm-dd زي input type=date، وزرار التقويم بيفتح منتقي المتصفح.
+ */
+export function DateInput({ value, onChange, required, min, max, className, title, ...rest }: {
+  value: string; onChange: (v: string) => void; required?: boolean; min?: string; max?: string; className?: string; title?: string;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange' | 'type' | 'min' | 'max'>) {
+  const toText = (iso: string) => (/^\d{4}-\d{2}-\d{2}$/.test(iso) ? `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}` : '');
+  const [text, setText] = useState(toText(value));
+  const picker = useRef<HTMLInputElement>(null);
+  const textRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { if (toText(value) !== text && (value || text.length >= 10)) setText(toText(value)); }, [value]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const parse = (t: string): string | null => {
+    const m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+    if (!m) return null;
+    const [d, mo, y] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    const dt = new Date(Date.UTC(y, mo - 1, d));
+    if (dt.getUTCFullYear() !== y || dt.getUTCMonth() !== mo - 1 || dt.getUTCDate() !== d) return null;
+    return `${y}-${String(mo).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  };
+  const validate = (t: string) => {
+    const el = textRef.current;
+    if (!el) return;
+    const iso = parse(t);
+    let msg = '';
+    if (t && !iso) msg = 'اكتب التاريخ يوم/شهر/سنة، مثلاً 07/12/2026';
+    else if (iso && min && iso < min) msg = `التاريخ لازم يكون من ${toText(min)} أو بعده`;
+    else if (iso && max && iso > max) msg = `التاريخ لازم يكون لحد ${toText(max)}`;
+    el.setCustomValidity(msg);
+  };
+  useEffect(() => validate(text), [text, min, max]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <div className={cx('relative', className)}>
+      <input
+        {...rest}
+        ref={textRef}
+        className="input num pl-10"
+        dir="ltr"
+        inputMode="numeric"
+        placeholder="يوم/شهر/سنة"
+        title={title}
+        required={required}
+        value={text}
+        onChange={(e) => {
+          // بيحط الـ / لوحده: 07122026 ← 07/12/2026
+          let t = e.target.value.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660)).replace(/[^\d/]/g, '');
+          if (!t.includes('/') && t.length > 2) t = t.length > 4 ? `${t.slice(0, 2)}/${t.slice(2, 4)}/${t.slice(4, 8)}` : `${t.slice(0, 2)}/${t.slice(2)}`;
+          t = t.slice(0, 10);
+          setText(t);
+          const iso = parse(t);
+          if (iso) onChange(iso);
+          else if (!t) onChange('');
+        }}
+        onBlur={() => { const iso = parse(text); if (iso) setText(toText(iso)); }}
+      />
+      <button type="button" tabIndex={-1} aria-label="اختار من التقويم"
+        className="absolute inset-y-0 left-0 flex w-9 items-center justify-center text-ink-mute hover:text-ink"
+        onClick={() => { const p = picker.current; if (!p) return; try { p.showPicker(); } catch { p.focus(); } }}>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>
+      </button>
+      <input ref={picker} type="date" tabIndex={-1} aria-hidden="true" className="pointer-events-none absolute bottom-0 left-0 h-0 w-0 opacity-0"
+        value={value} min={min} max={max} onChange={(e) => { onChange(e.target.value); setText(toText(e.target.value)); }} />
+    </div>
   );
 }
 
@@ -227,12 +313,79 @@ export function StatCard({ label, value, tone = 'blue', onClick, hint }: { label
  * نافذة: العنوان ثابت فوق، والمحتوى بس اللي بيتمرر (فالضغط على شريط التمرير
  * مش بيقفلها). الضغط على الخلفية مش بيقفل، وEscape أو ✕ بيسألوا الأول لو اتكتب حاجة.
  */
+// ---------- Confirm ----------
+type ConfirmOpts = { title: string; body?: ReactNode; confirmText?: string; cancelText?: string; danger?: boolean };
+const ConfirmCtx = createContext<(o: ConfirmOpts) => Promise<boolean>>(async () => false);
+/** نافذة تأكيد بنفس تصميم اللوحة بدل window.confirm */
+export const useConfirm = () => useContext(ConfirmCtx);
+
+export function ConfirmProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<(ConfirmOpts & { resolve: (v: boolean) => void }) | null>(null);
+  const ask = useCallback((o: ConfirmOpts) => new Promise<boolean>((resolve) => setState({ ...o, resolve })), []);
+  const done = (v: boolean) => { state?.resolve(v); setState(null); };
+  const okRef = useRef<HTMLButtonElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // في التأكيدات الخطيرة الفوكس على "رجوع" عشان Enter بالغلط ميمسحش حاجة
+  useEffect(() => { if (state) (state.danger ? cancelRef : okRef).current?.focus(); }, [state]);
+  useEffect(() => {
+    if (!state) return;
+    const h = (e: KeyboardEvent) => { if (e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); done(false); } };
+    window.addEventListener('keydown', h, true);
+    return () => window.removeEventListener('keydown', h, true);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <ConfirmCtx.Provider value={ask}>
+      {children}
+      {state && (
+        <div className="fixed inset-0 z-[70] flex items-start justify-center bg-shell/40 p-4 pt-[18vh]" role="presentation">
+          <div role="alertdialog" aria-modal="true" aria-label={state.title} className="card w-full max-w-sm p-5 shadow-level-2">
+            <h3 className="text-base font-semibold text-ink">{state.title}</h3>
+            {state.body && <div className="mt-2 text-sm leading-relaxed text-ink-secondary">{state.body}</div>}
+            <div className="mt-5 flex flex-wrap justify-end gap-2">
+              <Button ref={cancelRef} variant="secondary" onClick={() => done(false)}>{state.cancelText ?? 'رجوع'}</Button>
+              <Button ref={okRef} variant={state.danger ? 'danger' : 'primary'} onClick={() => done(true)}>{state.confirmText ?? 'تأكيد'}</Button>
+            </div>
+          </div>
+        </div>
+      )}
+    </ConfirmCtx.Provider>
+  );
+}
+
+/**
+ * منع ضياع اللي اتكتب: لو isDirty() بترجع true، الخروج من الصفحة (لينك، رجوع، تحديث، قفل التاب)
+ * بيسأل الأول.
+ */
+export function useLeaveGuard(isDirty: () => boolean, active = true) {
+  const confirm = useConfirm();
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => active && isDirty() && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return;
+    confirm({ title: 'تسيب الصفحة؟', body: 'البيانات اللي كتبتها هتضيع.', confirmText: 'سيبها', danger: true })
+      .then((ok) => (ok ? blocker.proceed() : blocker.reset()));
+  }, [blocker, confirm]);
+  useEffect(() => {
+    if (!active) return;
+    const h = (e: BeforeUnloadEvent) => { if (isDirty()) { e.preventDefault(); e.returnValue = ''; } };
+    window.addEventListener('beforeunload', h);
+    return () => window.removeEventListener('beforeunload', h);
+  }, [active, isDirty]);
+}
+
+/** بيتعرض بس والنافذة مفتوحة، عشان الراوتر بيدعم blocker واحد بس في نفس الوقت */
+function LeaveGuard({ isDirty }: { isDirty: () => boolean }) {
+  useLeaveGuard(isDirty);
+  return null;
+}
+
 export function Modal({ open, onClose, title, children, wide }: { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean }) {
   const dirty = useRef(false);
-  const tryClose = useCallback(() => {
-    if (dirty.current && !window.confirm('تجاهل التغييرات اللي كتبتها؟')) return;
+  const confirm = useConfirm();
+  const isDirty = useCallback(() => dirty.current, []);
+  const tryClose = useCallback(async () => {
+    if (dirty.current && !(await confirm({ title: 'تجاهل التغييرات؟', body: 'اللي كتبته في النافذة دي هيضيع.', confirmText: 'تجاهل', cancelText: 'كمّل الكتابة', danger: true }))) return;
     onClose();
-  }, [onClose]);
+  }, [onClose, confirm]);
 
   useEffect(() => {
     if (!open) return;
@@ -248,6 +401,7 @@ export function Modal({ open, onClose, title, children, wide }: { open: boolean;
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-shell/30 p-4 sm:pt-12" role="presentation">
+      <LeaveGuard isDirty={isDirty} />
       <div
         role="dialog"
         aria-modal="true"
@@ -330,8 +484,8 @@ export function ImageUpload({ value, onChange, label = 'رفع صورة' }: { va
 
 // ---------- Confirm with reason ----------
 export function ReasonModal({
-  open, onClose, title, label = 'السبب', confirmText = 'تأكيد', danger, onConfirm,
-}: { open: boolean; onClose: () => void; title: string; label?: string; confirmText?: string; danger?: boolean; onConfirm: (reason: string) => Promise<unknown> }) {
+  open, onClose, title, label = 'السبب', confirmText = 'تأكيد', danger, onConfirm, intro,
+}: { open: boolean; onClose: () => void; title: string; label?: string; confirmText?: string; danger?: boolean; onConfirm: (reason: string) => Promise<unknown>; intro?: ReactNode }) {
   const [reason, setReason] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
@@ -352,6 +506,7 @@ export function ReasonModal({
           try { await onConfirm(reason.trim()); qc.invalidateQueries(); toast('تم بنجاح'); onClose(); } catch (err) { setError(err); } finally { setBusy(false); }
         }}
       >
+        {intro}
         <Field label={`${label} *`} error={touched && missing ? `اكتب ${label} الأول (حرفين على الأقل)` : null}>
           <textarea className="input" rows={3} autoFocus value={reason} aria-invalid={touched && missing} onChange={(e) => setReason(e.target.value)} />
         </Field>

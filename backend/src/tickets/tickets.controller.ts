@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
-import { AssignDto, CreateTicketDto, NoteDto, ReasonDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
+import { AssignDto, CreateTicketDto, QuickTicketDto, NoteDto, ReasonDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
 import { TicketsService } from './tickets.service';
 
 @Controller('tickets')
@@ -10,6 +10,8 @@ export class TicketsController {
 
   @Get() list(@CurrentUser() u: AuthUser, @Query() q: TicketQuery) { return this.tickets.list(u, q); }
   @Get(':id') get(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) { return this.tickets.get(u, id); }
+  @Roles(Role.ADMIN) @Post('quick') quick(@CurrentUser() u: AuthUser, @Body() dto: QuickTicketDto) { return this.tickets.quickCreate(u, dto); }
+
   @Post() create(@CurrentUser() u: AuthUser, @Body() dto: CreateTicketDto) { return this.tickets.create(u, dto); }
 
   @Roles(Role.ADMIN) @Patch(':id')

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { MoreHorizontal, XCircle } from 'lucide-react';
 import { Link, useParams } from 'react-router-dom';
 import ServiceInvoiceModal from '../components/ServiceInvoiceModal';
-import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb } from '../components/ui';
+import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -20,6 +20,7 @@ export default function TicketDetail() {
   const [techId, setTechId] = useState('');
   const [modal, setModal] = useState<'close' | 'cancel' | 'note' | 'invoice' | null>(null);
   const assign = useAction((technicianId: number) => api(`/tickets/${id}/assign`, { body: { technicianId } }), 'تم التعيين وإرسال إشعار للفني');
+  const toast = useToast();
 
   if (isLoading || !t) return <Loading />;
   const isOpen = OPEN.includes(t.status);
@@ -68,7 +69,7 @@ export default function TicketDetail() {
                 <tbody>
                   {t.invoices.map((inv) => (
                     <tr key={inv.id}>
-                      <td><Link to={`/invoices/${inv.id}`} className="font-semibold text-primary">#{inv.id}</Link></td>
+                      <td><Link to={`/invoices/${inv.id}`} className="font-semibold text-primary">#{inv.number}</Link></td>
                       <td>{money(inv.total)}</td>
                       <td><Badge tone={invoiceStatusTone[inv.status]}>{invoiceStatusLabel[inv.status]}</Badge></td>
                       <td>{inv.status === 'CANCELLED' ? '—' : inv.customerApprovedAt ? <Badge tone="green">وافق</Badge> : <Badge tone="amber">في الانتظار</Badge>}</td>
@@ -119,7 +120,7 @@ export default function TicketDetail() {
                     <option value="">{t.technician ? 'تغيير الفني...' : 'اختر فني...'}</option>
                     {free.map((x: any) => <option key={x.id} value={x.id}>{x.name} ({x.openTickets} مفتوح)</option>)}
                   </select>
-                  <Button disabled={!techId} loading={assign.isPending} onClick={() => assign.mutate(Number(techId), { onSuccess: () => setTechId('') })}>تعيين</Button>
+                  <Button loading={assign.isPending} title={!techId ? 'اختار الفني من القايمة الأول' : undefined} onClick={() => { if (!techId) { toast('اختار الفني من القايمة الأول', true); return; } assign.mutate(Number(techId), { onSuccess: () => setTechId('') }); }}>تعيين</Button>
                 </div>
               );
             })()}

@@ -1,14 +1,17 @@
 import {
-  BadRequestException, ForbiddenException, Injectable, NotFoundException,
+  BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import { InvoiceStatus, InvoiceType, MachineStatus, Prisma, Role, Ticket, TicketStatus, TicketType } from '@prisma/client';
 import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
-import { isUnderWarranty, machineName, normalizeSerial } from '../machines/machine.helpers';
+import { assertCounterNotBack, isUnderWarranty, machineName, normalizeSerial } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { AssignDto, CreateTicketDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
+import { randomInt } from 'crypto';
+import { hashPassword } from '../auth/auth.service';
+import { normalizePhone, PHONE_REGEX } from '../common/phone';
+import { AssignDto, CreateTicketDto, QuickTicketDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
 
 export const OPEN_STATUSES: TicketStatus[] = [
   TicketStatus.NEW, TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS, TicketStatus.DONE,
@@ -138,6 +141,8 @@ export class TicketsService {
       throw new BadRequestException('الماكينة غير مفعّلة');
     }
 
+    if (dto.counter !== undefined) await assertCounterNotBack(this.prisma, machine.id, dto.counter);
+
     let technicianId: number | null = null;
     if (user.role === Role.TECHNICIAN) technicianId = user.id;
     else if (user.role === Role.ADMIN && dto.technicianId) technicianId = (await this.assertTechnician(dto.technicianId)).id;
@@ -192,6 +197,79 @@ export class TicketsService {
       });
     }
     return this.get(user, ticket.id);
+  }
+
+  /**
+   * المدير يفتح بلاغ لعميل جديد أو ماكينة جديدة. العميل والماكينة والبلاغ بيتحفظوا
+   * في transaction واحدة: لو أي جزء فشل (رقم شاسيه مكرر مثلاً) مفيش حاجة بتتسجل.
+   */
+  async quickCreate(user: AuthUser, dto: QuickTicketDto) {
+    if (!dto.customerId && !dto.newCustomer) throw new BadRequestException('اختار العميل أو اكتب بيانات عميل جديد');
+    let phone: string | null = null;
+    if (dto.newCustomer) {
+      phone = normalizePhone(dto.newCustomer.phone);
+      if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
+      if (dto.newCustomer.customerType === 'OTHER' && (dto.newCustomer.customerTypeOther?.trim().length ?? 0) < 2) {
+        throw new BadRequestException('اكتب التصنيف');
+      }
+      if (await this.prisma.user.findUnique({ where: { phone } })) throw new ConflictException('رقم التليفون مستخدم بالفعل');
+    } else {
+      const c = await this.prisma.user.findFirst({ where: { id: dto.customerId, role: Role.CUSTOMER } });
+      if (!c) throw new NotFoundException('العميل غير موجود');
+    }
+    const serialNumber = normalizeSerial(dto.newMachine.serialNumber);
+    if (serialNumber && (await this.prisma.machine.findUnique({ where: { serialNumber } }))) {
+      throw new ConflictException('رقم الشاسيه مسجل بالفعل');
+    }
+    const technicianId = dto.technicianId ? (await this.assertTechnician(dto.technicianId)).id : null;
+    const status = technicianId ? TicketStatus.ASSIGNED : TicketStatus.NEW;
+    // كلمة سر مؤقتة بتتولد على السيرفر وبترجع مرة واحدة بس
+    const password = dto.newCustomer ? String(randomInt(10_000_000, 99_999_999)) : null;
+    const passwordHash = password ? await hashPassword(password) : null;
+
+    const { ticket, machine } = await this.prisma.$transaction(async (tx) => {
+      let customerId = dto.customerId!;
+      if (dto.newCustomer) {
+        const c = await tx.user.create({
+          data: {
+            role: Role.CUSTOMER,
+            name: dto.newCustomer.name.trim(),
+            phone,
+            address: dto.newCustomer.address || null,
+            customerType: dto.newCustomer.customerType,
+            customerTypeOther: dto.newCustomer.customerType === 'OTHER' ? dto.newCustomer.customerTypeOther!.trim() : null,
+            passwordHash: passwordHash!,
+            mustChangePassword: true,
+          },
+        });
+        customerId = c.id;
+      }
+      const m = await tx.machine.create({
+        data: {
+          customerId, brand: dto.newMachine.brand || null, model: dto.newMachine.model.trim(), serialNumber,
+          ownership: 'OWNED', status: MachineStatus.ACTIVE,
+        },
+      });
+      const t = await tx.ticket.create({
+        data: {
+          type: dto.type, status, machineId: m.id, customerId, createdById: user.id, technicianId,
+          assignedAt: technicianId ? new Date() : null, description: dto.description.trim(),
+        },
+      });
+      await tx.ticketEvent.create({ data: { ticketId: t.id, actorId: user.id, toStatus: status, note: 'تم إنشاء البلاغ' } });
+      return { ticket: t, machine: m };
+    });
+
+    const data = { type: 'ticket', id: String(ticket.id) };
+    if (!dto.newCustomer) {
+      await this.notifications.notifyUsers([machine.customerId], { title: `تم فتح ${this.label(ticket)}`, body: `على ماكينة ${machineName(machine)}`, data });
+    }
+    if (technicianId) {
+      await this.notifications.notifyUsers([technicianId], {
+        title: `تم تعيين ${this.label(ticket)} لك`, body: `${machineName(machine)}: ${ticket.description}`.slice(0, 200), data,
+      });
+    }
+    return { ticketId: ticket.id, phone: dto.newCustomer ? phone : null, password };
   }
 
   async update(user: AuthUser, id: number, dto: UpdateTicketDto) {
