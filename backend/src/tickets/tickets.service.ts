@@ -451,4 +451,24 @@ export class TicketsService {
     const t = await this.load(id);
     return this.transition(t, user, null, note);
   }
+
+  /**
+   * حذف بلاغ نهائياً (المدير بس). لو عليه فواتير (حتى الملغية) مينفعش يتمسح عشان الحسابات:
+   * يتلغي أو يتقفل بدل كده.
+   */
+  async remove(id: number) {
+    const t = await this.prisma.ticket.findUnique({ where: { id }, include: { invoices: { select: { number: true } } } });
+    if (!t) throw new NotFoundException('البلاغ غير موجود');
+    if (t.invoices.length > 0) {
+      const nums = t.invoices.map((i) => `#${i.number}`).join('، ');
+      throw new ConflictException(`البلاغ عليه فواتير (${nums})، فمينفعش يتمسح عشان الحسابات تفضل مظبوطة. قفّله أو الغيه بدل الحذف.`);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      // قراءات العداد بتفضل على الماكينة، بس من غير ربط بالبلاغ
+      await tx.meterReading.updateMany({ where: { ticketId: id }, data: { ticketId: null } });
+      await tx.ticket.delete({ where: { id } });
+    });
+    return { deleted: true };
+  }
+
 }

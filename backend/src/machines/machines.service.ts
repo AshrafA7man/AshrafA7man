@@ -261,4 +261,23 @@ export class MachinesService {
     }
     return reading;
   }
+
+  /**
+   * حذف ماكينة نهائياً مع بلاغاتها وقراءات العداد والعقد.
+   * لو عليها فواتير (حتى الملغية) مينفعش تتمسح عشان الحسابات: تتوقف بدل كده.
+   */
+  async remove(id: number) {
+    const m = await this.prisma.machine.findUnique({ where: { id }, include: { _count: { select: { invoices: true, tickets: true } } } });
+    if (!m) throw new NotFoundException('الماكينة غير موجودة');
+    if (m._count.invoices > 0) {
+      throw new ConflictException(`الماكينة عليها ${m._count.invoices} فاتورة، فمينفعش تتمسح عشان الحسابات تفضل مظبوطة. غيّر حالتها لـ "موقوفة" بدل الحذف.`);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await tx.meterReading.deleteMany({ where: { machineId: id } });
+      await tx.ticket.deleteMany({ where: { machineId: id } });
+      await tx.machine.delete({ where: { id } });
+    });
+    return { deleted: true, tickets: m._count.tickets };
+  }
+
 }

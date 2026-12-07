@@ -1,5 +1,5 @@
 import {
-  BarChart3, Bell, Check, ClipboardList, Copy, ExternalLink, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, MessageCircle, Package, Printer, Receipt, TrendingUp, Users, Wallet, Wrench,
+  BarChart3, Bell, Check, ClipboardList, Copy, ExternalLink, HardHat, LayoutDashboard, LogOut, MapPin, Megaphone, Menu, MessageCircle, Package, Printer, Receipt, TrendingUp, Trash2, Users, Wallet, Wrench,
 } from 'lucide-react';
 import { ReactNode, useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { api } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import { dateTime } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
-import { useToast } from './ui';
+import { useConfirm, useToast } from './ui';
 import type { Notification, Paged } from '../lib/types';
 
 const nav = [
@@ -46,6 +46,18 @@ function BellMenu() {
   const { data } = useApi<Paged<Notification> & { unread: number }>('/notifications', { pageSize: 15 }, { refetchInterval: 30000 });
   const readAll = useAction(() => api('/notifications/read-all', { method: 'POST' }));
   const read = useAction((id: number) => api(`/notifications/${id}/read`, { method: 'POST' }));
+  const del = useAction((id: number) => api(`/notifications/${id}`, { method: 'DELETE' }));
+  const delMany = useAction((onlyRead: boolean) => api(`/notifications${onlyRead ? '?read=true' : ''}`, { method: 'DELETE' }), 'تم الحذف');
+  const confirm = useConfirm();
+  const hasRead = !!data?.items.some((n) => n.read);
+  const clear = async (onlyRead: boolean) => {
+    const ok = await confirm({
+      title: onlyRead ? 'حذف الإشعارات المقروءة؟' : 'حذف كل الإشعارات؟',
+      body: 'الإشعارات هتتمسح من عندك بس، ومش هتقدر ترجّعها.',
+      confirmText: 'حذف', danger: true,
+    });
+    if (ok) delMany.mutate(onlyRead);
+  };
   return (
     <div className="relative">
       <button onClick={() => setOpen(!open)} className="relative rounded-lg p-2 text-ink-secondary hover:bg-canvas-soft" aria-label="الإشعارات">
@@ -62,22 +74,34 @@ function BellMenu() {
               <span className="font-semibold">الإشعارات</span>
               {!!data?.unread && <button className="text-xs font-medium text-primary" onClick={() => readAll.mutate(undefined)}>تعليم الكل كمقروء</button>}
             </div>
+            {!!data?.items.length && (
+              <div className="flex items-center gap-3 border-b border-hairline bg-canvas-soft px-4 py-1.5 text-xs">
+                {hasRead && <button className="font-medium text-ink-secondary hover:text-danger" onClick={() => clear(true)}>حذف المقروءة</button>}
+                <button className="font-medium text-ink-secondary hover:text-danger" onClick={() => clear(false)}>حذف الكل</button>
+              </div>
+            )}
             <div className="max-h-96 overflow-y-auto">
               {data?.items.length === 0 && <div className="p-6 text-center text-sm text-ink-mute">لا توجد إشعارات</div>}
               {data?.items.map((n) => (
+                <div key={n.id} className={`group relative border-b border-hairline last:border-0 ${n.read ? '' : 'bg-brand-ice/60'}`}>
                 <button
-                  key={n.id}
                   onClick={() => {
                     if (!n.read) read.mutate(n.id);
                     const t = targetOf(n);
                     if (t) { nav(t); setOpen(false); }
                   }}
-                  className={`block w-full border-b border-hairline px-4 py-2.5 text-right last:border-0 hover:bg-canvas-soft ${n.read ? '' : 'bg-brand-ice/60'}`}
+                  className="block w-full py-2.5 pl-10 pr-4 text-right hover:bg-canvas-soft"
                 >
                   <div className="text-sm font-medium">{n.title}</div>
                   <div className="text-xs text-ink-mute">{n.body}</div>
                   <div className="mt-0.5 text-[11px] text-ink-mute">{dateTime(n.createdAt)}</div>
                 </button>
+                <button
+                  aria-label="حذف الإشعار" title="حذف"
+                  onClick={() => del.mutate(n.id)}
+                  className="absolute left-2 top-2 rounded-md p-1.5 text-ink-mute opacity-60 hover:bg-[#fcecee] hover:text-danger group-hover:opacity-100"
+                ><Trash2 size={14} /></button>
+                </div>
               ))}
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ApproveModal, MachineFormModal } from '../components/MachineForms';
-import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader, ReasonModal, Thumb, ImageUpload, ModalActions } from '../components/ui';
+import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader, ReasonModal, Thumb, ImageUpload, ModalActions, useConfirm, useToast } from '../components/ui';
 import { api, fileUrl } from '../lib/api';
 import { date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -20,6 +20,18 @@ export default function MachineDetail() {
   const { data: techs } = useApi<User[]>('/technicians');
   const [modal, setModal] = useState<'approve' | 'reject' | 'edit' | 'reading' | 'ticket' | null>(null);
   const toggle = useAction((status: string) => api(`/machines/${id}`, { method: 'PATCH', body: { status } }), 'تم التحديث');
+  const del = useAction(() => api<{ tickets: number }>(`/machines/${id}`, { method: 'DELETE' }));
+  const confirm = useConfirm();
+  const toast = useToast();
+  const askDelete = async () => {
+    const n = tickets?.total ?? 0;
+    const ok = await confirm({
+      title: 'حذف الماكينة نهائياً؟',
+      body: `هيتمسح معاها ${n ? `${n} بلاغ و` : ''}كل قراءات العداد، ومش هتقدر ترجّعهم. لو الماكينة عليها فواتير مش هينفع تتحذف، وقتها اعملها "إيقاف".`,
+      confirmText: 'حذف نهائي', danger: true,
+    });
+    if (ok) del.mutate(undefined, { onSuccess: () => { toast('تم حذف الماكينة'); nav('/machines', { replace: true }); } });
+  };
 
   if (isLoading || !m) return <Loading />;
 
@@ -38,6 +50,7 @@ export default function MachineDetail() {
             <Button variant="secondary" onClick={() => setModal('edit')}>تعديل</Button>
             {m.status === 'ACTIVE' && <Button variant="ghost" onClick={() => toggle.mutate('INACTIVE')}>إيقاف</Button>}
             {m.status === 'INACTIVE' && <Button variant="ghost" onClick={() => toggle.mutate('ACTIVE')}>تفعيل</Button>}
+            <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" loading={del.isPending} onClick={askDelete}>حذف</Button>
           </>
         }
       />

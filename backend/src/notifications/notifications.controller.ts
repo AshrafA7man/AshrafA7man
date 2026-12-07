@@ -126,6 +126,22 @@ export class NotificationsController {
     return { ok: true };
   }
 
+  /** حذف إشعار من عند المستخدم نفسه بس */
+  @Delete(':id')
+  async remove(@CurrentUser() user: AuthUser, @Param('id', ParseIntPipe) id: number) {
+    await this.prisma.notification.deleteMany({ where: { id, userId: user.id } });
+    return { ok: true };
+  }
+
+  /** حذف كل الإشعارات (أو المقروءة بس لو ?read=true) */
+  @Delete()
+  async removeAll(@CurrentUser() user: AuthUser, @Query('read') read?: string) {
+    const { count } = await this.prisma.notification.deleteMany({
+      where: { userId: user.id, ...(read === 'true' ? { read: true } : {}) },
+    });
+    return { deleted: count };
+  }
+
   /** تسجيل توكن الجهاز لاستقبال إشعارات Push */
   @Post('device-token')
   async registerToken(@CurrentUser() user: AuthUser, @Body() dto: DeviceTokenDto) {

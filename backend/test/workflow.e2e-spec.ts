@@ -486,6 +486,47 @@ describe('دورة العمل الكاملة', () => {
       .send({ ...body, clientRef: 'off_future000001', offlineCreatedAt: new Date(Date.now() + 86400_000).toISOString() }).expect(400);
   });
 
+  it('الحذف: بلاغ أو ماكينة عليهم فواتير مبيتمسحوش، ومن غير فواتير بيتمسحوا', async () => {
+    // بلاغ عليه فاتورة
+    const withInv = await prisma.invoice.findFirst({ where: { ticketId: { not: null } }, select: { ticketId: true, machineId: true } });
+    await http.delete(`/api/tickets/${withInv!.ticketId}`).set(auth(adminToken)).expect(409);
+    await http.delete(`/api/machines/${withInv!.machineId}`).set(auth(adminToken)).expect(409);
+    // بلاغ من غير فواتير
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'INK', serialNumber: 'hp-001', description: 'هيتمسح' }).expect(201);
+    await http.delete(`/api/tickets/${t.body.id}`).set(auth(techToken)).expect(403);
+    await http.delete(`/api/tickets/${t.body.id}`).set(auth(adminToken)).expect(200);
+    expect(await prisma.ticket.count({ where: { id: t.body.id } })).toBe(0);
+    expect(await prisma.ticketEvent.count({ where: { ticketId: t.body.id } })).toBe(0);
+    // ماكينة جديدة ببلاغ وقراءة: بتتمسح معاهم
+    const cust = await prisma.user.findFirst({ where: { role: 'CUSTOMER' } });
+    const m = await http.post('/api/machines/admin').set(auth(adminToken))
+      .send({ customerId: cust!.id, brand: 'HP', model: 'Del 1', serialNumber: 'DEL-001', ownership: 'OWNED' }).expect(201);
+    await http.post('/api/tickets').set(auth(adminToken)).send({ customerId: cust!.id, machineId: m.body.id, type: 'MAINTENANCE', description: 'تست' });
+    const del = await http.delete(`/api/machines/${m.body.id}`).set(auth(adminToken)).expect(200);
+    expect(del.body.deleted).toBe(true);
+    expect(await prisma.machine.count({ where: { id: m.body.id } })).toBe(0);
+    expect(await prisma.ticket.count({ where: { machineId: m.body.id } })).toBe(0);
+  });
+
+  it('الإشعارات: كل واحد يمسح إشعاراته بس', async () => {
+    const tech = await prisma.user.findFirstOrThrow({ where: { role: 'TECHNICIAN' } });
+    const admin = await prisma.user.findFirstOrThrow({ where: { role: 'ADMIN' } });
+    const mine = await prisma.notification.create({ data: { userId: tech.id, title: 'تست', body: 'x' } });
+    const other = await prisma.notification.create({ data: { userId: admin.id, title: 'تست', body: 'x' } });
+    await http.delete(`/api/notifications/${other.id}`).set(auth(techToken)).expect(200);
+    expect(await prisma.notification.count({ where: { id: other.id } })).toBe(1);
+    await http.delete(`/api/notifications/${mine.id}`).set(auth(techToken)).expect(200);
+    expect(await prisma.notification.count({ where: { id: mine.id } })).toBe(0);
+    await prisma.notification.create({ data: { userId: tech.id, title: 'مقروء', body: 'x', read: true } });
+    await prisma.notification.create({ data: { userId: tech.id, title: 'جديد', body: 'x' } });
+    await http.delete('/api/notifications?read=true').set(auth(techToken)).expect(200);
+    expect(await prisma.notification.count({ where: { userId: tech.id, read: true } })).toBe(0);
+    expect(await prisma.notification.count({ where: { userId: tech.id, read: false } })).toBeGreaterThan(0);
+    await http.delete('/api/notifications').set(auth(techToken)).expect(200);
+    expect(await prisma.notification.count({ where: { userId: tech.id } })).toBe(0);
+    expect(await prisma.notification.count({ where: { id: other.id } })).toBe(1);
+  });
+
   // ---------- الأمان ----------
   it('لوحة الإدارة: الجلسة في كوكي httpOnly، والتعديل بالكوكي محتاج هيدر الحماية', async () => {
     const res = await http.post('/api/auth/login').set('X-Client', 'admin-web')

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { MoreHorizontal, XCircle } from 'lucide-react';
-import { Link, useParams } from 'react-router-dom';
+import { MoreHorizontal, Trash2, XCircle } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import ServiceInvoiceModal from '../components/ServiceInvoiceModal';
-import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb, useConfirm, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
@@ -21,6 +21,21 @@ export default function TicketDetail() {
   const [modal, setModal] = useState<'close' | 'cancel' | 'note' | 'invoice' | null>(null);
   const assign = useAction((technicianId: number) => api(`/tickets/${id}/assign`, { body: { technicianId } }), 'تم التعيين وإرسال إشعار للفني');
   const toast = useToast();
+  const confirm = useConfirm();
+  const nav = useNavigate();
+  const del = useAction(() => api(`/tickets/${id}`, { method: 'DELETE' }), 'تم حذف البلاغ');
+  const askDelete = async () => {
+    if (t?.invoices?.length) {
+      toast(`البلاغ عليه فواتير (${t.invoices.map((i) => '#' + i.number).join('، ')}). قفّله أو الغيه بدل الحذف.`, true);
+      return;
+    }
+    const ok = await confirm({
+      title: `حذف البلاغ #${id} نهائياً؟`,
+      body: 'البلاغ وسجله هيتمسحوا خالص ومش هتقدر ترجّعهم. لو عايز تحتفظ بيه في السجل استخدم "إلغاء البلاغ" بدل الحذف.',
+      confirmText: 'حذف نهائي', danger: true,
+    });
+    if (ok) del.mutate(undefined, { onSuccess: () => nav('/tickets', { replace: true }) });
+  };
 
   if (isLoading || !t) return <Loading />;
   const isOpen = OPEN.includes(t.status);
@@ -35,7 +50,7 @@ export default function TicketDetail() {
             <Button variant="secondary" onClick={() => setModal('note')}>إضافة ملاحظة</Button>
             {isOpen && <Button variant="secondary" onClick={() => setModal('invoice')}>فاتورة جديدة</Button>}
             {isOpen && <Button onClick={() => setModal('close')}>إغلاق يدوي</Button>}
-            {isOpen && <MoreMenu onCancel={() => setModal('cancel')} />}
+            <MoreMenu onCancel={isOpen ? () => setModal('cancel') : undefined} onDelete={askDelete} />
           </>
         }
       />
@@ -153,8 +168,8 @@ export default function TicketDetail() {
   );
 }
 
-/** "إلغاء البلاغ" بعيد عن "إغلاق يدوي" عشان محدش يدوس عليه بالغلط */
-function MoreMenu({ onCancel }: { onCancel: () => void }) {
+/** "إلغاء البلاغ" و"حذف" بعيد عن "إغلاق يدوي" عشان محدش يدوس عليه بالغلط */
+function MoreMenu({ onCancel, onDelete }: { onCancel?: () => void; onDelete: () => void }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -172,8 +187,13 @@ function MoreMenu({ onCancel }: { onCancel: () => void }) {
       </Button>
       {open && (
         <div role="menu" className="absolute left-0 top-full z-30 mt-1 w-44 rounded-lg border border-hairline bg-white p-1 shadow-level-2">
-          <button role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-danger hover:bg-[#fcecee]" onClick={() => { setOpen(false); onCancel(); }}>
-            <XCircle size={15} /> إلغاء البلاغ
+          {onCancel && (
+            <button role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-danger hover:bg-[#fcecee]" onClick={() => { setOpen(false); onCancel(); }}>
+              <XCircle size={15} /> إلغاء البلاغ
+            </button>
+          )}
+          <button role="menuitem" className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-right text-sm text-danger hover:bg-[#fcecee]" onClick={() => { setOpen(false); onDelete(); }}>
+            <Trash2 size={15} /> حذف البلاغ نهائياً
           </button>
         </div>
       )}

@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
 import { AssignDto, CreateTicketDto, QuickTicketDto, NoteDto, ReasonDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
@@ -52,6 +52,11 @@ export class TicketsController {
   @Roles(Role.ADMIN, Role.CUSTOMER) @Post(':id/cancel')
   cancel(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: ReasonDto) {
     return this.tickets.cancel(u, id, dto.reason);
+  }
+
+  @Roles(Role.ADMIN) @Delete(':id')
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.tickets.remove(id);
   }
 
   @Post(':id/notes')
