@@ -1,3 +1,4 @@
+import { CASH_SIGN } from '../common/cash';
 import { randomBytes } from 'crypto';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, Role, TicketStatus } from '@prisma/client';
@@ -87,7 +88,7 @@ export class UsersService {
     const map = new Map<number, number>();
     for (const r of rows) {
       const amt = Number(r._sum.amount ?? 0);
-      const sign = r.type === 'COLLECT' ? 1 : -1;
+      const sign = CASH_SIGN[r.type];
       map.set(r.technicianId, (map.get(r.technicianId) ?? 0) + sign * amt);
     }
     return map;

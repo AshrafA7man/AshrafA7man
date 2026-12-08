@@ -92,6 +92,8 @@ enum CashMovementType {
   COLLECT // الفني حصّل من العميل
   HANDOVER // الفني سلّم للإدارة
   REVERSE // إلغاء تحصيل بسبب إلغاء فاتورة
+  ADVANCE // الإدارة صرفت للفني عهدة نقدية (مثلاً لبلاغ بعيد)
+  EXPENSE // الفني صرف من النقدية اللي معاه (مواصلات، أكل، ...) بوصف
 }
 
 model User {
@@ -238,6 +240,7 @@ model Ticket {
   events        TicketEvent[]
   meterReadings MeterReading[]
   invoices      Invoice[]
+  cashMovements CashMovement[]
 
   @@index([status])
   @@index([technicianId, status])
@@ -408,6 +411,11 @@ model CashMovement {
   amount       Decimal          @db.Decimal(12, 2) // دائماً موجب
   invoiceId    Int?
   invoice      Invoice?         @relation(fields: [invoiceId], references: [id])
+  /// البلاغ اللي الصرف أو العهدة عشانه (اختياري)
+  ticketId     Int?
+  ticket       Ticket?          @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  /// صورة الإيصال (اختياري)
+  receiptUrl   String?
   note         String?
   createdById  Int
   createdBy    User             @relation("CashCreatedBy", fields: [createdById], references: [id])

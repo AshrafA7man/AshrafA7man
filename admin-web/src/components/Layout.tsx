@@ -38,6 +38,7 @@ function targetOf(n: Notification) {
     case 'invoice': return `/invoices/${id}`;
     case 'customer': return `/customers/${id}`;
     case 'workshop': return `/workshop/${id}`;
+    case 'technician': return `/technicians/${id}`;
     default: return null;
   }
 }

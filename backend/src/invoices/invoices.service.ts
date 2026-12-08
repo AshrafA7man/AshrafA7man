@@ -1,3 +1,4 @@
+import { CASH_SIGN } from '../common/cash';
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -480,7 +481,7 @@ export class InvoicesService {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${technicianId} FOR UPDATE`;
         const rows = await tx.cashMovement.groupBy({ by: ['type'], where: { technicianId }, _sum: { amount: true } });
         const balance = rows.reduce(
-          (s, r) => s.add(new Prisma.Decimal(r._sum.amount ?? 0).mul(r.type === CashMovementType.COLLECT ? 1 : -1)),
+          (s, r) => s.add(new Prisma.Decimal(r._sum.amount ?? 0).mul(CASH_SIGN[r.type])),
           new Prisma.Decimal(0),
         );
         // اللي لسه في إيد الفني بس هو اللي يترد منه

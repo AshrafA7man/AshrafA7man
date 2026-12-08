@@ -1,3 +1,4 @@
+import { CASH_SIGN } from '../common/cash';
 import { Controller, Get, Module, Query } from '@nestjs/common';
 import { CashMovementType, InvoiceStatus, InvoiceType, MachineStatus, PaymentMethod, Prisma, Role, TicketStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
@@ -54,7 +55,7 @@ class DashboardController {
     const byStatus = Object.fromEntries(Object.values(TicketStatus).map((s) => [s, 0])) as Record<TicketStatus, number>;
     for (const r of ticketsByStatus) byStatus[r.status] = r._count;
     const cashWithTechnicians = cash.reduce(
-      (s, r) => s + Number(r._sum.amount ?? 0) * (r.type === 'COLLECT' ? 1 : -1),
+      (s, r) => s + Number(r._sum.amount ?? 0) * CASH_SIGN[r.type],
       0,
     );
 
@@ -121,7 +122,7 @@ class StatsController {
       this.prisma.cashMovement.groupBy({ by: ['technicianId', 'type'], where: { technicianId: { in: ids } }, _sum: { amount: true } }),
       this.prisma.custodyBalance.findMany({ where: { technicianId: { in: ids }, qty: { gt: 0 } }, include: { item: { select: { price: true, cost: true } } } }),
     ]);
-    const sign = (t: CashMovementType) => (t === 'COLLECT' ? 1 : -1);
+    const sign = (t: CashMovementType) => CASH_SIGN[t];
     return techs.map((t) => {
       const mine = closed.filter((c) => c.technicianId === t.id);
       const durations = mine.filter((c) => c.assignedAt && c.completedAt).map((c) => hoursBetween(c.assignedAt!, c.completedAt!));
@@ -135,7 +136,7 @@ class StatsController {
         objections: objections.filter((o) => o.ticket.technicianId === t.id).length,
         invoicesCount: inv?._count ?? 0,
         invoicesTotal: Number(inv?._sum.total ?? 0),
-        collected: cash.filter((c) => c.technicianId === t.id && c.type !== 'HANDOVER').reduce((s, c) => s + sign(c.type) * Number(c._sum.amount ?? 0), 0),
+        collected: cash.filter((c) => c.technicianId === t.id && (c.type === 'COLLECT' || c.type === 'REVERSE')).reduce((s, c) => s + sign(c.type) * Number(c._sum.amount ?? 0), 0),
         cashBalance: cashAll.filter((c) => c.technicianId === t.id).reduce((s, c) => s + sign(c.type) * Number(c._sum.amount ?? 0), 0),
         custodyValue: custody.filter((c) => c.technicianId === t.id).reduce((s, c) => s + c.qty * Number(c.item.price), 0),
       };

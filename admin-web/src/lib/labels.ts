@@ -14,7 +14,9 @@ export const invoiceStatusLabel: Record<InvoiceStatus, string> = { UNPAID: 'غي
 export const invoiceTypeLabel: Record<InvoiceType, string> = { SERVICE: 'صيانة' };
 export const itemKindLabel: Record<ItemKind, string> = { PART: 'قطعة غيار', INK: 'حبر', OTHER: 'أخرى' };
 export const custodyTypeLabel: Record<string, string> = { ISSUE: 'صرف', RETURN: 'مرتجع', CONSUME: 'خصم بفاتورة', REVERSE: 'إرجاع (إلغاء فاتورة)' };
-export const cashTypeLabel: Record<string, string> = { COLLECT: 'تحصيل', HANDOVER: 'تسليم للإدارة', REVERSE: 'إلغاء تحصيل' };
+export const cashTypeLabel: Record<string, string> = { COLLECT: 'تحصيل', HANDOVER: 'تسليم للإدارة', REVERSE: 'إلغاء تحصيل', ADVANCE: 'عهدة نقدية', EXPENSE: 'مصروف' };
+/** حركات بتزوّد النقدية اللي مع الفني */
+export const cashIn = (type: string) => type === 'COLLECT' || type === 'ADVANCE';
 
 export type Tone = 'gray' | 'blue' | 'amber' | 'green' | 'red' | 'violet';
 

@@ -892,6 +892,49 @@ describe('دورة العمل الكاملة', () => {
     }).expect(201);
   });
 
+  it('العهدة النقدية والمصروفات: الوصف إجباري، والمصروف مش أكتر من اللي مع الفني', async () => {
+    const bal = async () => Number((await http.get('/api/cash/me').set(auth(techToken))).body.balance);
+    const b0 = await bal();
+    await http.post('/api/cash/advance').set(auth(techToken)).send({ technicianId: techId, amount: 500, note: 'سفر' }).expect(403);
+    await http.post('/api/cash/advance').set(auth(adminToken)).send({ technicianId: techId, amount: 500 }).expect(400);
+    const adv = (await http.post('/api/cash/advance').set(auth(adminToken))
+      .send({ technicianId: techId, amount: 500, note: 'عهدة لبلاغ في السويس' }).expect(201)).body;
+    expect(await bal()).toBe(b0 + 500);
+    expect((await prisma.notification.findFirst({ where: { userId: techId }, orderBy: { id: 'desc' } }))!.title).toContain('عهدة');
+
+    // الفني يسجّل مصروف
+    await http.post('/api/cash/expense').set(auth(techToken)).send({ amount: 100 }).expect(400);
+    await http.post('/api/cash/expense').set(auth(techToken)).send({ amount: b0 + 501, note: 'كتير قوي' }).expect(400);
+    await http.post('/api/cash/expense').set(auth(customerToken)).send({ amount: 10, note: 'مش فني' }).expect(403);
+    const exp = (await http.post('/api/cash/expense').set(auth(techToken))
+      .send({ amount: 120.5, note: 'مواصلات رايح جاي', receiptUrl: '/uploads/r.jpg' }).expect(201)).body;
+    expect(Number(exp.balance)).toBe(b0 + 500 - 120.5);
+    const st = (await http.get('/api/cash/me').set(auth(techToken)).expect(200)).body;
+    expect(st.items[0]).toMatchObject({ type: 'EXPENSE', note: 'مواصلات رايح جاي', receiptUrl: '/uploads/r.jpg' });
+    // المدير يسجّل مصروف نيابة عن الفني
+    await http.post('/api/cash/expense').set(auth(adminToken)).send({ amount: 10, note: 'أكل' }).expect(400);
+    await http.post('/api/cash/expense').set(auth(adminToken)).send({ technicianId: techId, amount: 9.5, note: 'أكل' }).expect(201);
+    expect(await bal()).toBe(b0 + 500 - 130);
+    // لوحة التحكم ورصيد الفني متفقين
+    const tech = (await http.get(`/api/technicians/${techId}`).set(auth(adminToken)).expect(200)).body;
+    expect(Number(tech.cashBalance)).toBe(b0 + 370);
+    const list = (await http.get('/api/cash/movements').query({ type: 'EXPENSE', technicianId: techId, pageSize: 5 }).set(auth(adminToken)).expect(200)).body;
+    expect(list.items.map((m: any) => m.note)).toEqual(['أكل', 'مواصلات رايح جاي']);
+    expect(Number(list.totals.EXPENSE)).toBe(130);
+
+    // مسح الحركات الغلط: المدير بس، والعهدة مينفعش تتمسح لو اتصرف منها
+    await http.delete(`/api/cash/movements/${exp.movement.id}`).set(auth(techToken)).expect(403);
+    await http.delete(`/api/cash/movements/${exp.movement.id}`).set(auth(adminToken)).expect(200);
+    expect(await bal()).toBe(b0 + 500 - 9.5);
+    if (b0 < 9.5) await http.delete(`/api/cash/movements/${adv.movement.id}`).set(auth(adminToken)).expect(400);
+    const collect = await prisma.cashMovement.findFirst({ where: { type: 'COLLECT' } });
+    if (collect) await http.delete(`/api/cash/movements/${collect.id}`).set(auth(adminToken)).expect(403);
+    // التسليم للإدارة بيشمل العهدة
+    const now = await bal();
+    await http.post('/api/cash/handover').set(auth(adminToken)).send({ technicianId: techId, amount: now }).expect(201);
+    expect(await bal()).toBe(0);
+  });
+
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

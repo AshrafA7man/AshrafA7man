@@ -15,7 +15,10 @@ const paymentMethodLabel = {'CASH': 'كاش', 'VODAFONE_CASH': 'فودافون �
 const invoiceStatusLabel = {'UNPAID': 'غير مدفوعة', 'PAID': 'مدفوعة', 'CANCELLED': 'ملغية'};
 const invoiceTypeLabel = {'SERVICE': 'صيانة'};
 const custodyTypeLabel = {'ISSUE': 'صرف', 'RETURN': 'مرتجع', 'CONSUME': 'خصم بفاتورة', 'REVERSE': 'إرجاع (إلغاء فاتورة)'};
-const cashTypeLabel = {'COLLECT': 'تحصيل', 'HANDOVER': 'تسليم للإدارة', 'REVERSE': 'إلغاء تحصيل'};
+const cashTypeLabel = {'COLLECT': 'تحصيل', 'HANDOVER': 'تسليم للإدارة', 'REVERSE': 'إلغاء تحصيل', 'ADVANCE': 'عهدة نقدية', 'EXPENSE': 'مصروف'};
+
+/// حركات بتزوّد النقدية اللي مع الفني
+bool cashIn(Object? type) => type == 'COLLECT' || type == 'ADVANCE';
 
 const ticketStatusColor = {
   'NEW': Brand.danger,
