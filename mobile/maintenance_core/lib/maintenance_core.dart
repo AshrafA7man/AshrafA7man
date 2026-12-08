@@ -2,6 +2,7 @@
 library;
 
 export 'src/api.dart';
+export 'src/app_update.dart';
 export 'src/format.dart';
 export 'src/labels.dart';
 export 'src/machine_kind.dart';

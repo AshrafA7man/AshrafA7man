@@ -22,6 +22,7 @@ Future<void> main() async {
   };
   Session.instance.restore('TECHNICIAN');
   runApp(const TechnicianApp());
+  AppUpdate.instance.start(navigatorKey, app: 'technician_app');
 }
 
 /// فتح الشاشة المرتبطة بالإشعار

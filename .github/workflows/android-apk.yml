@@ -7,6 +7,9 @@ name: Build Android APKs
 #   API_URL              عنوان السيرفر، مثلاً https://maintenance.example.com
 #   FIREBASE_API_KEY, FIREBASE_APP_ID_CUSTOMER, FIREBASE_APP_ID_TECHNICIAN,
 #   FIREBASE_SENDER_ID, FIREBASE_PROJECT_ID   (اختياري، لإشعارات Push)
+#
+# النسخ دي فيها تحديث تلقائي (SELF_UPDATE=true): بتشيك على version.json في الـ release.
+# نسخة جوجل بلاي لازم تتبني من غير SELF_UPDATE (سياسة جوجل بتمنع التحديث من برّه المتجر).
 
 on:
   push:
@@ -77,7 +80,11 @@ jobs:
           fi
           [ -n "$FB_APP_ID" ] && echo "Firebase Push: مفعّل" || echo "Firebase Push: مش متظبط"
           # ملف منفصل لكل نوع معالج (أصغر بكتير من ملف واحد شامل)
+          # رقم البناء بيزيد مع كل run، والتطبيق بيقارنه بـ version.json عشان يعرف إن فيه تحديث
           flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 \
+            --build-number=${{ github.run_number }} \
+            --dart-define=APP_BUILD=${{ github.run_number }} \
+            --dart-define=SELF_UPDATE=true \
             --dart-define=API_URL="$API_URL" \
             --dart-define=FIREBASE_API_KEY="$FB_API_KEY" \
             --dart-define=FIREBASE_APP_ID="$FB_APP_ID" \
@@ -120,5 +127,10 @@ jobs:
           gh release view apps >/dev/null 2>&1 || gh release create apps \
             --target "$GITHUB_SHA" --title "تطبيقات wecan" \
             --notes "آخر نسخة من تطبيق العميل وتطبيق الفني. بتتحدّث تلقائياً مع كل تعديل." --latest
+          # التطبيقات المتسطبة بتقرا الملف ده وتعرض "فيه نسخة جديدة"
+          echo "{\"build\": ${{ github.run_number }}, \"date\": \"$(date -u '+%Y-%m-%d %H:%M')\"}" > apks/version.json
+          cat apks/version.json
           gh release upload apps apks/customer_app.apk apks/technician_app.apk apks/customer_app-arm32.apk apks/technician_app-arm32.apk --clobber
+          # version.json آخر حاجة، بعد ما ملفات الـ APK تكون اترفعت
+          gh release upload apps apks/version.json --clobber
           gh release edit apps --notes "آخر نسخة من تطبيق العميل وتطبيق الفني (آخر تحديث: $(date -u '+%Y-%m-%d %H:%M') UTC، commit ${GITHUB_SHA::7})."

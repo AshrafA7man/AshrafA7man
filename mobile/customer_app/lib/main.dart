@@ -21,6 +21,7 @@ Future<void> main() async {
       ));
   Session.instance.restore('CUSTOMER');
   runApp(const CustomerApp());
+  AppUpdate.instance.start(navigatorKey, app: 'customer_app');
 }
 
 void openFromNotification(BuildContext? context, Map<String, dynamic> data) {
