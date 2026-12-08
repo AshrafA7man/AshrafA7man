@@ -1,3 +1,4 @@
+import { isSupervisor, supervisorLocation, teamMember } from '../common/team';
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -113,9 +114,12 @@ export class WorkshopService {
     if (user.role === Role.CUSTOMER) where.customerId = user.id;
     else if (user.role === Role.TECHNICIAN) where.technicianId = user.id;
     else if (q.customerId) where.customerId = q.customerId;
+    // مدير الفنيين بيشوف طلبات نقطة الاستلام بتاعته بس
+    const myLoc = isSupervisor(user) ? ((await supervisorLocation(this.prisma, user.id)) ?? -1) : null;
+    if (myLoc !== null) where.locationId = myLoc;
     if (q.status) where.status = q.status;
     else if (q.scope === 'open') where.status = { in: OPEN };
-    if (q.locationId) where.locationId = q.locationId;
+    if (q.locationId && myLoc === null) where.locationId = q.locationId;
     if (q.machineId) where.machineId = q.machineId;
     const s = q.search?.trim();
     if (s) {
@@ -133,7 +137,7 @@ export class WorkshopService {
       this.prisma.workshopOrder.count({ where }),
       this.prisma.workshopOrder.groupBy({
         by: ['status'],
-        where: user.role === Role.CUSTOMER ? { customerId: user.id } : user.role === Role.TECHNICIAN ? { technicianId: user.id } : {},
+        where: user.role === Role.CUSTOMER ? { customerId: user.id } : user.role === Role.TECHNICIAN ? { technicianId: user.id } : myLoc !== null ? { locationId: myLoc } : {},
         _count: true,
       }),
     ]);
@@ -145,7 +149,23 @@ export class WorkshopService {
     if (!o) throw new NotFoundException('الطلب غير موجود');
     if (user.role === Role.CUSTOMER && o.customerId !== user.id) throw new ForbiddenException();
     if (user.role === Role.TECHNICIAN && o.technicianId !== user.id) throw new ForbiddenException();
+    await this.assertMyLocation(user, o.locationId);
     return o;
+  }
+
+  /** مدير الفنيين بيتصرف في طلبات نقطة الاستلام بتاعته بس */
+  private async assertMyLocation(user: AuthUser, locationId: number) {
+    if (!isSupervisor(user)) return;
+    const myLoc = await supervisorLocation(this.prisma, user.id);
+    if (!myLoc) throw new ForbiddenException('مفيش نقطة استلام متحددة لك، كلّم الإدارة');
+    if (myLoc !== locationId) throw new ForbiddenException('الطلب ده في نقطة استلام تانية');
+  }
+
+  /** الفني اللي هيتعيّن: مدير الفنيين يختار من فريقه بس */
+  private async checkAssignee(user: AuthUser, technicianId: number) {
+    const t = await this.assertTechnician(technicianId);
+    if (isSupervisor(user)) await teamMember(this.prisma, user.id, technicianId);
+    return t;
   }
 
   /** العميل بيبعت طلب يسلّم ماكينته في مكان صيانة: الإدارة توافق أو ترفض */
@@ -163,11 +183,13 @@ export class WorkshopService {
         events: { create: { actorId: user.id, toStatus: WorkshopStatus.REQUESTED, note: 'تم إرسال الطلب' } },
       },
     });
-    await this.notifications.notifyAdmins({
+    const reqMsg = {
       title: `طلب صيانة داخلية #${order.id}`,
       body: `${user.name} عايز يسلّم ${machineName(machine)} في ${loc.name}`,
       data: { type: 'workshop', id: String(order.id) },
-    });
+    };
+    await this.notifications.notifyAdmins(reqMsg);
+    await this.notifications.notifyLocationSupervisors(loc.id, reqMsg);
     return this.get(user, order.id);
   }
 
@@ -175,8 +197,9 @@ export class WorkshopService {
   async adminCreate(user: AuthUser, dto: AdminWorkshopDto) {
     const machine = await this.prisma.machine.findUnique({ where: { id: dto.machineId } });
     if (!machine || machine.customerId !== dto.customerId) throw new BadRequestException('الماكينة مش بتاعة العميل ده');
+    if (isSupervisor(user)) await this.assertMyLocation(user, dto.locationId);
     const loc = await this.activeLocation(dto.locationId);
-    if (dto.technicianId) await this.assertTechnician(dto.technicianId);
+    if (dto.technicianId) await this.checkAssignee(user, dto.technicianId);
     const open = await this.prisma.workshopOrder.findFirst({ where: { machineId: machine.id, status: { in: OPEN } } });
     if (open) throw new ConflictException(`فيه طلب صيانة داخلية مفتوح على الماكينة دي (#${open.id})`);
     const status = dto.status ?? WorkshopStatus.RECEIVED;
@@ -209,7 +232,9 @@ export class WorkshopService {
 
   async update(user: AuthUser, id: number, dto: UpdateWorkshopDto) {
     const o = await this.mustGet(id);
+    await this.assertMyLocation(user, o.locationId);
     if (CLOSED.includes(o.status)) throw new BadRequestException('الطلب مقفول');
+    if (isSupervisor(user) && dto.locationId !== undefined && dto.locationId !== o.locationId) throw new ForbiddenException('نقل الطلب لمكان تاني من الإدارة بس');
     const notes: string[] = [];
     const data: Prisma.WorkshopOrderUncheckedUpdateInput = {};
     if (dto.locationId !== undefined && dto.locationId !== o.locationId) {
@@ -219,7 +244,7 @@ export class WorkshopService {
     }
     if (dto.technicianId !== undefined && dto.technicianId !== o.technicianId) {
       if (dto.technicianId) {
-        const t = await this.assertTechnician(dto.technicianId);
+        const t = await this.checkAssignee(user, dto.technicianId);
         notes.push(`الفني: ${t.name}`);
       } else notes.push('تم إلغاء تعيين الفني');
       data.technicianId = dto.technicianId;
@@ -250,7 +275,9 @@ export class WorkshopService {
 
   async accept(user: AuthUser, id: number, dto: AcceptWorkshopDto) {
     const o = await this.mustGet(id);
+    await this.assertMyLocation(user, o.locationId);
     if (o.status !== WorkshopStatus.REQUESTED) throw new BadRequestException('الطلب مش في انتظار الموافقة');
+    if (isSupervisor(user) && dto.locationId && dto.locationId !== o.locationId) throw new ForbiddenException('نقل الطلب لمكان تاني من الإدارة بس');
     const loc = dto.locationId ? await this.activeLocation(dto.locationId) : o.location;
     await this.prisma.workshopOrder.update({
       where: { id },
@@ -271,6 +298,7 @@ export class WorkshopService {
 
   async reject(user: AuthUser, id: number, reason: string) {
     const o = await this.mustGet(id);
+    await this.assertMyLocation(user, o.locationId);
     if (!['REQUESTED', 'ACCEPTED'].includes(o.status)) throw new BadRequestException('مينفعش ترفض طلب الماكينة فيه اتسلمت بالفعل، الغيه بدل كده');
     await this.prisma.workshopOrder.update({
       where: { id },
@@ -287,6 +315,7 @@ export class WorkshopService {
   /** نقل الطلب للمرحلة اللي بعدها: استلام ← جاري الإصلاح ← جاهزة ← اتسلمت للعميل */
   async setStatus(user: AuthUser, id: number, dto: WorkshopStatusDto) {
     const o = await this.mustGet(id);
+    await this.assertMyLocation(user, o.locationId);
     if (user.role === Role.TECHNICIAN) {
       // الفني يحرّك طلباته هو بس: جاري الإصلاح ← جاهزة. الاستلام والتسليم عند الإدارة
       if (o.technicianId !== user.id) throw new ForbiddenException();
@@ -332,8 +361,10 @@ export class WorkshopService {
     };
     const m = msg[dto.status];
     if (m) await this.notifications.notifyUsers([o.customerId], { title: m[0], body: dto.note ? `${m[1]}. ${dto.note}` : m[1], data: { type: 'workshop', id: String(id) } });
-    if (user.role === Role.TECHNICIAN) {
-      await this.notifications.notifyAdmins({ title: `طلب الصيانة الداخلية #${id}: ${STATUS_AR[dto.status]}`, body: `${user.name} - ${machineName(o.machine)}${dto.note ? `. ${dto.note}` : ''}`, data: { type: 'workshop', id: String(id) } });
+    if (user.role !== Role.ADMIN) {
+      const st = { title: `طلب الصيانة الداخلية #${id}: ${STATUS_AR[dto.status]}`, body: `${user.name} - ${machineName(o.machine)}${dto.note ? `. ${dto.note}` : ''}`, data: { type: 'workshop', id: String(id) } };
+      await this.notifications.notifyAdmins(st);
+      if (user.role === Role.TECHNICIAN) await this.notifications.notifyLocationSupervisors(o.locationId, st);
     }
     return this.get(user, id);
   }
@@ -369,7 +400,7 @@ export class WorkshopService {
   async addNote(user: AuthUser, id: number, note: string) {
     const o = await this.get(user, id);
     await this.prisma.workshopEvent.create({ data: { orderId: id, actorId: user.id, note } });
-    if (user.role === Role.ADMIN) {
+    if (user.role === Role.ADMIN || user.role === Role.SUPERVISOR) {
       await this.notifications.notifyUsers([o.customerId], { title: `ملاحظة على طلب الصيانة #${id}`, body: note, data: { type: 'workshop', id: String(id) } });
     } else {
       await this.notifications.notifyAdmins({ title: `ملاحظة على طلب الصيانة #${id}`, body: `${user.name}: ${note}`, data: { type: 'workshop', id: String(id) } });

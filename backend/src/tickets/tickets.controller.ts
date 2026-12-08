@@ -10,7 +10,7 @@ export class TicketsController {
 
   @Get() list(@CurrentUser() u: AuthUser, @Query() q: TicketQuery) { return this.tickets.list(u, q); }
   @Get(':id') get(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number) { return this.tickets.get(u, id); }
-  @Roles(Role.ADMIN) @Post('quick') quick(@CurrentUser() u: AuthUser, @Body() dto: QuickTicketDto) { return this.tickets.quickCreate(u, dto); }
+  @Roles(Role.ADMIN, Role.SUPERVISOR) @Post('quick') quick(@CurrentUser() u: AuthUser, @Body() dto: QuickTicketDto) { return this.tickets.quickCreate(u, dto); }
 
   @Post() create(@CurrentUser() u: AuthUser, @Body() dto: CreateTicketDto) { return this.tickets.create(u, dto); }
 
@@ -19,7 +19,7 @@ export class TicketsController {
     return this.tickets.update(u, id, dto);
   }
 
-  @Roles(Role.ADMIN) @Post(':id/assign')
+  @Roles(Role.ADMIN, Role.SUPERVISOR) @Post(':id/assign')
   assign(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: AssignDto) {
     return this.tickets.assign(u, id, dto);
   }
@@ -44,12 +44,12 @@ export class TicketsController {
     return this.tickets.reopen(u, id, dto.reason);
   }
 
-  @Roles(Role.ADMIN) @Post(':id/close')
+  @Roles(Role.ADMIN, Role.SUPERVISOR) @Post(':id/close')
   close(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: ReasonDto) {
     return this.tickets.close(u, id, dto.reason);
   }
 
-  @Roles(Role.ADMIN, Role.CUSTOMER) @Post(':id/cancel')
+  @Roles(Role.ADMIN, Role.CUSTOMER, Role.SUPERVISOR) @Post(':id/cancel')
   cancel(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: ReasonDto) {
     return this.tickets.cancel(u, id, dto.reason);
   }

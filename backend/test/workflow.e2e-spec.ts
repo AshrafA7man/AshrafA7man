@@ -935,6 +935,136 @@ describe('دورة العمل الكاملة', () => {
     expect(await bal()).toBe(0);
   });
 
+  it('مدير الفنيين: فريق ونقطة استلام، يوزّع البلاغات ويستلم النقدية ويصرف العهد وقطع الغيار', async () => {
+    const loc1 = (await http.post('/api/service-locations').set(auth(adminToken)).send({ name: 'نقطة الأقصر' }).expect(201)).body;
+    const loc2 = (await http.post('/api/service-locations').set(auth(adminToken)).send({ name: 'نقطة أسوان' }).expect(201)).body;
+    const sup = (await http.post('/api/technicians').set(auth(adminToken))
+      .send({ name: 'مدير الأقصر', email: 'sup1@test.com', password: 'temp123', role: 'SUPERVISOR', locationId: loc1.id }).expect(201)).body;
+    const sup2 = (await http.post('/api/technicians').set(auth(adminToken))
+      .send({ name: 'مدير أسوان', email: 'sup2@test.com', password: 'temp123', role: 'SUPERVISOR', locationId: loc2.id }).expect(201)).body;
+    await http.post('/api/technicians').set(auth(adminToken)).send({ name: 'غلط', email: 'bad@test.com', password: 'temp123', supervisorId: techId }).expect(400);
+    const t2 = (await http.post('/api/technicians').set(auth(adminToken))
+      .send({ name: 'فني الأقصر', email: 'tech2@test.com', password: 'temp123', supervisorId: sup.id }).expect(201)).body;
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    const sup2Tok = await login('sup2@test.com');
+    const t2Tok = await login('tech2@test.com');
+    // الإدارة بتشوف المديرين في صفحة الفنيين لما تطلبهم، والافتراضي الفنيين بس (لقوايم التعيين)
+    const def = (await http.get('/api/technicians').set(auth(adminToken)).expect(200)).body;
+    expect(def.some((u: any) => u.id === sup.id)).toBe(false);
+    const all = (await http.get('/api/technicians').query({ role: 'all' }).set(auth(adminToken)).expect(200)).body;
+    expect(all.find((u: any) => u.id === sup.id)).toMatchObject({ role: 'SUPERVISOR', location: { id: loc1.id }, teamCount: 1 });
+    expect(all.find((u: any) => u.id === t2.id)).toMatchObject({ supervisor: { id: sup.id } });
+    // مدير الفنيين ممنوع من شاشات الإدارة
+    await http.get('/api/technicians').set(auth(supTok)).expect(403);
+    await http.get('/api/cash/technicians').set(auth(supTok)).expect(403);
+
+    // ---- البلاغات ----
+    const quick = (await http.post('/api/tickets/quick').set(auth(supTok)).send({
+      newCustomer: { name: 'عميل الأقصر', phone: '01233333301' }, newMachine: { model: 'MP 2014', kind: 'PRINTER' }, description: 'الورق بيتزنق',
+    }).expect(201)).body;
+    const tid = quick.ticketId;
+    // المدير التاني ميشوفش البلاغ اللي فتحه
+    await http.get(`/api/tickets/${tid}`).set(auth(sup2Tok)).expect(403);
+    const l2 = (await http.get('/api/tickets').query({ pageSize: 100 }).set(auth(sup2Tok)).expect(200)).body;
+    expect(l2.items.some((t: any) => t.id === tid)).toBe(false);
+    const l1 = (await http.get('/api/tickets').query({ pageSize: 100 }).set(auth(supTok)).expect(200)).body;
+    expect(l1.items.some((t: any) => t.id === tid)).toBe(true);
+    await http.post(`/api/tickets/${tid}/assign`).set(auth(sup2Tok)).send({ technicianId: t2.id }).expect(403);
+    // يعيّن من فريقه بس
+    await http.post(`/api/tickets/${tid}/assign`).set(auth(supTok)).send({ technicianId: techId }).expect(403);
+    await http.post(`/api/tickets/${tid}/assign`).set(auth(supTok)).send({ technicianId: t2.id }).expect(201);
+    expect((await http.get(`/api/tickets/${tid}`).set(auth(t2Tok)).expect(200)).body.status).toBe('ASSIGNED');
+    // بلاغ مع فني في فريق تاني مينفعش يتسحب
+    const other = await prisma.ticket.findFirst({ where: { technicianId: techId, createdBy: { role: 'ADMIN' }, status: { in: ['NEW', 'ASSIGNED', 'IN_PROGRESS'] } } });
+    if (other) await http.post(`/api/tickets/${other.id}/assign`).set(auth(supTok)).send({ technicianId: t2.id }).expect(403);
+    // الفني بيبلغ مديره لما يخلص
+    expect(await prisma.notification.count({ where: { userId: t2.id } })).toBeGreaterThan(0);
+
+    // ---- النقدية ----
+    const bal = async (tok: string) => Number((await http.get('/api/cash/me').set(auth(tok)).expect(200)).body.balance);
+    await http.post('/api/cash/advance').set(auth(adminToken)).send({ technicianId: sup.id, amount: 1000, note: 'عهدة الفرع' }).expect(201);
+    expect(await bal(supTok)).toBe(1000);
+    await http.post('/api/cash/advance').set(auth(supTok)).send({ technicianId: techId, amount: 100, note: 'مش من فريقي' }).expect(403);
+    await http.post('/api/cash/advance').set(auth(supTok)).send({ technicianId: t2.id, amount: 5000, note: 'أكتر من اللي معايا' }).expect(400);
+    const adv = (await http.post('/api/cash/advance').set(auth(supTok)).send({ technicianId: t2.id, amount: 300, note: 'مواصلات بلاغ إسنا' }).expect(201)).body;
+    expect(adv.myBalance).toBe('700');
+    expect(await bal(t2Tok)).toBe(300);
+    await http.post('/api/cash/expense').set(auth(t2Tok)).send({ amount: 50, note: 'مواصلات' }).expect(201);
+    await http.post('/api/cash/receive').set(auth(techToken)).send({ technicianId: t2.id, amount: 10 }).expect(403);
+    await http.post('/api/cash/receive').set(auth(supTok)).send({ technicianId: t2.id, amount: 251 }).expect(400);
+    await http.post('/api/cash/receive').set(auth(supTok)).send({ technicianId: t2.id, amount: 250, note: 'باقي العهدة' }).expect(201);
+    expect(await bal(t2Tok)).toBe(0);
+    expect(await bal(supTok)).toBe(950);
+    const team = (await http.get('/api/cash/team').set(auth(supTok)).expect(200)).body;
+    expect(team.map((t: any) => t.id)).toEqual([t2.id]);
+    await http.get(`/api/cash/technicians/${t2.id}`).set(auth(supTok)).expect(200);
+    await http.get(`/api/cash/technicians/${techId}`).set(auth(supTok)).expect(403);
+    // مسح العهدة من الإدارة بيرجّعها للمدير (لو الفني لسه معاه)
+    const adv2 = (await http.post('/api/cash/advance').set(auth(supTok)).send({ technicianId: t2.id, amount: 100, note: 'غلط' }).expect(201)).body;
+    expect(await bal(supTok)).toBe(850);
+    await http.delete(`/api/cash/movements/${adv2.movement.id}`).set(auth(adminToken)).expect(200);
+    expect(await bal(supTok)).toBe(950);
+    expect(await bal(t2Tok)).toBe(0);
+    // المدير بيسلّم للإدارة
+    await http.post('/api/cash/handover').set(auth(adminToken)).send({ technicianId: sup.id, amount: 950 }).expect(201);
+    expect(await bal(supTok)).toBe(0);
+
+    // ---- قطع الغيار ----
+    const item = (await http.post('/api/items').set(auth(adminToken)).send({ name: 'بكرة سخان', price: 400, cost: 250, warehouseQty: 5 }).expect(201)).body;
+    await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: sup.id, lines: [{ itemId: item.id, qty: 3 }] }).expect(201);
+    const qty = async (tok: string, id: number) => ((await http.get('/api/custody/me').set(auth(tok)).expect(200)).body.find((b: any) => b.itemId === id)?.qty ?? 0);
+    await http.post('/api/custody/give').set(auth(supTok)).send({ technicianId: techId, lines: [{ itemId: item.id, qty: 1 }] }).expect(403);
+    await http.post('/api/custody/give').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: item.id, qty: 4 }] }).expect(400);
+    await http.post('/api/custody/give').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: item.id, qty: 2 }] }).expect(201);
+    expect(await qty(supTok, item.id)).toBe(1);
+    expect(await qty(t2Tok, item.id)).toBe(2);
+    await http.post('/api/custody/take').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: item.id, qty: 1 }] }).expect(201);
+    expect(await qty(supTok, item.id)).toBe(2);
+    const mv = (await http.get('/api/custody/movements').query({ technicianId: t2.id }).set(auth(supTok)).expect(200)).body;
+    expect(mv.items.map((m: any) => m.type)).toEqual(['TRANSFER_OUT', 'TRANSFER_IN']);
+    await http.get('/api/custody/movements').query({ technicianId: techId }).set(auth(supTok)).expect(403);
+    // قطعة مش متسجلة: الشراء من النقدية مينفعش لو مفيش فلوس كفاية
+    const buy = { name: 'سير درفيل', price: 150, cost: 80, qty: 2 };
+    await http.post('/api/custody/purchase').set(auth(supTok)).send({ ...buy, paidFromCash: true }).expect(400);
+    expect(await prisma.item.count({ where: { name: 'سير درفيل' } })).toBe(0);
+    await http.post('/api/custody/purchase').set(auth(t2Tok)).send(buy).expect(403);
+    await http.post('/api/custody/purchase').set(auth(supTok)).send({ name: 'x', cost: 1, qty: 1 }).expect(400);
+    await http.post('/api/custody/purchase').set(auth(supTok)).send(buy).expect(201);
+    const newItem = await prisma.item.findFirstOrThrow({ where: { name: 'سير درفيل' } });
+    expect(Number(newItem.price)).toBe(150);
+    expect(newItem.warehouseQty).toBe(0);
+    expect(await qty(supTok, newItem.id)).toBe(2);
+    await http.post('/api/custody/purchase').set(auth(supTok)).send(buy).expect(400); // الاسم متسجل
+    await http.post('/api/cash/advance').set(auth(adminToken)).send({ technicianId: sup.id, amount: 200, note: 'شراء قطع' }).expect(201);
+    await http.post('/api/custody/purchase').set(auth(supTok)).send({ itemId: newItem.id, cost: 80, qty: 1, paidFromCash: true }).expect(201);
+    expect(await bal(supTok)).toBe(120);
+    expect(await qty(supTok, newItem.id)).toBe(3);
+    expect((await http.get('/api/custody/catalog').set(auth(supTok)).expect(200)).body.some((i: any) => i.id === newItem.id)).toBe(true);
+    // الإدارة بتشوف المدير في ملخص العهدة
+    const sum = (await http.get('/api/custody/summary').set(auth(adminToken)).expect(200)).body;
+    expect(sum.find((t: any) => t.id === sup.id).totalQty).toBe(5);
+
+    // ---- نقطة الاستلام ----
+    const tk = (await http.get(`/api/tickets/${tid}`).set(auth(supTok)).expect(200)).body;
+    const order = { customerId: tk.customerId, machineId: tk.machineId, description: 'مش بتسحب ورق' };
+    await http.post('/api/workshop/admin').set(auth(supTok)).send({ ...order, locationId: loc2.id }).expect(403);
+    await http.post('/api/workshop/admin').set(auth(supTok)).send({ ...order, locationId: loc1.id, technicianId: techId }).expect(403);
+    const wo = (await http.post('/api/workshop/admin').set(auth(supTok)).send({ ...order, locationId: loc1.id, technicianId: t2.id }).expect(201)).body;
+    expect(wo.status).toBe('RECEIVED');
+    const wl = (await http.get('/api/workshop').set(auth(supTok)).expect(200)).body;
+    expect(wl.items.every((o: any) => o.locationId === loc1.id)).toBe(true);
+    await http.get(`/api/workshop/${wo.id}`).set(auth(sup2Tok)).expect(403);
+    expect((await http.get('/api/workshop').set(auth(sup2Tok)).expect(200)).body.items.some((o: any) => o.id === wo.id)).toBe(false);
+    await http.post(`/api/workshop/${wo.id}/status`).set(auth(sup2Tok)).send({ status: 'IN_REPAIR' }).expect(403);
+    await http.patch(`/api/workshop/${wo.id}`).set(auth(supTok)).send({ locationId: loc2.id }).expect(403);
+    await http.post(`/api/workshop/${wo.id}/status`).set(auth(supTok)).send({ status: 'READY' }).expect(201);
+    await http.post(`/api/workshop/${wo.id}/status`).set(auth(supTok)).send({ status: 'DELIVERED' }).expect(201);
+
+    // حذف المدير بيسيب فريقه من غير مدير (بعد ما يسلّم العهدة)
+    await http.delete(`/api/technicians/${sup2.id}`).set(auth(adminToken)).expect(200);
+  });
+
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

@@ -14,6 +14,8 @@ enum Role {
   ADMIN
   TECHNICIAN
   CUSTOMER
+  /// مدير فنيين: بيدخل من تطبيق الفني، بيوزّع البلاغات على فريقه ويستلم منهم النقدية ويصرف لهم العهد
+  SUPERVISOR
 }
 
 /// جمهور الإشعار اللي بيبعته المدير
@@ -68,6 +70,9 @@ enum CustodyMovementType {
   RETURN // مرتجع من العهدة للمخزن
   CONSUME // خصم بسبب بند في فاتورة
   REVERSE // إرجاع للعهدة بسبب إلغاء فاتورة
+  TRANSFER_IN // استلام من مدير الفنيين أو من فني (peerId = الطرف التاني)
+  TRANSFER_OUT // تسليم لفني أو لمدير الفنيين
+  PURCHASE // مدير الفنيين اشترى قطعة وضافها لعهدته
 }
 
 enum InvoiceType {
@@ -94,6 +99,8 @@ enum CashMovementType {
   REVERSE // إلغاء تحصيل بسبب إلغاء فاتورة
   ADVANCE // الإدارة صرفت للفني عهدة نقدية (مثلاً لبلاغ بعيد)
   EXPENSE // الفني صرف من النقدية اللي معاه (مواصلات، أكل، ...) بوصف
+  RECEIVE // مدير الفنيين استلم نقدية من فني في فريقه
+  GIVE // مدير الفنيين صرف عهدة نقدية لفني في فريقه
 }
 
 model User {
@@ -120,8 +127,18 @@ model User {
   googleEmail        String?
   /// بيزيد لما المدير يغيّر كلمة السر أو الحساب يتحذف، فكل الجلسات القديمة تبطل
   sessionVersion     Int       @default(0)
+  /// للفني: مدير الفنيين المسئول عنه
+  supervisorId       Int?
+  supervisor         User?     @relation("Team", fields: [supervisorId], references: [id], onDelete: SetNull)
+  /// لمدير الفنيين: نقطة الاستلام المسئول عنها
+  locationId         Int?
+  location           ServiceLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
+
+  team               User[]            @relation("Team")
+  cashPeer           CashMovement[]    @relation("CashPeer")
+  custodyPeer        CustodyMovement[] @relation("CustodyPeer")
 
   machines           Machine[]         @relation("CustomerMachines")
   customerTickets    Ticket[]          @relation("CustomerTickets")
@@ -300,6 +317,8 @@ model CustodyMovement {
   qty          Int // دائماً موجب، والنوع بيحدد الاتجاه
   invoiceId    Int?
   invoice      Invoice?            @relation(fields: [invoiceId], references: [id])
+  peerId       Int?
+  peer         User?               @relation("CustodyPeer", fields: [peerId], references: [id])
   note         String?
   createdById  Int
   createdBy    User                @relation("CustodyCreatedBy", fields: [createdById], references: [id])
@@ -416,6 +435,11 @@ model CashMovement {
   ticket       Ticket?          @relation(fields: [ticketId], references: [id], onDelete: SetNull)
   /// صورة الإيصال (اختياري)
   receiptUrl   String?
+  /// الطرف التاني في التحويل بين مدير الفنيين والفني
+  peerId       Int?
+  peer         User?            @relation("CashPeer", fields: [peerId], references: [id])
+  /// الحركة المقابلة عند الطرف التاني (بتتمسح معاها)
+  pairId       Int?
   note         String?
   createdById  Int
   createdBy    User             @relation("CashCreatedBy", fields: [createdById], references: [id])
@@ -485,7 +509,8 @@ model ServiceLocation {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  orders WorkshopOrder[]
+  orders      WorkshopOrder[]
+  supervisors User[]
 }
 
 enum WorkshopStatus {

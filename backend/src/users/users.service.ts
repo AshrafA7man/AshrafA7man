@@ -6,9 +6,16 @@ import { hashPassword } from '../auth/auth.service';
 import { pageArgs, paged } from '../common/pagination';
 import { normalizePhone, PHONE_REGEX } from '../common/phone';
 import { publicUserSelect } from '../common/user-select';
+import { HOLDER_ROLES } from '../common/team';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto, CreateTechnicianDto, UpdateUserDto, UserQuery } from './users.dto';
+
+const teamSelect = {
+  supervisor: { select: { id: true, name: true } },
+  location: { select: { id: true, name: true } },
+  _count: { select: { team: { where: { deletedAt: null } } } },
+} as const;
 
 const OPEN_STATUSES = [TicketStatus.NEW, TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS, TicketStatus.DONE];
 
@@ -27,8 +34,8 @@ export class UsersService {
     }
   }
 
-  private searchWhere(role: Role, search?: string): Prisma.UserWhereInput {
-    const where: Prisma.UserWhereInput = { role, deletedAt: null };
+  private searchWhere(role: Role | Role[], search?: string): Prisma.UserWhereInput {
+    const where: Prisma.UserWhereInput = { role: Array.isArray(role) ? { in: role } : role, deletedAt: null };
     if (search) {
       where.OR = [
         { name: { contains: search, mode: 'insensitive' } },
@@ -46,25 +53,52 @@ export class UsersService {
     const phone = dto.phone ? normalizePhone(dto.phone) : null;
     if (phone && !PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     await this.assertUnique(email, phone);
+    const role = dto.role === 'SUPERVISOR' ? Role.SUPERVISOR : Role.TECHNICIAN;
+    const links = await this.teamLinks(role, { supervisorId: dto.supervisorId, locationId: dto.locationId });
     return this.prisma.user.create({
       data: {
-        role: Role.TECHNICIAN,
+        role,
         name: dto.name.trim(),
         email,
         phone,
         passwordHash: await hashPassword(dto.password),
         mustChangePassword: true,
+        ...links,
       },
       select: publicUserSelect,
     });
   }
 
+  /** الفني ليه مدير فنيين، ومدير الفنيين ليه نقطة استلام. بيتأكد إن الاتنين موجودين */
+  private async teamLinks(role: Role, dto: { supervisorId?: number | null; locationId?: number | null }) {
+    const out: { supervisorId?: number | null; locationId?: number | null } = {};
+    if (role === Role.TECHNICIAN && dto.supervisorId !== undefined) {
+      if (dto.supervisorId) {
+        const sup = await this.prisma.user.findFirst({ where: { id: dto.supervisorId, role: Role.SUPERVISOR, deletedAt: null } });
+        if (!sup) throw new BadRequestException('مدير الفنيين غير موجود');
+      }
+      out.supervisorId = dto.supervisorId || null;
+    }
+    if (role === Role.SUPERVISOR && dto.locationId !== undefined) {
+      if (dto.locationId) {
+        const loc = await this.prisma.serviceLocation.findUnique({ where: { id: dto.locationId } });
+        if (!loc) throw new BadRequestException('نقطة الاستلام غير موجودة');
+      }
+      out.locationId = dto.locationId || null;
+    }
+    return out;
+  }
+
   async listTechnicians(q: UserQuery) {
     const techs = await this.prisma.user.findMany({
-      where: this.searchWhere(Role.TECHNICIAN, q.search),
+      where: {
+        ...this.searchWhere(q.role === 'all' ? HOLDER_ROLES : q.role === 'SUPERVISOR' ? Role.SUPERVISOR : Role.TECHNICIAN, q.search),
+        ...(q.supervisorId ? { supervisorId: q.supervisorId } : {}),
+      },
       select: {
         ...publicUserSelect,
-        _count: { select: { technicianTickets: { where: { status: { in: OPEN_STATUSES } } } } },
+        ...teamSelect,
+        _count: { select: { team: { where: { deletedAt: null } }, technicianTickets: { where: { status: { in: OPEN_STATUSES } } } } },
         technicianTickets: { where: { status: 'DONE' }, select: { id: true } },
       },
       orderBy: { name: 'asc' },
@@ -72,6 +106,7 @@ export class UsersService {
     const cash = await this.cashBalances(techs.map((t) => t.id));
     return techs.map(({ _count, technicianTickets, ...t }) => ({
       ...t,
+      teamCount: _count.team,
       openTickets: _count.technicianTickets,
       waitingCustomer: technicianTickets.length,
       cashBalance: cash.get(t.id) ?? 0,
@@ -100,7 +135,7 @@ export class UsersService {
    * (التليفون والإيميل بيتفكوا عشان ينفع يتسجلوا لحد تاني) والتاريخ يفضل باسمه.
    */
   async deleteTechnician(id: number) {
-    const tech = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN, deletedAt: null } });
+    const tech = await this.prisma.user.findFirst({ where: { id, role: { in: HOLDER_ROLES }, deletedAt: null } });
     if (!tech) throw new NotFoundException('الفني غير موجود');
     const [openTickets, openWorkshop, custody, cash] = await Promise.all([
       this.prisma.ticket.count({ where: { technicianId: id, status: { in: OPEN_STATUSES } } }),
@@ -132,6 +167,8 @@ export class UsersService {
       await tx.deviceToken.deleteMany({ where: { userId: id } });
       await tx.locationPoint.deleteMany({ where: { technicianId: id } });
       await tx.notification.deleteMany({ where: { userId: id } });
+      // فريق مدير الفنيين بيفضل من غير مدير لحد ما الإدارة تحدد لهم مدير تاني
+      await tx.user.updateMany({ where: { supervisorId: id }, data: { supervisorId: null } });
       if (!hasHistory) {
         await tx.custodyBalance.deleteMany({ where: { technicianId: id } });
         await tx.user.delete({ where: { id } });
@@ -150,7 +187,10 @@ export class UsersService {
   }
 
   async getTechnician(id: number) {
-    const tech = await this.prisma.user.findFirst({ where: { id, role: Role.TECHNICIAN }, select: publicUserSelect });
+    const tech = await this.prisma.user.findFirst({
+      where: { id, role: { in: HOLDER_ROLES } },
+      select: { ...publicUserSelect, ...teamSelect, team: { where: { deletedAt: null }, select: { id: true, name: true, active: true }, orderBy: { name: 'asc' } } },
+    });
     if (!tech) throw new NotFoundException('الفني غير موجود');
     const [custody, cash, openTickets, waitingCustomer] = await Promise.all([
       this.prisma.custodyBalance.findMany({ where: { technicianId: id, qty: { gt: 0 } }, include: { item: true } }),
@@ -212,17 +252,19 @@ export class UsersService {
   }
 
   // ---------- مشترك ----------
-  async update(id: number, role: Role, dto: UpdateUserDto) {
-    const user = await this.prisma.user.findFirst({ where: { id, role, deletedAt: null } });
+  async update(id: number, role: Role | Role[], dto: UpdateUserDto) {
+    const user = await this.prisma.user.findFirst({ where: { id, role: Array.isArray(role) ? { in: role } : role, deletedAt: null } });
     if (!user) throw new NotFoundException('المستخدم غير موجود');
+    const { supervisorId, locationId, ...rest } = dto;
+    const links = await this.teamLinks(user.role, { supervisorId, locationId });
     const email = dto.email ? dto.email.trim().toLowerCase() : undefined;
     const phone = dto.phone ? normalizePhone(dto.phone) : undefined;
     if (phone && phone !== user.phone && !PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     await this.assertUnique(email, phone, id);
-    const data: Prisma.UserUpdateInput = { ...dto, email, phone };
-    if (role !== Role.TECHNICIAN) delete data.trackLocation;
-    const updated = await this.prisma.user.update({ where: { id }, data, select: publicUserSelect });
-    if (role === Role.TECHNICIAN && dto.trackLocation !== undefined && dto.trackLocation !== user.trackLocation) {
+    const data: Prisma.UserUncheckedUpdateInput = { ...rest, email, phone, ...links };
+    if (user.role !== Role.TECHNICIAN) delete data.trackLocation;
+    const updated = await this.prisma.user.update({ where: { id }, data, select: { ...publicUserSelect, ...teamSelect } });
+    if (user.role === Role.TECHNICIAN && dto.trackLocation !== undefined && dto.trackLocation !== user.trackLocation) {
       await this.notifications.notifyUsers([id], {
         title: dto.trackLocation ? 'تم تفعيل مشاركة الموقع' : 'تم إيقاف مشاركة الموقع',
         body: dto.trackLocation ? 'الإدارة هتشوف موقعك طول ما التطبيق مفتوح' : 'الإدارة مبقتش بتتابع موقعك',
@@ -232,8 +274,8 @@ export class UsersService {
     return updated;
   }
 
-  async resetPassword(id: number, role: Role, password: string) {
-    const user = await this.prisma.user.findFirst({ where: { id, role, deletedAt: null } });
+  async resetPassword(id: number, role: Role | Role[], password: string) {
+    const user = await this.prisma.user.findFirst({ where: { id, role: Array.isArray(role) ? { in: role } : role, deletedAt: null } });
     if (!user) throw new NotFoundException('المستخدم غير موجود');
     await this.prisma.user.update({
       where: { id },

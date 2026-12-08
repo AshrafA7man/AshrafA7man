@@ -37,13 +37,13 @@ export class NotificationsController {
   async send(@CurrentUser() admin: AuthUser, @Body() dto: SendNotificationDto) {
     const where: Prisma.UserWhereInput = { active: true };
     switch (dto.audience) {
-      case NotificationAudience.ALL_TECHNICIANS: where.role = Role.TECHNICIAN; break;
+      case NotificationAudience.ALL_TECHNICIANS: where.role = { in: [Role.TECHNICIAN, Role.SUPERVISOR] }; break;
       case NotificationAudience.ALL_CUSTOMERS: where.role = Role.CUSTOMER; break;
-      case NotificationAudience.EVERYONE: where.role = { in: [Role.TECHNICIAN, Role.CUSTOMER] }; break;
+      case NotificationAudience.EVERYONE: where.role = { in: [Role.TECHNICIAN, Role.SUPERVISOR, Role.CUSTOMER] }; break;
       case NotificationAudience.SELECTED:
         if (!dto.userIds?.length) throw new BadRequestException('اختار شخص واحد على الأقل');
         where.id = { in: dto.userIds };
-        where.role = { in: [Role.TECHNICIAN, Role.CUSTOMER] };
+        where.role = { in: [Role.TECHNICIAN, Role.SUPERVISOR, Role.CUSTOMER] };
         break;
     }
     const users = await this.prisma.user.findMany({ where, select: { id: true } });

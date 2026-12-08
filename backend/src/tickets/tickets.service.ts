@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { randomInt } from 'crypto';
 import { hashPassword } from '../auth/auth.service';
 import { normalizePhone, PHONE_REGEX } from '../common/phone';
+import { isSupervisor, teamMember } from '../common/team';
 import { AssignDto, CreateTicketDto, QuickTicketDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
 
 export const OPEN_STATUSES: TicketStatus[] = [
@@ -38,7 +39,23 @@ export class TicketsService {
   private scopeWhere(user: AuthUser): Prisma.TicketWhereInput {
     if (user.role === Role.CUSTOMER) return { customerId: user.id };
     if (user.role === Role.TECHNICIAN) return { technicianId: user.id };
+    // مدير الفنيين بيشوف كل البلاغات، ما عدا اللي فتحها مدير فنيين تاني
+    if (user.role === Role.SUPERVISOR) return { NOT: { createdBy: { role: Role.SUPERVISOR, id: { not: user.id } } } };
     return {};
+  }
+
+  /**
+   * مدير الفنيين يقدر يتصرف في البلاغ (يعيّن/يقفل/يلغي) لو:
+   * مش مفتوح من مدير تاني، والبلاغ من غير فني أو مع فني من فريقه.
+   */
+  private async assertSupervisorCan(user: AuthUser, t: Ticket) {
+    if (!isSupervisor(user)) return;
+    const creator = await this.prisma.user.findUnique({ where: { id: t.createdById }, select: { role: true } });
+    if (creator?.role === Role.SUPERVISOR && t.createdById !== user.id) throw new ForbiddenException('البلاغ ده تبع مدير فنيين تاني');
+    if (t.technicianId) {
+      const tech = await this.prisma.user.findUnique({ where: { id: t.technicianId }, select: { supervisorId: true } });
+      if (tech?.supervisorId !== user.id) throw new ForbiddenException('البلاغ مع فني في فريق تاني');
+    }
   }
 
   async list(user: AuthUser, q: TicketQuery) {
@@ -48,7 +65,7 @@ export class TicketsService {
     else if (q.scope === 'open') where.status = { in: OPEN_STATUSES };
     else if (q.scope === 'closed') where.status = { in: [TicketStatus.CLOSED, TicketStatus.CANCELLED] };
     if (q.type) where.type = q.type;
-    if (user.role === Role.ADMIN) {
+    if (user.role === Role.ADMIN || user.role === Role.SUPERVISOR) {
       if (q.technicianId) where.technicianId = q.technicianId;
       if (q.customerId) where.customerId = q.customerId;
     }
@@ -84,6 +101,9 @@ export class TicketsService {
     if (!t) throw new NotFoundException('البلاغ غير موجود');
     if (user.role === Role.CUSTOMER && t.customerId !== user.id) throw new ForbiddenException();
     if (user.role === Role.TECHNICIAN && t.technicianId !== user.id) throw new ForbiddenException('البلاغ مش متعيّن لك');
+    if (user.role === Role.SUPERVISOR && t.createdBy.role === Role.SUPERVISOR && t.createdById !== user.id) {
+      throw new ForbiddenException('البلاغ ده تبع مدير فنيين تاني');
+    }
     return { ...t, underWarranty: isUnderWarranty(t.machine) };
   }
 
@@ -147,6 +167,10 @@ export class TicketsService {
     let technicianId: number | null = null;
     if (user.role === Role.TECHNICIAN) technicianId = user.id;
     else if (user.role === Role.ADMIN && dto.technicianId) technicianId = (await this.assertTechnician(dto.technicianId)).id;
+    else if (user.role === Role.SUPERVISOR && dto.technicianId) {
+      await this.assertTechnician(dto.technicianId);
+      technicianId = (await teamMember(this.prisma, user.id, dto.technicianId)).id;
+    }
     const status = technicianId ? TicketStatus.ASSIGNED : TicketStatus.NEW;
 
     const ticket = await this.prisma.$transaction(async (tx) => {
@@ -190,7 +214,14 @@ export class TicketsService {
         data,
       });
     }
-    if (technicianId && user.role === Role.ADMIN) {
+    if (user.role === Role.CUSTOMER) {
+      await this.notifications.notifySupervisors({
+        title: `${this.label(ticket)} جديد محتاج فني`,
+        body: `${machineName(machine)}: ${ticket.description}`.slice(0, 200),
+        data,
+      });
+    }
+    if (technicianId && (user.role === Role.ADMIN || user.role === Role.SUPERVISOR)) {
       await this.notifications.notifyUsers([technicianId], {
         title: `تم تعيين ${this.label(ticket)} لك`,
         body: `${machineName(machine)}: ${ticket.description}`.slice(0, 200),
@@ -221,6 +252,7 @@ export class TicketsService {
       throw new ConflictException('رقم الشاسيه مسجل بالفعل');
     }
     const technicianId = dto.technicianId ? (await this.assertTechnician(dto.technicianId)).id : null;
+    if (technicianId && isSupervisor(user)) await teamMember(this.prisma, user.id, technicianId);
     const status = technicianId ? TicketStatus.ASSIGNED : TicketStatus.NEW;
     // كلمة سر مؤقتة بتتولد على السيرفر وبترجع مرة واحدة بس
     const password = dto.newCustomer ? String(randomInt(10_000_000, 99_999_999)) : null;
@@ -278,7 +310,9 @@ export class TicketsService {
   async assign(user: AuthUser, id: number, dto: AssignDto) {
     const t = await this.load(id);
     if (!OPEN_STATUSES.includes(t.status)) throw new BadRequestException('البلاغ مغلق');
+    await this.assertSupervisorCan(user, t);
     const tech = await this.assertTechnician(dto.technicianId);
+    if (isSupervisor(user)) await teamMember(this.prisma, user.id, tech.id);
     const previous = t.technicianId;
     const to = t.status === TicketStatus.NEW ? TicketStatus.ASSIGNED : t.status;
     const updated = await this.transition(t, user, to, dto.note ?? `تم التعيين للفني ${tech.name}`, {
@@ -348,11 +382,9 @@ export class TicketsService {
       body: `الفاتورة: ${total.toLocaleString('en-US')} ج.م. راجعها واضغط "إتمام وموافقة"، أو بلّغنا لو عندك اعتراض`,
       data,
     });
-    await this.notifications.notifyAdmins({
-      title: `الفني أنهى ${this.label(t)}`,
-      body: `${user.name} - في انتظار تأكيد العميل`,
-      data,
-    });
+    const done = { title: `الفني أنهى ${this.label(t)}`, body: `${user.name} - في انتظار تأكيد العميل`, data };
+    await this.notifications.notifyAdmins(done);
+    await this.notifications.notifySupervisorOf(user.id, done);
     return updated;
   }
 
@@ -396,6 +428,7 @@ export class TicketsService {
       await this.notifications.notifyUsers([t.technicianId], { title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
     }
     await this.notifications.notifyAdmins({ title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
+    await this.notifications.notifySupervisorOf(t.technicianId, { title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
     return updated;
   }
 
@@ -403,7 +436,8 @@ export class TicketsService {
   async close(user: AuthUser, id: number, reason: string) {
     const t = await this.load(id);
     if (!OPEN_STATUSES.includes(t.status)) throw new BadRequestException('البلاغ مغلق بالفعل');
-    const updated = await this.transition(t, user, TicketStatus.CLOSED, `إغلاق يدوي من الإدارة: ${reason}`, {
+    await this.assertSupervisorCan(user, t);
+    const updated = await this.transition(t, user, TicketStatus.CLOSED, `إغلاق يدوي من ${isSupervisor(user) ? `مدير الفنيين ${user.name}` : 'الإدارة'}: ${reason}`, {
       closedAt: new Date(),
       closeReason: reason,
     });
@@ -425,6 +459,7 @@ export class TicketsService {
     } else if (!OPEN_STATUSES.includes(t.status)) {
       throw new BadRequestException('البلاغ مغلق بالفعل');
     }
+    await this.assertSupervisorCan(user, t);
     const updated = await this.transition(t, user, TicketStatus.CANCELLED, `إلغاء: ${reason}`, {
       closedAt: new Date(),
       closeReason: reason,

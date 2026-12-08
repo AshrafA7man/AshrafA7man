@@ -83,6 +83,25 @@ export class NotificationsService implements OnModuleInit {
     await this.notifyUsers(admins.map((a) => a.id), payload);
   }
 
+  /** كل مديرين الفنيين (مثلاً بلاغ جديد من عميل محتاج يتوزّع) */
+  async notifySupervisors(payload: NotifyPayload) {
+    const sups = await this.prisma.user.findMany({ where: { role: Role.SUPERVISOR, active: true, deletedAt: null }, select: { id: true } });
+    await this.notifyUsers(sups.map((u) => u.id), payload);
+  }
+
+  /** مدير الفنيين المسئول عن الفني ده (لو ليه) */
+  async notifySupervisorOf(technicianId: number | null | undefined, payload: NotifyPayload) {
+    if (!technicianId) return;
+    const t = await this.prisma.user.findUnique({ where: { id: technicianId }, select: { supervisorId: true } });
+    if (t?.supervisorId) await this.notifyUsers([t.supervisorId], payload);
+  }
+
+  /** مديرين الفنيين المسئولين عن نقطة الاستلام دي */
+  async notifyLocationSupervisors(locationId: number, payload: NotifyPayload) {
+    const sups = await this.prisma.user.findMany({ where: { role: Role.SUPERVISOR, locationId, active: true, deletedAt: null }, select: { id: true } });
+    await this.notifyUsers(sups.map((u) => u.id), payload);
+  }
+
   async sendPush(userIds: number[], payload: NotifyPayload): Promise<PushResult> {
     const result: PushResult = { firebase: this.pushEnabled, devices: 0, success: 0, failure: 0, errors: {} };
     if (!this.messaging) return result;
