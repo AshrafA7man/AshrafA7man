@@ -6,9 +6,10 @@ const _steps = ['REQUESTED', 'ACCEPTED', 'RECEIVED', 'IN_REPAIR', 'READY', 'DELI
 
 /// كارت الطلب في قايمة "طلباتي"
 class WorkshopTile extends StatelessWidget {
-  const WorkshopTile(this.o, {super.key, this.onTap});
+  const WorkshopTile(this.o, {super.key, this.onTap, this.showMachine = true});
   final Json o;
   final VoidCallback? onTap;
+  final bool showMachine;
   @override
   Widget build(BuildContext context) {
     final m = o.obj('machine') ?? {};
@@ -21,7 +22,7 @@ class WorkshopTile extends StatelessWidget {
         leading: Icon(Icons.storefront, color: Theme.of(context).colorScheme.primary),
         title: Text('صيانة داخلية #${o['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${m.str('model')} · ${dateFmt(o['createdAt'])}'),
+          Text(showMachine ? '${m.str('model')} · ${dateFmt(o['createdAt'])}' : dateFmt(o['createdAt'])),
           Text(o.obj('location')?.str('name') ?? ''),
           if (s == 'ACCEPTED') const Text('سلّم الماكينة في المكان', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
           if (s == 'READY') const Text('الماكينة جاهزة، تقدر تستلمها', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold)),

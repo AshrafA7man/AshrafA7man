@@ -62,28 +62,43 @@ class _List extends StatelessWidget {
                   reload();
                 });
               }
-              final m = t.obj('machine') ?? {};
-              final needsAction = t['status'] == 'DONE';
-              return Card(
-                color: needsAction ? Colors.orange.shade50 : null,
-                child: ListTile(
-                  contentPadding: const EdgeInsets.all(12),
-                  leading: Icon(Icons.directions_car, color: Theme.of(context).colorScheme.primary),
-                  title: Text('صيانة عند العميل #${t['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
-                  subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text('${m.str('model')} · ${dateFmt(t['createdAt'])}'),
-                    if (t.obj('technician') != null) Text('الفني: ${t.obj('technician')!.str('name')}'),
-                    if (needsAction) const Text('الفني بعت الفاتورة، اضغط إتمام وموافقة', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
-                  ]),
-                  trailing: StatusChip(ticketStatusLabel[t['status']] ?? '', ticketStatusColor[t['status']] ?? Colors.grey),
-                  onTap: () async {
-                    await Navigator.push(context, MaterialPageRoute(builder: (_) => RequestDetailScreen(id: t.intOf('id'))));
-                    reload();
-                  },
-                ),
-              );
+              return TicketTile(t, onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => RequestDetailScreen(id: t.intOf('id'))));
+                reload();
+              });
             },
           );
         },
       );
+}
+
+/// كارت بلاغ صيانة عند العميل (بيتستخدم في "طلباتي" وفي سجل صيانة الماكينة).
+class TicketTile extends StatelessWidget {
+  const TicketTile(this.t, {super.key, this.onTap, this.showMachine = true});
+  final Json t;
+  final VoidCallback? onTap;
+  final bool showMachine;
+
+  @override
+  Widget build(BuildContext context) {
+    final m = t.obj('machine') ?? {};
+    final needsAction = t['status'] == 'DONE';
+    final desc = t.str('description');
+    return Card(
+      color: needsAction ? Colors.orange.shade50 : null,
+      child: ListTile(
+        contentPadding: const EdgeInsets.all(12),
+        leading: Icon(Icons.directions_car, color: Theme.of(context).colorScheme.primary),
+        title: Text('صيانة عند العميل #${t['id']}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(showMachine ? '${m.str('model')} · ${dateFmt(t['createdAt'])}' : dateFmt(t['createdAt'])),
+          if (!showMachine && desc.isNotEmpty) Text(desc, maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (t.obj('technician') != null) Text('الفني: ${t.obj('technician')!.str('name')}'),
+          if (needsAction) const Text('الفني بعت الفاتورة، اضغط إتمام وموافقة', style: TextStyle(color: Colors.orange, fontWeight: FontWeight.bold)),
+        ]),
+        trailing: StatusChip(ticketStatusLabel[t['status']] ?? '', ticketStatusColor[t['status']] ?? Colors.grey),
+        onTap: onTap,
+      ),
+    );
+  }
 }

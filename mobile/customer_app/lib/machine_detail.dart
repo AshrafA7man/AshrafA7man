@@ -3,6 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'new_request.dart';
 import 'reading_screen.dart';
+import 'request_detail.dart';
+import 'requests.dart';
+import 'workshop.dart';
 
 class MachineDetailScreen extends StatelessWidget {
   const MachineDetailScreen({super.key, required this.id});
@@ -12,11 +15,24 @@ class MachineDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('الماكينة')),
         body: AsyncView<Json>(
-          load: () async => await Api.instance.get('/machines/$id') as Json,
+          load: () async {
+            final res = await Future.wait([
+              Api.instance.get('/machines/$id'),
+              Api.instance.get('/tickets', {'machineId': id, 'pageSize': 100}),
+              Api.instance.get('/workshop', {'machineId': id, 'scope': 'all', 'pageSize': 100}),
+            ]);
+            // سجل الصيانة: البلاغات + الصيانة الداخلية للماكينة دي، الأحدث الأول
+            final history = [
+              ...(res[1] as Json).list('items'),
+              for (final o in (res[2] as Json).list('items')) {...o, '_workshop': true},
+            ]..sort((a, b) => b.str('createdAt').compareTo(a.str('createdAt')));
+            return {...(res[0] as Json), '_history': history};
+          },
           builder: (context, m, reload) {
             final status = m.str('status');
             final active = status == 'ACTIVE';
             final readings = m.list('meterReadings');
+            final history = m.list('_history');
 
             Future<void> request() async {
               await Navigator.push(context, MaterialPageRoute(builder: (_) => NewRequestScreen(machine: m)));
@@ -108,6 +124,24 @@ class MachineDetailScreen extends StatelessWidget {
                   ],
                 ),
               ],
+              const SizedBox(height: 10),
+              SectionCard(
+                title: 'الصيانات السابقة',
+                trailing: history.isEmpty ? null : Text('${history.length}', style: const TextStyle(color: Colors.grey)),
+                children: [
+                  if (history.isEmpty) const Text('مفيش صيانات للماكينة دي لسه', style: TextStyle(color: Colors.grey)),
+                  for (final h in history)
+                    h['_workshop'] == true
+                        ? WorkshopTile(h, showMachine: false, onTap: () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => WorkshopDetailScreen(id: h.intOf('id'))));
+                            reload();
+                          })
+                        : TicketTile(h, showMachine: false, onTap: () async {
+                            await Navigator.push(context, MaterialPageRoute(builder: (_) => RequestDetailScreen(id: h.intOf('id'))));
+                            reload();
+                          }),
+                ],
+              ),
               if (m.str('testSheetUrl').isNotEmpty) ...[
                 const SizedBox(height: 10),
                 SectionCard(title: 'ورقة التست عند التسجيل', children: [Align(alignment: AlignmentDirectional.centerStart, child: NetImage(m.str('testSheetUrl')))]),
