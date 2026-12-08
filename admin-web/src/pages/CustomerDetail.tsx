@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { MachineFormModal } from '../components/MachineForms';
+import { PurgeModal } from '../components/PurgeModal';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader } from '../components/ui';
 import { MachineKindIcon } from '../components/MachineKind';
 import { api } from '../lib/api';
@@ -18,7 +19,7 @@ export default function CustomerDetail() {
   const { data: c, isLoading } = useApi<User & { machines: Machine[] }>(`/customers/${id}`);
   const { data: tickets } = useApi<Paged<Ticket>>('/tickets', { customerId: id, scope: 'all', pageSize: 10 });
   const { data: invoices } = useApi<Paged<Invoice> & { totals: Record<string, number> }>('/invoices', { customerId: id, pageSize: 10 });
-  const [modal, setModal] = useState<'edit' | 'machine' | 'password' | null>(null);
+  const [modal, setModal] = useState<'edit' | 'machine' | 'password' | 'purge' | null>(null);
   const toggle = useAction((active: boolean) => api(`/customers/${id}`, { method: 'PATCH', body: { active } }), 'تم التحديث');
 
   if (isLoading || !c) return <Loading />;
@@ -33,6 +34,7 @@ export default function CustomerDetail() {
             <Button variant="secondary" onClick={() => setModal('edit')}>تعديل</Button>
             <Button variant="secondary" onClick={() => setModal('password')}>كلمة السر</Button>
             <Button variant="ghost" onClick={() => toggle.mutate(!c.active)}>{c.active ? 'إيقاف الحساب' : 'تفعيل الحساب'}</Button>
+            <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('purge')}>حذف العميل</Button>
           </>
         }
       />
@@ -106,6 +108,7 @@ export default function CustomerDetail() {
       <CustomerFormModal open={modal === 'edit'} onClose={() => setModal(null)} customer={c} />
       <MachineFormModal open={modal === 'machine'} onClose={() => setModal(null)} customerId={c.id} />
       <ResetPasswordModal open={modal === 'password'} onClose={() => setModal(null)} path={`/customers/${c.id}/reset-password`} />
+      <PurgeModal kind="customers" id={c.id} open={modal === 'purge'} onClose={() => setModal(null)} />
     </>
   );
 }

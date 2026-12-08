@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { MoreHorizontal, Trash2, XCircle } from 'lucide-react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import ServiceInvoiceModal from '../components/ServiceInvoiceModal';
 import { MachineLocationCard } from '../components/MachineMap';
-import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb, useConfirm, useToast } from '../components/ui';
+import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb, useToast } from '../components/ui';
 import { api } from '../lib/api';
+import { PurgeModal } from '../components/PurgeModal';
 import { date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
@@ -22,21 +23,8 @@ export default function TicketDetail() {
   const [modal, setModal] = useState<'close' | 'cancel' | 'note' | 'invoice' | null>(null);
   const assign = useAction((technicianId: number) => api(`/tickets/${id}/assign`, { body: { technicianId } }), 'تم التعيين وإرسال إشعار للفني');
   const toast = useToast();
-  const confirm = useConfirm();
-  const nav = useNavigate();
-  const del = useAction(() => api(`/tickets/${id}`, { method: 'DELETE' }), 'تم حذف البلاغ');
-  const askDelete = async () => {
-    if (t?.invoices?.length) {
-      toast(`البلاغ عليه فواتير (${t.invoices.map((i) => '#' + i.number).join('، ')}). قفّله أو الغيه بدل الحذف.`, true);
-      return;
-    }
-    const ok = await confirm({
-      title: `حذف البلاغ #${id} نهائياً؟`,
-      body: 'البلاغ وسجله هيتمسحوا خالص ومش هتقدر ترجّعهم. لو عايز تحتفظ بيه في السجل استخدم "إلغاء البلاغ" بدل الحذف.',
-      confirmText: 'حذف نهائي', danger: true,
-    });
-    if (ok) del.mutate(undefined, { onSuccess: () => nav('/tickets', { replace: true }) });
-  };
+  const [purge, setPurge] = useState(false);
+  const askDelete = () => setPurge(true);
 
   if (isLoading || !t) return <Loading />;
   const isOpen = OPEN.includes(t.status);
@@ -166,6 +154,7 @@ export default function TicketDetail() {
       <ReasonModal open={modal === 'note'} onClose={() => setModal(null)} title="إضافة ملاحظة" label="الملاحظة" confirmText="حفظ"
         onConfirm={(reason) => api(`/tickets/${id}/notes`, { body: { reason } })} />
       <ServiceInvoiceModal open={modal === 'invoice'} onClose={() => setModal(null)} ticket={t} />
+      <PurgeModal kind="tickets" id={id!} open={purge} onClose={() => setPurge(false)} />
     </>
   );
 }

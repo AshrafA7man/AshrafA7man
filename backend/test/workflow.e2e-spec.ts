@@ -821,6 +821,77 @@ describe('دورة العمل الكاملة', () => {
     await http.post('/api/auth/login').send({ identifier: '01288889999', password: 'newpass1' }).expect(200);
   });
 
+  it('الحذف النهائي: بكلمة سر المدير، والعهدة والنقدية بترجع مكانها', async () => {
+    const reg = (await http.post('/api/auth/register').send({
+      name: 'عميل للمسح', phone: '01255556666', password: '123456',
+      machines: [{ model: 'Kyocera', serialNumber: 'purge-1', ownership: 'OWNED', kind: 'COPIER' }],
+    }).expect(201)).body;
+    const custId = reg.user.id;
+    await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 2 }] }).expect(201);
+    const qty = async () => (await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty;
+    const cash = async () => Number((await http.get('/api/cash/me').set(auth(techToken))).body.balance);
+    const qty0 = await qty();
+    const cash0 = await cash();
+
+    const mkTicket = async (desc: string) => {
+      const t = (await http.post('/api/tickets').set(auth(adminToken))
+        .send({ type: 'MAINTENANCE', serialNumber: 'purge-1', description: desc, technicianId: techId }).expect(201)).body;
+      await http.post(`/api/tickets/${t.id}/start`).set(auth(techToken)).send({}).expect(201);
+      const inv = (await http.post('/api/invoices/service').set(auth(techToken))
+        .send({ ticketId: t.id, lines: [{ itemId, qty: 1 }, { description: 'مصنعية', qty: 1, unitPrice: 100 }] }).expect(201)).body;
+      return { t, inv };
+    };
+    // بلاغ عليه فاتورة متدفعة
+    const a = await mkTicket('عطل 1');
+    await http.post(`/api/tickets/${a.t.id}/complete`).set(auth(techToken)).send({}).expect(201);
+    await http.post(`/api/tickets/${a.t.id}/confirm`).set(auth(reg.token)).send({}).expect(201);
+    await http.post(`/api/invoices/${a.inv.id}/pay`).set(auth(techToken)).send({}).expect(201);
+    expect(await qty()).toBe(qty0 - 1);
+    expect(await cash()).toBeGreaterThan(cash0);
+
+    // مسح فاتورة لوحدها
+    const pv = (await http.get(`/api/purge/invoices/${a.inv.id}`).set(auth(adminToken)).expect(200)).body;
+    expect(pv.payments).toBe(1);
+    await http.get(`/api/purge/invoices/${a.inv.id}`).set(auth(techToken)).expect(403);
+    await http.post(`/api/purge/invoices/${a.inv.id}`).set(auth(adminToken)).send({ password: 'wrong' }).expect(400);
+    await http.post(`/api/purge/invoices/${a.inv.id}`).set(auth(techToken)).send({ password: 'x' }).expect(403);
+    await http.post(`/api/purge/invoices/${a.inv.id}`).set(auth(adminToken)).send({ password: 'admin123' }).expect(200);
+    expect(await prisma.invoice.findUnique({ where: { id: a.inv.id } })).toBeNull();
+    expect(await qty()).toBe(qty0);
+    expect(await cash()).toBe(cash0);
+
+    // مسح بلاغ عليه فاتورة
+    const b = await mkTicket('عطل 2');
+    expect((await http.get(`/api/purge/tickets/${b.t.id}`).set(auth(adminToken)).expect(200)).body.invoices).toBe(1);
+    await http.post(`/api/purge/tickets/${b.t.id}`).set(auth(adminToken)).send({ password: 'admin123' }).expect(200);
+    expect(await prisma.ticket.findUnique({ where: { id: b.t.id } })).toBeNull();
+    expect(await prisma.invoice.findUnique({ where: { id: b.inv.id } })).toBeNull();
+    expect(await qty()).toBe(qty0);
+
+    // مسح العميل بكل حاجته
+    const c = await mkTicket('عطل 3');
+    await http.post(`/api/tickets/${c.t.id}/complete`).set(auth(techToken)).send({}).expect(201);
+    await http.post(`/api/tickets/${c.t.id}/confirm`).set(auth(reg.token)).send({}).expect(201);
+    await http.post(`/api/invoices/${c.inv.id}/pay`).set(auth(techToken)).send({}).expect(201);
+    const prev = (await http.get(`/api/purge/customers/${custId}`).set(auth(adminToken)).expect(200)).body;
+    expect(prev).toMatchObject({ machines: 1, tickets: 2, invoices: 1, paidInvoices: 1 });
+    await http.post(`/api/purge/customers/${custId}`).set(auth(adminToken)).send({ password: 'nope' }).expect(400);
+    const res = (await http.post(`/api/purge/customers/${custId}`).set(auth(adminToken)).send({ password: 'admin123' }).expect(200)).body;
+    expect(res.deleted).toBe(true);
+    expect(await prisma.machine.count({ where: { serialNumber: 'purge-1' } })).toBe(0);
+    expect(await prisma.ticket.count({ where: { customerId: custId } })).toBe(0);
+    expect(await prisma.invoice.count({ where: { customerId: custId } })).toBe(0);
+    if (!res.keptHistory) expect(await prisma.user.findUnique({ where: { id: custId } })).toBeNull();
+    await http.get('/api/auth/me').set(auth(reg.token)).expect(401);
+    expect(await qty()).toBe(qty0);
+    expect(await cash()).toBe(cash0);
+    // الرقم ينفع يتسجل تاني
+    await http.post('/api/auth/register').send({
+      name: 'عميل جديد', phone: '01255556666', password: '123456',
+      machines: [{ model: 'Kyocera', serialNumber: 'purge-1', ownership: 'OWNED' }],
+    }).expect(201);
+  });
+
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

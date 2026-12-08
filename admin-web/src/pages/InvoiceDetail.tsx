@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, DateInput, ErrorBox, Field, Loading, Modal, PageHeader, ReasonModal, ModalActions } from '../components/ui';
 import { api } from '../lib/api';
+import { PurgeModal } from '../components/PurgeModal';
 import { date, dateTime, isoDate, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, ownershipLabel, paymentMethodLabel } from '../lib/labels';
@@ -10,7 +11,7 @@ import type { Invoice, User } from '../lib/types';
 export default function InvoiceDetail() {
   const { id } = useParams();
   const { data: inv, isLoading } = useApi<Invoice & { cashMovements: any[] }>(`/invoices/${id}`);
-  const [modal, setModal] = useState<'pay' | 'cancel' | null>(null);
+  const [modal, setModal] = useState<'pay' | 'cancel' | 'purge' | null>(null);
   if (isLoading || !inv) return <Loading />;
   const paid = Number(inv.paidAmount);
   const remaining = Math.max(0, Number(inv.total) - paid);
@@ -26,6 +27,7 @@ export default function InvoiceDetail() {
             <Button variant="secondary" onClick={() => window.print()}>طباعة</Button>
             {inv.status === 'UNPAID' && <Button variant="success" onClick={() => setModal('pay')}>{partial ? 'تسجيل دفعة' : 'تسجيل الدفع'}</Button>}
             {inv.status !== 'CANCELLED' && <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('cancel')}>إلغاء الفاتورة</Button>}
+            <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('purge')}>حذف نهائي</Button>
           </div>
         }
       />
@@ -117,6 +119,7 @@ export default function InvoiceDetail() {
           </div>
         }
         onConfirm={(reason) => api(`/invoices/${id}/cancel`, { body: { reason } })} />
+      <PurgeModal kind="invoices" id={inv.id} open={modal === 'purge'} onClose={() => setModal(null)} />
     </>
   );
 }

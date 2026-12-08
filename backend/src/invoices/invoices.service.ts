@@ -436,7 +436,7 @@ export class InvoicesService {
    * - اللي الفني ورّده أو اللي اتدفع للإدارة مباشرة بيتسجل مرتجع للعميل من خزنة الإدارة
    * فرصيد الفني عمره ما يبقى بالسالب.
    */
-  async cancel(user: AuthUser, id: number, reason: string) {
+  async cancel(user: AuthUser, id: number, reason: string, opts: { silent?: boolean } = {}) {
     const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { lines: true } });
     if (!inv) throw new NotFoundException('الفاتورة غير موجودة');
     if (inv.status === InvoiceStatus.CANCELLED) throw new BadRequestException('الفاتورة ملغية بالفعل');
@@ -516,6 +516,7 @@ export class InvoicesService {
       });
       return { paid, fromTechs, fromAdmin };
     });
+    if (opts.silent) return null;
     await this.notifications.notifyUsers([inv.customerId, ...(inv.technicianId ? [inv.technicianId] : [])], {
       title: `تم إلغاء الفاتورة #${inv.number}`,
       body: refund.paid.gt(0) ? `${reason}. هيرجعلك ${money(refund.paid)}` : reason,
