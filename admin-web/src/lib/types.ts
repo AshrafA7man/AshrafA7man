@@ -1,4 +1,4 @@
-export type Role = 'ADMIN' | 'TECHNICIAN' | 'CUSTOMER';
+export type Role = 'ADMIN' | 'TECHNICIAN' | 'CUSTOMER' | 'SUPERVISOR';
 export type Ownership = 'OWNED' | 'WARRANTY';
 export type MachineKind = 'COPIER' | 'PRINTER' | 'MULTIFUNCTION';
 export type MachineStatus = 'PENDING' | 'ACTIVE' | 'REJECTED' | 'INACTIVE';
@@ -16,6 +16,9 @@ export interface User {
   id: number; role: Role; name: string; email?: string | null; phone?: string | null;
   address?: string | null; companyName?: string | null; active: boolean; mustChangePassword: boolean; createdAt: string;
   trackLocation?: boolean; deletedAt?: string | null; googleEmail?: string | null;
+  /** للفني: مدير الفنيين بتاعه، ولمدير الفنيين: نقطة الاستلام وفريقه */
+  supervisor?: { id: number; name: string } | null; location?: { id: number; name: string } | null;
+  teamCount?: number; team?: { id: number; name: string; active: boolean }[];
 }
 export interface Brief { id: number; name: string; phone?: string | null; email?: string | null }
 

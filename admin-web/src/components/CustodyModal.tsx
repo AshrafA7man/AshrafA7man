@@ -14,7 +14,7 @@ export default function CustodyModal({
   open, onClose, technicianId, mode, initialItemId,
 }: { open: boolean; onClose: () => void; technicianId?: number; mode: 'issue' | 'return'; initialItemId?: number }) {
   const [techId, setTechId] = useState<number | undefined>(technicianId);
-  const { data: techs } = useApi<User[]>(open && !technicianId ? '/technicians' : null);
+  const { data: techs } = useApi<User[]>(open && !technicianId ? '/technicians' : null, { role: 'all' });
   const { data: items } = useApi<Item[]>(open && mode === 'issue' ? '/items' : null);
   const { data: balances } = useApi<CustodyBalance[]>(open && mode === 'return' && techId ? `/custody/technicians/${techId}` : null);
   const [lines, setLines] = useState<{ itemId: number; qty: number }[]>([]);

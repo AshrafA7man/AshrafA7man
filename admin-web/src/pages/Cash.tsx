@@ -9,7 +9,7 @@ import { cashIn, cashTypeLabel } from '../lib/labels';
 import type { Paged } from '../lib/types';
 
 export default function CashPage() {
-  const { data, isLoading } = useApi<{ id: number; name: string; active: boolean; balance: string }[]>('/cash/technicians');
+  const { data, isLoading } = useApi<{ id: number; name: string; active: boolean; balance: string; role?: string; supervisor?: { id: number; name: string } | null }[]>('/cash/technicians');
   const [handover, setHandover] = useState<{ id: number; balance: number } | null>(null);
   const [money2, setMoney2] = useState<{ id: number; balance: number; mode: 'advance' | 'expense' } | null>(null);
   const total = data?.reduce((s, t) => s + Number(t.balance), 0) ?? 0;
@@ -23,7 +23,11 @@ export default function CashPage() {
             <tbody>
               {data.map((t) => (
                 <tr key={t.id}>
-                  <td><Link className="text-primary" to={`/technicians/${t.id}`}>{t.name}</Link></td>
+                  <td>
+                    <Link className="text-primary" to={`/technicians/${t.id}`}>{t.name}</Link>
+                    {t.role === 'SUPERVISOR' && <span className="mr-1"><Badge tone="violet">مدير فنيين</Badge></span>}
+                    {t.supervisor && <span className="block text-xs text-ink-mute">فريق {t.supervisor.name}</span>}
+                  </td>
                   <td className="font-semibold">{money(t.balance)}</td>
                   <td>
                     <div className="flex flex-wrap justify-end gap-1">
@@ -110,12 +114,13 @@ export function CashMovementRow({ m, showTechnician }: { m: any; showTechnician?
     <li className="flex flex-wrap items-start gap-3 py-2.5 text-sm">
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={m.type === 'EXPENSE' ? 'amber' : m.type === 'ADVANCE' ? 'violet' : plus ? 'green' : 'gray'}>{cashTypeLabel[m.type]}</Badge>
+          <Badge tone={m.type === 'EXPENSE' ? 'amber' : m.type === 'ADVANCE' ? 'violet' : plus ? 'green' : 'gray'}>{m.type === 'HANDOVER' && m.peer ? 'تسليم لمدير الفنيين' : cashTypeLabel[m.type]}</Badge>
           {showTechnician && m.technician && <Link className="font-semibold text-primary" to={`/technicians/${m.technician.id}`}>{m.technician.name}</Link>}
           {m.note && <span className="text-ink">{m.invoice ? <Link className="text-primary" to={`/invoices/${m.invoice.id}`}>{m.note}</Link> : m.note}</span>}
         </div>
         <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-ink-mute">
           <span>{dateTime(m.createdAt)}</span>
+          {m.peer && <span>{m.type === 'HANDOVER' || m.type === 'GIVE' ? 'لـ' : 'من'} <Link className="text-primary" to={`/technicians/${m.peer.id}`}>{m.peer.name}</Link></span>}
           {m.ticket && <Link className="text-primary" to={`/tickets/${m.ticket.id}`}>بلاغ #{m.ticket.id}{m.ticket.customer ? ` · ${m.ticket.customer.name}` : ''}</Link>}
           {m.createdBy && m.type !== 'COLLECT' && m.type !== 'REVERSE' && <span>سجّلها: {m.createdBy.name}</span>}
           {m.receiptUrl && <a className="inline-flex items-center gap-1 text-primary" href={fileUrl(m.receiptUrl)} target="_blank" rel="noreferrer"><Receipt size={12} /> الإيصال</a>}

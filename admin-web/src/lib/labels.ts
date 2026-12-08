@@ -13,10 +13,16 @@ export const ticketStatusLabel: Record<TicketStatus, string> = {
 export const invoiceStatusLabel: Record<InvoiceStatus, string> = { UNPAID: 'غير مدفوعة', PAID: 'مدفوعة', CANCELLED: 'ملغية' };
 export const invoiceTypeLabel: Record<InvoiceType, string> = { SERVICE: 'صيانة' };
 export const itemKindLabel: Record<ItemKind, string> = { PART: 'قطعة غيار', INK: 'حبر', OTHER: 'أخرى' };
-export const custodyTypeLabel: Record<string, string> = { ISSUE: 'صرف', RETURN: 'مرتجع', CONSUME: 'خصم بفاتورة', REVERSE: 'إرجاع (إلغاء فاتورة)' };
-export const cashTypeLabel: Record<string, string> = { COLLECT: 'تحصيل', HANDOVER: 'تسليم للإدارة', REVERSE: 'إلغاء تحصيل', ADVANCE: 'عهدة نقدية', EXPENSE: 'مصروف' };
+export const custodyTypeLabel: Record<string, string> = {
+  ISSUE: 'صرف', RETURN: 'مرتجع', CONSUME: 'خصم بفاتورة', REVERSE: 'إرجاع (إلغاء فاتورة)',
+  TRANSFER_IN: 'استلام', TRANSFER_OUT: 'تسليم', PURCHASE: 'شراء',
+};
+/** حركة العهدة بتزوّد الكمية اللي مع الفني */
+export const custodyIn = (type: string) => ['ISSUE', 'REVERSE', 'TRANSFER_IN', 'PURCHASE'].includes(type);
+export const roleLabel: Record<string, string> = { ADMIN: 'الإدارة', TECHNICIAN: 'فني', SUPERVISOR: 'مدير فنيين', CUSTOMER: 'عميل' };
+export const cashTypeLabel: Record<string, string> = { COLLECT: 'تحصيل', HANDOVER: 'تسليم للإدارة', REVERSE: 'إلغاء تحصيل', ADVANCE: 'عهدة نقدية', EXPENSE: 'مصروف', RECEIVE: 'استلام من فني', GIVE: 'عهدة لفني' };
 /** حركات بتزوّد النقدية اللي مع الفني */
-export const cashIn = (type: string) => type === 'COLLECT' || type === 'ADVANCE';
+export const cashIn = (type: string) => type === 'COLLECT' || type === 'ADVANCE' || type === 'RECEIVE';
 
 export type Tone = 'gray' | 'blue' | 'amber' | 'green' | 'red' | 'violet';
 

@@ -5,7 +5,7 @@ import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, Pagination, u
 import { api } from '../lib/api';
 import { dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
-import { custodyTypeLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
+import { custodyIn, custodyTypeLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
 import type { CustodyBalance, Paged, Ticket, User } from '../lib/types';
 import { ResetPasswordModal } from './Customers';
 import { CashMoveModal, CashMovementRow, HandoverModal } from './Cash';
@@ -27,11 +27,12 @@ export default function TechnicianDetail() {
 
   if (isLoading || !t) return <Loading />;
   const custodyValue = t.custody.reduce((s, c) => s + c.qty * Number(c.item.price), 0);
+  const isSup = t.role === 'SUPERVISOR';
 
   return (
     <>
       <PageHeader
-        title={<span className="flex items-center gap-2">{t.name} {t.deletedAt ? <Badge tone="red">حساب محذوف</Badge> : !t.active && <Badge>موقوف</Badge>}</span>}
+        title={<span className="flex items-center gap-2">{t.name} {isSup && <Badge tone="violet">مدير فنيين</Badge>} {t.deletedAt ? <Badge tone="red">حساب محذوف</Badge> : !t.active && <Badge>موقوف</Badge>}</span>}
         subtitle={t.deletedAt ? 'الحساب اتحذف، والبلاغات والفواتير القديمة فاضلة باسمه' : <span dir="ltr">{t.email}</span>}
         actions={t.deletedAt ? undefined : (
           <>
@@ -42,7 +43,7 @@ export default function TechnicianDetail() {
             <Button variant="secondary" onClick={() => setModal('handover')} disabled={t.cashBalance <= 0} title={t.cashBalance <= 0 ? 'مفيش فلوس مع الفني' : undefined}>استلام نقدية</Button>
             <Button variant="secondary" onClick={() => setModal('edit')}>تعديل</Button>
             <Button variant="secondary" onClick={() => setModal('password')}>كلمة السر</Button>
-            <Button variant={t.trackLocation ? 'secondary' : 'ghost'} onClick={() => track.mutate(!t.trackLocation)}>{t.trackLocation ? 'إيقاف تتبع الموقع' : 'تفعيل تتبع الموقع'}</Button>
+            {!isSup && <Button variant={t.trackLocation ? 'secondary' : 'ghost'} onClick={() => track.mutate(!t.trackLocation)}>{t.trackLocation ? 'إيقاف تتبع الموقع' : 'تفعيل تتبع الموقع'}</Button>}
             <Button variant="ghost" onClick={() => toggle.mutate(!t.active)}>{t.active ? 'إيقاف الحساب' : 'تفعيل'}</Button>
             <Button
               variant="danger"
@@ -63,8 +64,20 @@ export default function TechnicianDetail() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Card title="ملخص">
           <InfoRow label="التليفون"><span dir="ltr">{t.phone || '—'}</span></InfoRow>
-          <InfoRow label="بلاغات مفتوحة">{t.openTickets}{!!t.waitingCustomer && <span className="text-xs text-ink-mute"> (منها {t.waitingCustomer} بانتظار العميل)</span>}</InfoRow>
-          <InfoRow label="تتبع الموقع">{t.trackLocation ? <Link className="text-primary" to="/map">مفعّل · عرض على الخريطة</Link> : 'مقفول'}</InfoRow>
+          {isSup ? (
+            <>
+              <InfoRow label="نقطة الاستلام">{t.location?.name ?? <span className="text-ink-mute">مش متحددة</span>}</InfoRow>
+              <InfoRow label="الفريق">
+                {t.team?.length ? (
+                  <span className="flex flex-wrap justify-end gap-1">
+                    {t.team.map((m) => <Link key={m.id} className="rounded-full bg-canvas-soft px-2 py-0.5 text-xs text-primary" to={`/technicians/${m.id}`}>{m.name}</Link>)}
+                  </span>
+                ) : <span className="text-ink-mute">مفيش فنيين لسه، حددهم من "تعديل" في صفحة كل فني</span>}
+              </InfoRow>
+            </>
+          ) : <InfoRow label="مدير الفنيين">{t.supervisor ? <Link className="text-primary" to={`/technicians/${t.supervisor.id}`}>{t.supervisor.name}</Link> : 'الإدارة مباشرة'}</InfoRow>}
+          {!isSup && <InfoRow label="بلاغات مفتوحة">{t.openTickets}{!!t.waitingCustomer && <span className="text-xs text-ink-mute"> (منها {t.waitingCustomer} بانتظار العميل)</span>}</InfoRow>}
+          {!isSup && <InfoRow label="تتبع الموقع">{t.trackLocation ? <Link className="text-primary" to="/map">مفعّل · عرض على الخريطة</Link> : 'مقفول'}</InfoRow>}
           <InfoRow label="النقدية معه">{money(t.cashBalance)}</InfoRow>
           <InfoRow label="قيمة العهدة">{money(custodyValue)}</InfoRow>
         </Card>
@@ -80,7 +93,7 @@ export default function TechnicianDetail() {
             </table>
           )}
         </Card>
-        <Card title="البلاغات المفتوحة" className="lg:col-span-3">
+        {!isSup && <Card title="البلاغات المفتوحة" className="lg:col-span-3">
           {!tickets?.items.length ? <Empty /> : (
             <table className="table-base">
               <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الحالة</th></tr></thead>
@@ -95,7 +108,7 @@ export default function TechnicianDetail() {
               </tbody>
             </table>
           )}
-        </Card>
+        </Card>}
         <Card title="حركات العهدة" className="lg:col-span-2">
           {!movements?.items.length ? <Empty /> : (
             <>
@@ -104,9 +117,9 @@ export default function TechnicianDetail() {
                 <tbody>
                   {movements.items.map((m) => (
                     <tr key={m.id}>
-                      <td><Badge tone={m.type === 'ISSUE' || m.type === 'REVERSE' ? 'green' : m.type === 'CONSUME' ? 'blue' : 'gray'}>{custodyTypeLabel[m.type]}</Badge></td>
+                      <td><Badge tone={custodyIn(m.type) ? 'green' : m.type === 'CONSUME' ? 'blue' : 'gray'}>{custodyTypeLabel[m.type]}</Badge>{m.peer && <span className="block text-xs text-ink-mute">{m.type === 'TRANSFER_IN' ? 'من' : 'لـ'} {m.peer.name}</span>}</td>
                       <td>{m.item.name}</td>
-                      <td>{m.type === 'ISSUE' || m.type === 'REVERSE' ? '+' : '−'}{m.qty}</td>
+                      <td>{custodyIn(m.type) ? '+' : '−'}{m.qty}</td>
                       <td>{m.createdBy.name}</td>
                       <td className="text-xs text-ink-mute">{dateTime(m.createdAt)}</td>
                       <td className="text-xs">{m.invoice ? <Link className="text-primary" to={`/invoices/${m.invoice.id}`}>{m.note}</Link> : m.note}</td>

@@ -5,14 +5,14 @@ import CustodyModal from '../components/CustodyModal';
 import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination, StatCard } from '../components/ui';
 import { dateTime, money, num } from '../lib/format';
 import { useApi } from '../lib/hooks';
-import { custodyTypeLabel } from '../lib/labels';
+import { custodyIn, custodyTypeLabel } from '../lib/labels';
 import type { Paged, User } from '../lib/types';
 
-interface Summary { id: number; name: string; active: boolean; totalQty: number; value: number; items: { itemId: number; name: string; unit: string; qty: number }[] }
+interface Summary { id: number; name: string; active: boolean; role?: string; totalQty: number; value: number; items: { itemId: number; name: string; unit: string; qty: number }[] }
 
 export default function Custody() {
   const { data, isLoading } = useApi<Summary[]>('/custody/summary');
-  const { data: techs } = useApi<User[]>('/technicians');
+  const { data: techs } = useApi<User[]>('/technicians', { role: 'all' });
   const [page, setPage] = useState(1);
   const [techFilter, setTechFilter] = useState('');
   const { data: moves } = useApi<Paged<any>>('/custody/movements', { technicianId: techFilter, page, pageSize: 15 });
@@ -47,7 +47,7 @@ export default function Custody() {
               <tbody>
                 {data.map((t) => (
                   <tr key={t.id}>
-                    <td><Link className="font-medium text-primary" to={`/technicians/${t.id}`}>{t.name}</Link>{!t.active && <span className="mr-1"><Badge>موقوف</Badge></span>}</td>
+                    <td><Link className="font-medium text-primary" to={`/technicians/${t.id}`}>{t.name}</Link>{t.role === 'SUPERVISOR' && <span className="mr-1"><Badge tone="violet">مدير فنيين</Badge></span>}{!t.active && <span className="mr-1"><Badge>موقوف</Badge></span>}</td>
                     <td className="max-w-md">
                       {t.items.length ? (
                         <div className="flex flex-wrap gap-1">
@@ -83,11 +83,11 @@ export default function Custody() {
                 <thead><tr><th>النوع</th><th>الفني</th><th>الصنف</th><th>الكمية</th><th>بواسطة</th><th>التاريخ</th><th>ملاحظة</th></tr></thead>
                 <tbody>
                   {moves.items.map((m) => {
-                    const plus = m.type === 'ISSUE' || m.type === 'REVERSE';
+                    const plus = custodyIn(m.type);
                     return (
                       <tr key={m.id}>
                         <td><Badge tone={plus ? 'green' : m.type === 'CONSUME' ? 'blue' : 'gray'}>{custodyTypeLabel[m.type]}</Badge></td>
-                        <td>{m.technician.name}</td>
+                        <td>{m.technician.name}{m.peer && <span className="block text-xs text-ink-mute">{m.type === 'TRANSFER_IN' ? 'من' : 'لـ'} {m.peer.name}</span>}</td>
                         <td>{m.item.name}</td>
                         <td className="num">{plus ? '+' : '−'}{num(m.qty)}</td>
                         <td>{m.createdBy.name}</td>
