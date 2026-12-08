@@ -53,13 +53,14 @@ class CustodyScreen extends StatelessWidget {
                 separatorBuilder: (_, _) => const Divider(height: 1),
                 itemBuilder: (context, i) {
                   final m = items[i];
-                  final plus = m['type'] == 'ISSUE' || m['type'] == 'REVERSE';
+                  final plus = custodyIn(m['type']);
+                  final peer = m.obj('peer')?.str('name') ?? '';
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundColor: (plus ? Colors.green : Colors.orange).withValues(alpha: 0.15),
                       child: Icon(plus ? Icons.add : Icons.remove, color: plus ? Colors.green : Colors.orange),
                     ),
-                    title: Text('${custodyTypeLabel[m['type']]}: ${m.obj('item')!.str('name')}'),
+                    title: Text('${custodyTypeLabel[m['type']]}${peer.isEmpty ? '' : (plus ? ' من $peer' : ' لـ $peer')}: ${m.obj('item')!.str('name')}'),
                     subtitle: Text([dateTimeFmt(m['createdAt']), if (m.str('note').isNotEmpty) m.str('note')].join('\n')),
                     trailing: Text('${plus ? '+' : '−'}${m['qty']}', style: TextStyle(fontWeight: FontWeight.bold, color: plus ? Colors.green : Colors.orange)),
                   );

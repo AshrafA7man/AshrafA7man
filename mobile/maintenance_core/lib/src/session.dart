@@ -21,13 +21,17 @@ class Session extends ChangeNotifier {
   String get role => user?['role']?.toString() ?? '';
   bool get mustChangePassword => user?['mustChangePassword'] == true;
 
-  /// [requiredRole]: التطبيق بيقبل دور واحد بس (CUSTOMER أو TECHNICIAN)
+  /// [requiredRole]: الأدوار اللي التطبيق بيقبلها، مفصولة بفاصلة (مثلاً TECHNICIAN,SUPERVISOR)
+  static bool _allowed(Object? role, String requiredRole) => requiredRole.split(',').contains(role?.toString());
+
+  bool get isSupervisor => role == 'SUPERVISOR';
+
   Future<void> restore(String requiredRole) async {
     _sub ??= _api.onUnauthorized.listen((_) => logout());
     if (_api.token != null) {
       try {
         final me = await _api.get('/auth/me') as Json;
-        if (me['role'] == requiredRole) {
+        if (_allowed(me['role'], requiredRole)) {
           _setUser(me);
           _renew();
         }
@@ -46,8 +50,8 @@ class Session extends ChangeNotifier {
   Future<void> login(String identifier, String password, String requiredRole) async {
     final res = await _api.post('/auth/login', {'identifier': identifier.trim(), 'password': password}) as Json;
     final u = Map<String, dynamic>.from(res['user'] as Map);
-    if (u['role'] != requiredRole) {
-      throw ApiException(403, requiredRole == 'TECHNICIAN' ? 'التطبيق ده للفنيين بس' : 'التطبيق ده للعملاء بس');
+    if (!_allowed(u['role'], requiredRole)) {
+      throw ApiException(403, requiredRole.startsWith('TECHNICIAN') ? 'التطبيق ده للفنيين بس' : 'التطبيق ده للعملاء بس');
     }
     await _api.setToken(res['token'] as String);
     _setUser(u);
@@ -80,8 +84,8 @@ class Session extends ChangeNotifier {
     final res = await _api.post('/auth/google', {'idToken': idToken}) as Json;
     if (res['needsRegistration'] == true) return res;
     final u = Map<String, dynamic>.from(res['user'] as Map);
-    if (u['role'] != requiredRole) {
-      throw ApiException(403, requiredRole == 'TECHNICIAN' ? 'التطبيق ده للفنيين بس' : 'التطبيق ده للعملاء بس');
+    if (!_allowed(u['role'], requiredRole)) {
+      throw ApiException(403, requiredRole.startsWith('TECHNICIAN') ? 'التطبيق ده للفنيين بس' : 'التطبيق ده للعملاء بس');
     }
     await _api.setToken(res['token'] as String);
     _renewedAt = DateTime.now();
@@ -101,7 +105,7 @@ class Session extends ChangeNotifier {
     if (raw == null) return null;
     try {
       final u = Map<String, dynamic>.from(jsonDecode(raw) as Map);
-      return u['role'] == requiredRole ? u : null;
+      return _allowed(u['role'], requiredRole) ? u : null;
     } catch (_) {
       return null;
     }

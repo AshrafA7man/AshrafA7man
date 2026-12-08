@@ -2,6 +2,10 @@ import 'package:maintenance_core/maintenance_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'home.dart';
+import 'supervisor/home.dart';
+import 'supervisor/team.dart';
+import 'supervisor/tickets.dart';
+import 'supervisor/workshop.dart';
 import 'ticket_detail.dart';
 import 'workshop.dart';
 
@@ -20,7 +24,7 @@ Future<void> main() async {
         action: SnackBarAction(label: 'عرض', onPressed: () => openFromNotification(navigatorKey.currentContext, data)),
       ));
   };
-  Session.instance.restore('TECHNICIAN');
+  Session.instance.restore('TECHNICIAN,SUPERVISOR');
   runApp(const TechnicianApp());
   AppUpdate.instance.start(navigatorKey, app: 'technician_app');
 }
@@ -29,6 +33,16 @@ Future<void> main() async {
 void openFromNotification(BuildContext? context, Map<String, dynamic> data) {
   if (context == null) return;
   final id = int.tryParse(data['id']?.toString() ?? '');
+  if (Session.instance.isSupervisor) {
+    final Widget? page = switch (data['type']) {
+      'ticket' when id != null => SupTicketScreen(id: id),
+      'workshop' when id != null => SupWorkshopOrderScreen(id: id),
+      'technician' when id != null => TeamMemberScreen(id: id, name: 'الفني'),
+      _ => null,
+    };
+    if (page != null) Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+    return;
+  }
   if (data['type'] == 'ticket' && id != null) {
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => TicketDetailScreen(id: id)));
   } else if (data['type'] == 'workshop' && id != null) {
@@ -61,14 +75,14 @@ class TechnicianApp extends StatelessWidget {
           if (!s.loggedIn) {
             return const LoginScreen(
               title: 'تطبيق فني الصيانة',
-              requiredRole: 'TECHNICIAN',
+              requiredRole: 'TECHNICIAN,SUPERVISOR',
               identifierLabel: 'الإيميل',
               identifierKeyboard: TextInputType.emailAddress,
               icon: Icons.alternate_email,
             );
           }
           if (s.mustChangePassword) return const ChangePasswordScreen(forced: true);
-          return const HomeShell();
+          return s.isSupervisor ? const SupervisorShell() : const HomeShell();
         },
       ),
     );

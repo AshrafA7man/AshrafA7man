@@ -43,13 +43,13 @@ class _CashScreenState extends State<CashScreen> {
                       const SizedBox(height: 6),
                       Text(money(data['balance']), style: const TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
-                      const Text('سجّل أي مصروف من الفلوس دي بوصفه، والباقي سلّمه للإدارة', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      const Text('سجّل أي مصروف من الفلوس دي بوصفه، والباقي سلّمه للإدارة أو لمدير الفنيين', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 12)),
                     ]),
                   ),
                 ),
                 const SizedBox(height: 12),
                 if (items.isEmpty) const Padding(padding: EdgeInsets.all(32), child: Text('لا توجد حركات', textAlign: TextAlign.center)),
-                for (final c in items) _MovementTile(c),
+                for (final c in items) CashMovementTile(c),
               ]),
             );
           },
@@ -57,8 +57,8 @@ class _CashScreenState extends State<CashScreen> {
       );
 }
 
-class _MovementTile extends StatelessWidget {
-  const _MovementTile(this.c);
+class CashMovementTile extends StatelessWidget {
+  const CashMovementTile(this.c, {super.key});
   final Json c;
 
   @override
@@ -77,7 +77,7 @@ class _MovementTile extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: Icon(icon, color: color),
-        title: Text(cashTypeLabel[c['type']] ?? ''),
+        title: Text(cashMoveLabel(c)),
         subtitle: Text([
           if (c.str('note').isNotEmpty && inv == null) c.str('note'),
           if (inv != null) 'فاتورة #${inv['number'] ?? inv['id']} - ${inv.obj('customer')?.str('name') ?? ''}',

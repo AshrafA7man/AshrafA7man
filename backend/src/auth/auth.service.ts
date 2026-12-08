@@ -203,7 +203,10 @@ export class AuthService {
 
   async me(userId: number) {
     const [user, pw] = await Promise.all([
-      this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: publicUserSelect }),
+      this.prisma.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { ...publicUserSelect, location: { select: { id: true, name: true } }, supervisor: { select: { id: true, name: true } } },
+      }),
       this.prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } }),
     ]);
     return { ...user, hasPassword: pw.passwordHash !== NO_PASSWORD };

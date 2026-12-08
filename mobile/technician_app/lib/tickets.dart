@@ -73,9 +73,10 @@ class _TicketList extends StatelessWidget {
 }
 
 class TicketCard extends StatelessWidget {
-  const TicketCard(this.t, {super.key, this.onTap});
+  const TicketCard(this.t, {super.key, this.onTap, this.showTechnician = false});
   final Json t;
   final VoidCallback? onTap;
+  final bool showTechnician;
 
   @override
   Widget build(BuildContext context) {
@@ -100,6 +101,14 @@ class TicketCard extends StatelessWidget {
             Text(['${m.str('brand')} ${m.str('model')}'.trim(), if (m.str('serialNumber').isNotEmpty) m.str('serialNumber'), ownershipLabel[m['ownership']] ?? ''].join(' · '), style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
             const SizedBox(height: 6),
             Text(t.str('description'), maxLines: 2, overflow: TextOverflow.ellipsis),
+            if (showTechnician) ...[
+              const SizedBox(height: 6),
+              Row(children: [
+                Icon(Icons.engineering, size: 16, color: t.obj('technician') == null ? Colors.orange : Brand.inkMute),
+                const SizedBox(width: 4),
+                Text(t.obj('technician')?.str('name') ?? 'محتاج فني', style: TextStyle(fontSize: 13, color: t.obj('technician') == null ? Colors.orange.shade800 : Brand.inkMute, fontWeight: t.obj('technician') == null ? FontWeight.bold : null)),
+              ]),
+            ],
           ]),
         ),
       ),

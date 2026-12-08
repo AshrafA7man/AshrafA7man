@@ -1,3 +1,4 @@
+import 'api.dart';
 import 'theme.dart';
 
 const ownershipLabel = {'OWNED': 'ملك', 'WARRANTY': 'ضمان'};
@@ -14,11 +15,31 @@ const ticketStatusLabel = {
 const paymentMethodLabel = {'CASH': 'كاش', 'VODAFONE_CASH': 'فودافون كاش', 'INSTAPAY': 'إنستاباي', 'BANK_TRANSFER': 'تحويل بنكي', 'OTHER': 'أخرى'};
 const invoiceStatusLabel = {'UNPAID': 'غير مدفوعة', 'PAID': 'مدفوعة', 'CANCELLED': 'ملغية'};
 const invoiceTypeLabel = {'SERVICE': 'صيانة'};
-const custodyTypeLabel = {'ISSUE': 'صرف', 'RETURN': 'مرتجع', 'CONSUME': 'خصم بفاتورة', 'REVERSE': 'إرجاع (إلغاء فاتورة)'};
-const cashTypeLabel = {'COLLECT': 'تحصيل', 'HANDOVER': 'تسليم للإدارة', 'REVERSE': 'إلغاء تحصيل', 'ADVANCE': 'عهدة نقدية', 'EXPENSE': 'مصروف'};
+const custodyTypeLabel = {
+  'ISSUE': 'صرف', 'RETURN': 'مرتجع', 'CONSUME': 'خصم بفاتورة', 'REVERSE': 'إرجاع (إلغاء فاتورة)',
+  'TRANSFER_IN': 'استلام', 'TRANSFER_OUT': 'تسليم', 'PURCHASE': 'شراء',
+};
+
+/// حركة العهدة بتزوّد الكمية
+bool custodyIn(Object? type) => const ['ISSUE', 'REVERSE', 'TRANSFER_IN', 'PURCHASE'].contains(type);
+const cashTypeLabel = {'COLLECT': 'تحصيل', 'HANDOVER': 'تسليم للإدارة', 'REVERSE': 'إلغاء تحصيل', 'ADVANCE': 'عهدة نقدية', 'EXPENSE': 'مصروف', 'RECEIVE': 'استلام من فني', 'GIVE': 'عهدة لفني'};
 
 /// حركات بتزوّد النقدية اللي مع الفني
-bool cashIn(Object? type) => type == 'COLLECT' || type == 'ADVANCE';
+bool cashIn(Object? type) => type == 'COLLECT' || type == 'ADVANCE' || type == 'RECEIVE';
+
+/// اسم حركة النقدية، مع الطرف التاني لو تحويل بين مدير الفنيين والفني
+String cashMoveLabel(Json m) {
+  final peer = m.obj('peer')?.str('name') ?? '';
+  final t = m['type'];
+  if (peer.isEmpty) return cashTypeLabel[t] ?? '';
+  return switch (t) {
+    'HANDOVER' => 'تسليم لـ $peer',
+    'RECEIVE' => 'استلام من $peer',
+    'GIVE' => 'عهدة لـ $peer',
+    'ADVANCE' => 'عهدة من $peer',
+    _ => cashTypeLabel[t] ?? '',
+  };
+}
 
 const ticketStatusColor = {
   'NEW': Brand.danger,
