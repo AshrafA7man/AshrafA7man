@@ -40,6 +40,7 @@ export default function CustomerDetail() {
         <Card title="البيانات">
           <InfoRow label="التليفون"><a dir="ltr" href={`tel:${c.phone}`}>{c.phone}</a></InfoRow>
           <InfoRow label="العنوان">{c.address || '—'}</InfoRow>
+          <InfoRow label="حساب جوجل">{c.googleEmail ? <span dir="ltr">{c.googleEmail}</span> : "مش مربوط"}</InfoRow>
           <InfoRow label="تاريخ التسجيل">{date(c.createdAt)}</InfoRow>
           {invoices && (
             <>

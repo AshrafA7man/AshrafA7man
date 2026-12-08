@@ -95,10 +95,20 @@ jobs:
           mv $out/app-arm64-v8a-release.apk $out/${{ matrix.app }}.apk
           mv $out/app-armeabi-v7a-release.apk $out/${{ matrix.app }}-arm32.apk
           ls -la $out/*.apk
+          # بصمة مفتاح التوقيع (SHA-1): مش سرية، ومحتاجينها لإعداد "الدخول بجوجل" في Google Cloud
+          if [ -n "$ANDROID_KEYSTORE_PATH" ]; then
+            keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" 2>/dev/null \
+              | grep -m1 'SHA1:' | sed 's/.*SHA1: *//' > $out/signing-sha1.txt || true
+          else
+            keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>/dev/null \
+              | grep -m1 'SHA1:' | sed 's/.*SHA1: *//' > $out/signing-sha1.txt || true
+          fi
+          echo "بصمة التوقيع SHA-1: $(cat $out/signing-sha1.txt)"
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.app }}-apk
           path: |
+            mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/signing-sha1.txt
             mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/${{ matrix.app }}.apk
             mobile/${{ matrix.app }}/build/app/outputs/flutter-apk/${{ matrix.app }}-arm32.apk
           retention-days: 30
@@ -133,4 +143,7 @@ jobs:
           gh release upload apps apks/customer_app.apk apks/technician_app.apk apks/customer_app-arm32.apk apks/technician_app-arm32.apk --clobber
           # version.json آخر حاجة، بعد ما ملفات الـ APK تكون اترفعت
           gh release upload apps apks/version.json --clobber
-          gh release edit apps --notes "آخر نسخة من تطبيق العميل وتطبيق الفني (آخر تحديث: $(date -u '+%Y-%m-%d %H:%M') UTC، commit ${GITHUB_SHA::7})."
+          SHA1=$(cat apks/signing-sha1.txt 2>/dev/null || true)
+          gh release edit apps --notes "آخر نسخة من تطبيق العميل وتطبيق الفني (آخر تحديث: $(date -u '+%Y-%m-%d %H:%M') UTC، commit ${GITHUB_SHA::7}).
+
+          بصمة التوقيع SHA-1 (لإعداد الدخول بجوجل): ${SHA1:-مش متاحة}"

@@ -17,13 +17,15 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   final _new = TextEditingController();
   final _confirm = TextEditingController();
   bool _busy = false;
+  // حساب اتعمل بجوجل: مفيش كلمة سر حالية
+  bool get _hasPassword => Session.instance.user?['hasPassword'] != false;
 
   Future<void> _submit() async {
     if (_new.text.length < 6) return showMsg(context, 'كلمة السر لازم تكون 6 حروف على الأقل', error: true);
     if (_new.text != _confirm.text) return showMsg(context, 'كلمتين السر مش متطابقين', error: true);
     setState(() => _busy = true);
     final ok = await runAction(context, () async {
-      await Api.instance.post('/auth/change-password', {'currentPassword': _cur.text, 'newPassword': _new.text});
+      await Api.instance.post('/auth/change-password', {if (_hasPassword) 'currentPassword': _cur.text, 'newPassword': _new.text});
       await Session.instance.refresh();
     }, success: 'تم تغيير كلمة السر');
     if (mounted) setState(() => _busy = false);
@@ -33,7 +35,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const Text('تغيير كلمة السر'),
+          title: Text(_hasPassword ? 'تغيير كلمة السر' : 'عمل كلمة سر'),
           automaticallyImplyLeading: !widget.forced,
           actions: [if (widget.forced) TextButton(onPressed: Session.instance.logout, child: const Text('خروج', style: TextStyle(color: Colors.white)))],
         ),
@@ -45,8 +47,14 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
               decoration: BoxDecoration(color: Colors.amber.shade50, borderRadius: BorderRadius.circular(10)),
               child: const Text('دي أول مرة تدخل. من فضلك غيّر كلمة السر المؤقتة اللي الإدارة أدتهالك.'),
             ),
-          TextField(controller: _cur, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر الحالية')),
-          const SizedBox(height: 12),
+          if (_hasPassword) ...[
+            TextField(controller: _cur, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر الحالية')),
+            const SizedBox(height: 12),
+          ] else
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('إنت داخل بحساب جوجل. تقدر تعمل كلمة سر كمان عشان تدخل برقم تليفونك.'),
+            ),
           TextField(controller: _new, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر الجديدة')),
           const SizedBox(height: 12),
           TextField(controller: _confirm, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة السر الجديدة')),

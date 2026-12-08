@@ -66,11 +66,34 @@ class CustomerApp extends StatelessWidget {
               identifierLabel: 'رقم التليفون',
               identifierKeyboard: TextInputType.phone,
               registerBuilder: (_) => const RegisterScreen(),
+              googleRegisterBuilder: (token, google) => RegisterScreen(googleIdToken: token, google: google),
             );
           }
-          return const HomeShell();
+          return const _OfferGoogle(child: HomeShell());
         },
       ),
     );
   }
+}
+
+/// أول مرة العميل يدخل بكلمة السر: اقتراح ربط حساب جوجل (مرة واحدة)
+class _OfferGoogle extends StatefulWidget {
+  const _OfferGoogle({required this.child});
+  final Widget child;
+  @override
+  State<_OfferGoogle> createState() => _OfferGoogleState();
+}
+
+class _OfferGoogleState extends State<_OfferGoogle> {
+  @override
+  void initState() {
+    super.initState();
+    Future.delayed(const Duration(seconds: 2), () {
+      final ctx = navigatorKey.currentContext;
+      if (mounted && ctx != null) offerGoogleLink(ctx);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }

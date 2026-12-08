@@ -23,12 +23,14 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   /** التحقق إن الحساب لسه شغال مع كل طلب (عشان إيقاف الحساب يأثر فوراً) */
-  async validate(payload: { sub: number }): Promise<AuthUser> {
+  async validate(payload: { sub: number; v?: number }): Promise<AuthUser> {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, role: true, name: true, active: true },
+      select: { id: true, role: true, name: true, active: true, sessionVersion: true },
     });
     if (!user || !user.active) throw new UnauthorizedException('الحساب غير متاح');
+    // كلمة السر اتغيرت من الإدارة: الجلسات القديمة تبطل
+    if ((payload.v ?? 0) !== user.sessionVersion) throw new UnauthorizedException('انتهت الجلسة، سجّل دخول تاني');
     return { id: user.id, role: user.role, name: user.name };
   }
 }

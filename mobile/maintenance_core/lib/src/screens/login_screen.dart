@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../api.dart';
+import '../google_auth.dart';
 import '../session.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -14,6 +16,7 @@ class LoginScreen extends StatefulWidget {
     this.identifierKeyboard = TextInputType.text,
     this.icon = Icons.person_outline,
     this.registerBuilder,
+    this.googleRegisterBuilder,
   });
 
   final String title;
@@ -24,6 +27,9 @@ class LoginScreen extends StatefulWidget {
 
   /// شاشة إنشاء حساب (للعميل بس)
   final WidgetBuilder? registerBuilder;
+
+  /// الدخول بجوجل (للعميل): لو الحساب جديد بيفتح تكملة التسجيل بالتوكن وبيانات جوجل
+  final Widget Function(String idToken, Json google)? googleRegisterBuilder;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -40,6 +46,13 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _busy = true);
     await runAction(context, () => Session.instance.login(_id.text, _pw.text, widget.requiredRole));
     if (mounted) setState(() => _busy = false);
+  }
+
+  Future<void> _google(String token) async {
+    final pending = await Session.instance.googleLogin(token, widget.requiredRole);
+    if (pending != null && mounted && widget.googleRegisterBuilder != null) {
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => widget.googleRegisterBuilder!(token, pending)));
+    }
   }
 
   @override
@@ -100,6 +113,18 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: _busy ? null : _submit,
                       child: _busy ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Text('دخول'),
                     ),
+                    if (widget.googleRegisterBuilder != null)
+                      GoogleButton(
+                        onToken: _google,
+                        header: const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 14),
+                          child: Row(children: [
+                            Expanded(child: Divider()),
+                            Padding(padding: EdgeInsets.symmetric(horizontal: 10), child: Text('أو', style: TextStyle(color: Brand.inkMute))),
+                            Expanded(child: Divider()),
+                          ]),
+                        ),
+                      ),
                     if (widget.registerBuilder != null) ...[
                       const SizedBox(height: 10),
                       OutlinedButton(

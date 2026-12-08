@@ -24,6 +24,7 @@ export default function Settings() {
   return (
     <>
       <PageHeader title="الإعدادات" />
+      <GoogleLoginCard />
       <Card
         title="أماكن الصيانة الداخلية"
         actions={<Button size="sm" onClick={() => setEditing('new')}>+ مكان جديد</Button>}
@@ -125,5 +126,32 @@ function LocationModal({ open, onClose, location }: { open: boolean; onClose: ()
         </ModalActions>
       </form>
     </Modal>
+  );
+}
+
+/** الدخول بحساب جوجل في تطبيق العميل: رقم تعريف عميل الويب من Google Cloud (مش سري) */
+function GoogleLoginCard() {
+  const { data } = useApi<{ enabled: boolean; clientId: string | null }>('/auth/google/config');
+  const [value, setValue] = useState('');
+  useEffect(() => { setValue(data?.clientId ?? ''); }, [data?.clientId]);
+  const save = useAction((clientId: string) => api('/auth/google/config', { method: 'PUT', body: { clientId } }), 'تم الحفظ');
+  return (
+    <Card title="الدخول بحساب جوجل" className="mb-6">
+      <p className="mb-3 text-sm text-ink-secondary">
+        العميل يقدر يسجّل ويدخل بحساب جوجل، ولو نسي كلمة السر يدخل بيه بدوسة. رقم التليفون بيفضل مطلوب في التسجيل.
+        حط هنا <b>Web client ID</b> من Google Cloud (بينتهي بـ <span dir="ltr">.apps.googleusercontent.com</span>). ده مش سري.
+      </p>
+      <div className="flex flex-wrap items-end gap-2">
+        <div className="min-w-[260px] flex-1">
+          <Field label="Web client ID">
+            <input className="input" dir="ltr" placeholder="1234567890-xxxx.apps.googleusercontent.com" value={value} onChange={(e) => setValue(e.target.value)} />
+          </Field>
+        </div>
+        <Button loading={save.isPending} onClick={() => save.mutate(value.trim())}>حفظ</Button>
+      </div>
+      <div className="mt-2 text-sm">
+        {data?.enabled ? <Badge tone="green">متفعّل</Badge> : <Badge tone="gray">مش متفعّل</Badge>}
+      </div>
+    </Card>
   );
 }

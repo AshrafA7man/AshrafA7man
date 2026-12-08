@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 
 import 'api.dart';
 
@@ -26,7 +27,10 @@ class Session extends ChangeNotifier {
     if (_api.token != null) {
       try {
         final me = await _api.get('/auth/me') as Json;
-        if (me['role'] == requiredRole) _setUser(me);
+        if (me['role'] == requiredRole) {
+          _setUser(me);
+          _renew();
+        }
       } on ApiException catch (e) {
         if (e.status == 401) await _api.setToken(null);
         // مفيش نت: نكمّل بآخر بيانات محفوظة عشان الفني يقدر يشتغل أوفلاين
@@ -48,6 +52,42 @@ class Session extends ChangeNotifier {
     await _api.setToken(res['token'] as String);
     _setUser(u);
     notifyListeners();
+  }
+
+  /// تجديد الجلسة: توكن جديد بمدة كاملة كل ما التطبيق يتفتح أو يرجعله المستخدم
+  /// (مرة كل 12 ساعة بالكتير)، فطول ما بيستخدمه مش هيتطلب منه كلمة السر.
+  DateTime? _renewedAt;
+  AppLifecycleListener? _lifecycle;
+  Future<void> _renew() async {
+    _lifecycle ??= AppLifecycleListener(onResume: () {
+      if (loggedIn) _renew();
+    });
+    final now = DateTime.now();
+    if (_renewedAt != null && now.difference(_renewedAt!) < const Duration(hours: 12)) return;
+    _renewedAt = now;
+    try {
+      final res = await _api.post('/auth/refresh') as Json;
+      final t = res['token'];
+      if (t is String && loggedIn) await _api.setToken(t);
+    } catch (_) {
+      _renewedAt = null;
+    }
+  }
+
+  /// الدخول بجوجل. بيرجع بيانات جوجل (الاسم والإيميل) لو الحساب لسه متسجلش،
+  /// عشان التطبيق يكمّل التسجيل برقم التليفون.
+  Future<Json?> googleLogin(String idToken, String requiredRole) async {
+    final res = await _api.post('/auth/google', {'idToken': idToken}) as Json;
+    if (res['needsRegistration'] == true) return res;
+    final u = Map<String, dynamic>.from(res['user'] as Map);
+    if (u['role'] != requiredRole) {
+      throw ApiException(403, requiredRole == 'TECHNICIAN' ? 'التطبيق ده للفنيين بس' : 'التطبيق ده للعملاء بس');
+    }
+    await _api.setToken(res['token'] as String);
+    _renewedAt = DateTime.now();
+    _setUser(u);
+    notifyListeners();
+    return null;
   }
 
   static const _userKey = 'session_user';
@@ -82,6 +122,7 @@ class Session extends ChangeNotifier {
 
   Future<void> logout() async {
     onLogout?.call();
+    _renewedAt = null;
     await _api.setToken(null);
     await _api.writeLocal(_userKey, null);
     await _api.clearCache();

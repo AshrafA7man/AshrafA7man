@@ -10,6 +10,7 @@ import * as bcrypt from 'bcryptjs';
 import request from 'supertest';
 import { AppModule } from '../src/app.module';
 import { PrismaExceptionFilter } from '../src/common/prisma-exception.filter';
+import { GoogleVerifier } from '../src/auth/google-verifier';
 
 const prisma = new PrismaClient();
 
@@ -30,14 +31,26 @@ describe('دورة العمل الكاملة', () => {
 
   beforeAll(async () => {
     await prisma.$executeRawUnsafe(`
-      TRUNCATE "Notification","DeviceToken","Payment","Counter","CashMovement","CustodyMovement","InvoiceLine","Invoice",
+      TRUNCATE "AppSetting","Notification","DeviceToken","Payment","Counter","CashMovement","CustodyMovement","InvoiceLine","Invoice",
       "CustodyBalance","Item","TicketEvent","MeterReading","Ticket","Deposit","WorkshopEvent","WorkshopOrder","ServiceLocation","Machine","User"
       RESTART IDENTITY CASCADE`);
     await prisma.user.create({
       data: { role: Role.ADMIN, name: 'مدير', email: 'admin@test.com', passwordHash: await bcrypt.hash('admin123', 10) },
     });
 
-    const mod = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    // حسابات جوجل وهمية: التوكن "g:<id>:<email>"
+    const fakeGoogle = {
+      enabled: true,
+      clientIds: () => ['test-client'],
+      invalidate: () => {},
+      verify: async (t: string) => {
+        const [k, sub, email] = t.split(':');
+        if (k !== 'g') throw new (require('@nestjs/common').UnauthorizedException)('bad');
+        return { sub, email, name: 'مستخدم جوجل' };
+      },
+    };
+    const mod = await Test.createTestingModule({ imports: [AppModule] })
+      .overrideProvider(GoogleVerifier).useValue(fakeGoogle).compile();
     app = mod.createNestApplication();
     app.setGlobalPrefix('api');
     app.useGlobalFilters(new PrismaExceptionFilter());
@@ -753,6 +766,59 @@ describe('دورة العمل الكاملة', () => {
     expect(await has()).toBe(false);
     expect((await http.get('/api/notifications/broadcasts').set(auth(adminToken)).expect(200)).body.map((b: any) => b.id)).not.toContain(sent.id);
     await http.delete(`/api/notifications/broadcasts/${sent.id}`).set(auth(adminToken)).expect(404);
+  });
+
+  it('تجديد الجلسة: توكن جديد شغال', async () => {
+    const t = (await http.post('/api/auth/refresh').set(auth(customerToken)).expect(200)).body.token;
+    expect(t).toBeTruthy();
+    await http.get('/api/auth/me').set(auth(t)).expect(200);
+    await http.post('/api/auth/refresh').expect(401);
+  });
+
+  it('الدخول بجوجل: تسجيل برقم التليفون، ربط حساب قديم، وتغيير كلمة السر من الإدارة يخرّج الأجهزة', async () => {
+    expect((await http.get('/api/auth/google/config').expect(200)).body).toEqual({ enabled: true, clientId: 'test-client' });
+    await http.put('/api/auth/google/config').set(auth(customerToken)).send({ clientId: '' }).expect(403);
+    await http.put('/api/auth/google/config').set(auth(adminToken)).send({ clientId: 'not-a-client-id' }).expect(400);
+    await http.put('/api/auth/google/config').set(auth(adminToken)).send({ clientId: '123-abc.apps.googleusercontent.com' }).expect(200);
+    expect((await prisma.appSetting.findUnique({ where: { key: 'googleClientId' } }))?.value).toBe('123-abc.apps.googleusercontent.com');
+    const m = [{ model: 'Canon', ownership: 'OWNED', kind: 'PRINTER' }];
+    // حساب جوجل جديد: لازم يكمّل التسجيل
+    const first = (await http.post('/api/auth/google').send({ idToken: 'g:111:new@gmail.com' }).expect(200)).body;
+    expect(first.needsRegistration).toBe(true);
+    expect(first.email).toBe('new@gmail.com');
+    await http.post('/api/auth/google').send({ idToken: 'bad-token-xx' }).expect(401);
+    // رقم التليفون مطلوب برضه
+    await http.post('/api/auth/register').send({ name: 'عميل جوجل', googleIdToken: 'g:111:new@gmail.com', machines: m }).expect(400);
+    // رقم متسجل قبل كده: مينفعش جوجل ياخده
+    await http.post('/api/auth/register').send({ name: 'عميل قديم', phone: '01200000000', googleIdToken: 'g:111:new@gmail.com', machines: m }).expect(409);
+    const reg = (await http.post('/api/auth/register')
+      .send({ name: 'عميل جوجل', phone: '01288889999', googleIdToken: 'g:111:new@gmail.com', machines: m }).expect(201)).body;
+    expect(reg.user.googleEmail).toBe('new@gmail.com');
+    expect(reg.user.hasPassword).toBe(false);
+    // تسجيل تاني بنفس حساب جوجل
+    await http.post('/api/auth/register').send({ name: 'عميل تاني', phone: '01288880000', googleIdToken: 'g:111:new@gmail.com', machines: m }).expect(409);
+    // ميقدرش يدخل بكلمة سر فاضية
+    await http.post('/api/auth/login').send({ identifier: '01288889999', password: 'x' }).expect(401);
+    const login = (await http.post('/api/auth/google').send({ idToken: 'g:111:new@gmail.com' }).expect(200)).body;
+    expect(login.user.phone).toBe('01288889999');
+    // مينفعش يفك جوجل من غير كلمة سر
+    await http.delete('/api/auth/google/link').set(auth(login.token)).expect(400);
+    await http.post('/api/auth/change-password').set(auth(login.token)).send({ newPassword: 'secret12' }).expect(201);
+    expect((await http.get('/api/auth/me').set(auth(login.token)).expect(200)).body.hasPassword).toBe(true);
+    await http.post('/api/auth/login').send({ identifier: '01288889999', password: 'secret12' }).expect(200);
+
+    // عميل قديم يربط جوجل
+    await http.post('/api/auth/google/link').set(auth(customerToken)).send({ idToken: 'g:111:new@gmail.com' }).expect(409);
+    await http.post('/api/auth/google/link').set(auth(customerToken)).send({ idToken: 'g:222:old@gmail.com' }).expect(200);
+    const old = (await http.post('/api/auth/google').send({ idToken: 'g:222:old@gmail.com' }).expect(200)).body;
+    expect(old.user.phone).toBe('01200000000');
+    await http.delete('/api/auth/google/link').set(auth(customerToken)).expect(200);
+    expect((await http.post('/api/auth/google').send({ idToken: 'g:222:old@gmail.com' }).expect(200)).body.needsRegistration).toBe(true);
+
+    // الإدارة غيّرت كلمة السر: الجلسة القديمة تبطل
+    await http.post(`/api/customers/${reg.user.id}/reset-password`).set(auth(adminToken)).send({ password: 'newpass1' }).expect(201);
+    await http.get('/api/auth/me').set(auth(login.token)).expect(401);
+    await http.post('/api/auth/login').send({ identifier: '01288889999', password: 'newpass1' }).expect(200);
   });
 
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {

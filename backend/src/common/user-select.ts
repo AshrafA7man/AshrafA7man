@@ -11,6 +11,7 @@ export const publicUserSelect = {
   active: true,
   deletedAt: true,
   mustChangePassword: true,
+  googleEmail: true,
   createdAt: true,
 } as const;
 

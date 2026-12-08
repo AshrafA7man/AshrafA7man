@@ -15,6 +15,8 @@
   <link rel="icon" type="image/png" href="../icons/icon-192.png">
   <link rel="apple-touch-icon" href="../icons/icon-192.png">
   <link rel="stylesheet" href="../app-shell.css">
+  <!-- Flutter بيرسم الاتجاه بنفسه؛ عناصر HTML المدمجة (زرار جوجل) لازم تتحط من الشمال وإلا بتتزق -->
+  <style>flutter-view { direction: ltr; }</style>
 </head>
 <body>
   <div id="boot" class="boot"><img src="../icons/icon-192.png" alt=""><div class="bar"></div></div>

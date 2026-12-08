@@ -113,6 +113,11 @@ model User {
   lastLocationAt     DateTime?
   /// حساب اتحذف وليه تاريخ (فواتير وبلاغات قديمة) فبيتقفل ويتخفى بدل ما يتمسح
   deletedAt          DateTime?
+  /// حساب جوجل المربوط (للدخول من غير كلمة سر). googleId هو رقم الحساب الثابت عند جوجل
+  googleId           String?   @unique
+  googleEmail        String?
+  /// بيزيد لما المدير يغيّر كلمة السر أو الحساب يتحذف، فكل الجلسات القديمة تبطل
+  sessionVersion     Int       @default(0)
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
@@ -572,4 +577,11 @@ model Deposit {
 
   @@index([orderId])
   @@index([status])
+}
+
+/// إعدادات عامة بيغيّرها المدير من اللوحة (مثلاً رقم تعريف الدخول بجوجل)
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
 }

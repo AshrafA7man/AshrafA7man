@@ -236,7 +236,8 @@ export class UsersService {
     if (!user) throw new NotFoundException('المستخدم غير موجود');
     await this.prisma.user.update({
       where: { id },
-      data: { passwordHash: await hashPassword(password), mustChangePassword: true },
+      // كل الأجهزة اللي داخلة بالحساب بتخرج (مثلاً موبايل اتسرق)
+      data: { passwordHash: await hashPassword(password), mustChangePassword: true, sessionVersion: { increment: 1 } },
     });
     return { ok: true };
   }

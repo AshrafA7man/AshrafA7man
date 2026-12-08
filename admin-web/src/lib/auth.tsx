@@ -24,6 +24,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const refresh = useCallback(async () => {
     try {
       setUser(await api<User>('/auth/me'));
+      // تجديد الجلسة: طول ما المدير بيفتح اللوحة مش هيتطلب منه يدخل تاني
+      api('/auth/refresh', { method: 'POST' }).catch(() => {});
     } catch {
       setUser(null);
     } finally {

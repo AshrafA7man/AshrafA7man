@@ -33,13 +33,15 @@ async function bootstrap() {
         directives: {
           'default-src': ["'self'"],
           // نسخة المتصفح من التطبيقات (Flutter) بتشغّل محرك الرسم WebAssembly
-          'script-src': ["'self'", "'wasm-unsafe-eval'"],
+          // + زرار "الدخول بحساب جوجل" (Google Identity Services)
+          'script-src': ["'self'", "'wasm-unsafe-eval'", 'https://accounts.google.com/gsi/client'],
           // الرسومات البيانية والخرايط بتحط style جوه العناصر
-          'style-src': ["'self'", "'unsafe-inline'"],
+          'style-src': ["'self'", "'unsafe-inline'", 'https://accounts.google.com/gsi/style'],
+          'frame-src': ["'self'", 'https://accounts.google.com/gsi/'],
           'img-src': ["'self'", 'data:', 'blob:', 'https://tile.openstreetmap.org', 'https://*.tile.openstreetmap.org'],
           // Flutter بيجيب خطوط احتياطية (رموز/إيموجي) من Google Fonts لو احتاجها
           'font-src': ["'self'", 'data:', 'https://fonts.gstatic.com'],
-          'connect-src': ["'self'", 'https://fonts.gstatic.com', 'https://tile.openstreetmap.org'],
+          'connect-src': ["'self'", 'https://fonts.gstatic.com', 'https://tile.openstreetmap.org', 'https://accounts.google.com/gsi/'],
           'frame-ancestors': ["'none'"],
           'object-src': ["'none'"],
           'base-uri': ["'self'"],
@@ -50,6 +52,8 @@ async function bootstrap() {
       // HSTS بيتبعت بس على HTTPS (المتصفح بيتجاهله على HTTP)
       strictTransportSecurity: { maxAge: 31536000, includeSubDomains: false },
       crossOriginEmbedderPolicy: false,
+      // نافذة اختيار حساب جوجل لازم تقدر ترجع النتيجة للصفحة
+      crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
       crossOriginResourcePolicy: { policy: 'same-origin' },
       referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
     }),

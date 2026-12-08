@@ -6,6 +6,7 @@ import '../theme.dart';
 import '../session.dart';
 import '../widgets.dart';
 import 'change_password_screen.dart';
+import '../google_auth.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, this.extra = const []});
@@ -36,6 +37,7 @@ class ProfileScreen extends StatelessWidget {
               if (u.str('address').isNotEmpty) InfoRow('العنوان', u.str('address')),
             ]),
             const SizedBox(height: 12),
+            if (Session.instance.role == 'CUSTOMER') const GoogleLinkCard(),
             ...extra,
             Card(
               child: Column(children: [
@@ -49,7 +51,7 @@ class ProfileScreen extends StatelessWidget {
                 ),
                 ListTile(
                   leading: const Icon(Icons.lock_reset),
-                  title: const Text('تغيير كلمة السر'),
+                  title: Text(u['hasPassword'] == false ? 'عمل كلمة سر' : 'تغيير كلمة السر'),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen())),
                 ),
                 ListTile(
@@ -58,6 +60,7 @@ class ProfileScreen extends StatelessWidget {
                   onTap: () async {
                     if (await confirmDialog(context, 'تسجيل الخروج', 'متأكد إنك عايز تخرج؟', confirm: 'خروج')) {
                       await Session.instance.logout();
+                      await GoogleAuth.instance.signOut();
                     }
                   },
                 ),

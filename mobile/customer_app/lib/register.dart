@@ -5,7 +5,11 @@ import 'machine_form.dart';
 
 /// تسجيل عميل جديد برقم التليفون مع ماكينة واحدة على الأقل
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.googleIdToken, this.google});
+
+  /// تكملة تسجيل بحساب جوجل: من غير كلمة سر، بس رقم التليفون مطلوب
+  final String? googleIdToken;
+  final Json? google;
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
 }
@@ -20,6 +24,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _machines = <Json>[];
 
   bool _busy = false;
+  bool get _viaGoogle => widget.googleIdToken != null;
+
+  @override
+  void initState() {
+    super.initState();
+    _name.text = widget.google?.str('name') ?? '';
+  }
 
   Future<void> _addMachine() async {
     final m = await Navigator.push<Json>(context, MaterialPageRoute(builder: (_) => const MachineFormScreen()));
@@ -40,9 +51,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
       err = 'اكتب الاسم';
     } else if (!RegExp(r'^01[0125]\d{8}$').hasMatch(_cleanPhone)) {
       err = 'رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015';
-    } else if (_pw.text.length < 6) {
+    } else if (!_viaGoogle && _pw.text.length < 6) {
       err = 'كلمة السر لازم تكون 6 حروف على الأقل';
-    } else if (_pw.text != _pw2.text) {
+    } else if (!_viaGoogle && _pw.text != _pw2.text) {
       err = 'كلمتين السر مش متطابقين';
     } else if (_machines.isEmpty) {
       err = 'لازم تضيف ماكينة أو طابعة واحدة على الأقل';
@@ -53,7 +64,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     final ok = await runAction(context, () => Session.instance.register({
           'name': _name.text.trim(),
           'phone': _cleanPhone,
-          'password': _pw.text,
+          if (_viaGoogle) 'googleIdToken': widget.googleIdToken else 'password': _pw.text,
           if (_company.text.trim().isNotEmpty) 'companyName': _company.text.trim(),
           if (_address.text.trim().isNotEmpty) 'address': _address.text.trim(),
           'machines': _machines,
@@ -64,17 +75,35 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('إنشاء حساب')),
+        appBar: AppBar(title: Text(_viaGoogle ? 'كمّل بياناتك' : 'إنشاء حساب')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
+          if (_viaGoogle)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(color: Brand.ice, borderRadius: BorderRadius.circular(12)),
+              child: Row(children: [
+                const Icon(Icons.verified_user, color: Brand.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    'حسابك هيتربط بجوجل${(widget.google?.str('email') ?? '').isEmpty ? '' : ' (${widget.google!.str('email')})'}. '
+                    'اكتب رقم تليفونك وضيف ماكيناتك عشان نقدر نتواصل معاك.',
+                  ),
+                ),
+              ]),
+            ),
           SectionCard(title: 'بياناتك', children: [
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'الاسم *')),
             const SizedBox(height: 12),
             TextField(controller: _phone, keyboardType: TextInputType.phone, maxLength: 14, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم التليفون *', hintText: '01xxxxxxxxx', counterText: '')),
             const SizedBox(height: 12),
-            TextField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر *')),
-            const SizedBox(height: 12),
-            TextField(controller: _pw2, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة السر *')),
-            const SizedBox(height: 12),
+            if (!_viaGoogle) ...[
+              TextField(controller: _pw, obscureText: true, decoration: const InputDecoration(labelText: 'كلمة السر *')),
+              const SizedBox(height: 12),
+              TextField(controller: _pw2, obscureText: true, decoration: const InputDecoration(labelText: 'تأكيد كلمة السر *')),
+              const SizedBox(height: 12),
+            ],
             TextField(controller: _company, decoration: const InputDecoration(labelText: 'اسم الشركة / الجهة (اختياري)')),
             const SizedBox(height: 12),
             TextField(controller: _address, decoration: const InputDecoration(labelText: 'العنوان')),
