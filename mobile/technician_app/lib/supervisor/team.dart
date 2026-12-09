@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cash.dart';
 import 'common.dart';
+import 'map.dart';
+import 'notify.dart';
 
 /// فريق مدير الفنيين: النقدية والقطع اللي مع كل فني
 class TeamScreen extends StatelessWidget {
@@ -10,7 +12,18 @@ class TeamScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('فريقي')),
+        appBar: AppBar(title: const Text('فريقي'), actions: [
+          IconButton(
+            tooltip: 'إشعار للفريق',
+            icon: const Icon(Icons.campaign_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SendTeamNotificationScreen())),
+          ),
+          IconButton(
+            tooltip: 'الخريطة',
+            icon: const Icon(Icons.map_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupMapScreen())),
+          ),
+        ]),
         body: AsyncView<List<Json>>(
           load: () async {
             final res = await Future.wait([Api.instance.get('/cash/team'), Api.instance.get('/custody/team')]);
@@ -92,7 +105,13 @@ class _TeamMemberScreenState extends State<TeamMemberScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.name)),
+        appBar: AppBar(title: Text(widget.name), actions: [
+          IconButton(
+            tooltip: 'إشعار',
+            icon: const Icon(Icons.notifications_active_outlined),
+            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SendTeamNotificationScreen(to: {'id': widget.id, 'name': widget.name}))),
+          ),
+        ]),
         body: AsyncView<Json>(
           key: _key,
           load: () async {

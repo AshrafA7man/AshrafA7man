@@ -1,6 +1,8 @@
 import 'package:maintenance_core/maintenance_core.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'map.dart';
+
 import 'new_ticket.dart';
 import 'ticket_detail.dart';
 
@@ -14,6 +16,13 @@ class TicketsScreen extends StatelessWidget {
       child: Scaffold(
         appBar: AppBar(
           title: const Text('بلاغاتي'),
+          actions: [
+            IconButton(
+              tooltip: 'الخريطة',
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TechMapScreen())),
+            ),
+          ],
           bottom: const TabBar(
             labelColor: Colors.white,
             unselectedLabelColor: Colors.white70,

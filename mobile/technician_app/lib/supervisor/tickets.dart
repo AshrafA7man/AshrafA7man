@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../tickets.dart';
 import 'common.dart';
+import 'map.dart';
 
 /// بلاغات مدير الفنيين: اللي محتاجة فني، والحالية، والمنتهية
 class SupTicketsScreen extends StatelessWidget {
@@ -14,6 +15,13 @@ class SupTicketsScreen extends StatelessWidget {
         child: Scaffold(
           appBar: AppBar(
             title: const Text('البلاغات'),
+            actions: [
+              IconButton(
+                tooltip: 'الخريطة',
+                icon: const Icon(Icons.map_outlined),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupMapScreen())),
+              ),
+            ],
             bottom: const TabBar(
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white70,

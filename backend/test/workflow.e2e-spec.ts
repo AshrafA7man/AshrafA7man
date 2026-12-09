@@ -519,7 +519,9 @@ describe('دورة العمل الكاملة', () => {
     expect(td.body.machine.lat).toBeCloseTo(30.07);
     const sites = await http.get('/api/location/sites').set(auth(adminToken)).expect(200);
     expect(sites.body.items.some((x: any) => x.id === t.id)).toBe(true);
-    await http.get('/api/location/sites').set(auth(techToken)).expect(403);
+    // الفني بيشوف بلاغاته المفتوحة بس
+    const techSites = (await http.get('/api/location/sites').set(auth(techToken)).expect(200)).body;
+    expect(techSites.items.every((x: any) => x.technician?.id === techId)).toBe(true);
     // الفني ميقدرش يمسح الموقع، العميل يقدر
     await http.delete(`/api/machines/${ownedMachineId}/location`).set(auth(techToken)).expect(403);
     await http.delete(`/api/machines/${ownedMachineId}/location`).set(auth(customerToken)).expect(200);
@@ -1065,6 +1067,50 @@ describe('دورة العمل الكاملة', () => {
     await http.delete(`/api/technicians/${sup2.id}`).set(auth(adminToken)).expect(200);
   });
 
+
+  it('مدير الفنيين: خريطة فريقه والبلاغات، يشغّل التتبع، ويبعت إشعار لفريقه', async () => {
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    await http.post('/api/technicians').set(auth(adminToken))
+      .send({ name: 'مدير سوهاج', email: 'sup3@test.com', password: 'temp123', role: 'SUPERVISOR' }).expect(201);
+    const sup2Tok = await login('sup3@test.com');
+    const t2Tok = await login('tech2@test.com');
+    const t2 = (await prisma.user.findUnique({ where: { email: 'tech2@test.com' } }))!;
+    const ticket = (await prisma.ticket.findFirst({ where: { technicianId: t2.id }, orderBy: { id: 'desc' } }))!;
+    await prisma.machine.update({ where: { id: ticket.machineId }, data: { lat: 25.69, lng: 32.64 } });
+
+    // الخريطة: الفنيين بتوعه بس
+    const techs = (await http.get('/api/location/technicians').set(auth(supTok)).expect(200)).body;
+    expect(techs.map((t: any) => t.id)).toEqual([t2.id]);
+    expect((await http.get('/api/location/technicians').set(auth(sup2Tok)).expect(200)).body).toHaveLength(0);
+    await http.get('/api/location/technicians').set(auth(t2Tok)).expect(403);
+    // البلاغات على الخريطة: الفني بيشوف بلاغه، والمدير التاني ميشوفش بلاغات المدير الأول
+    const mine = (await http.get('/api/location/sites').set(auth(t2Tok)).expect(200)).body;
+    expect(mine.items.some((x: any) => x.id === ticket.id)).toBe(true);
+    expect((await http.get('/api/location/sites').set(auth(techToken)).expect(200)).body.items.some((x: any) => x.id === ticket.id)).toBe(false);
+    expect((await http.get('/api/location/sites').set(auth(supTok)).expect(200)).body.items.some((x: any) => x.id === ticket.id)).toBe(true);
+    expect((await http.get('/api/location/sites').set(auth(sup2Tok)).expect(200)).body.items.some((x: any) => x.id === ticket.id)).toBe(false);
+
+    // التتبع: لفريقه بس، والفني بيوصله إشعار ويبدأ يبعت موقعه
+    await http.post(`/api/location/technicians/${techId}/tracking`).set(auth(supTok)).send({ enabled: true }).expect(403);
+    await http.post(`/api/location/technicians/${t2.id}/tracking`).set(auth(t2Tok)).send({ enabled: true }).expect(403);
+    await http.post(`/api/location/technicians/${t2.id}/tracking`).set(auth(supTok)).send({ enabled: true }).expect(201);
+    expect((await http.post('/api/location').set(auth(t2Tok)).send({ lat: 25.7, lng: 32.6 }).expect(201)).body.tracking).toBe(true);
+    const after = (await http.get('/api/location/technicians').set(auth(supTok)).expect(200)).body[0];
+    expect(after).toMatchObject({ trackLocation: true, lastLat: 25.7 });
+    expect((await http.get(`/api/location/technicians/${t2.id}/trail`).set(auth(supTok)).expect(200)).body).toHaveLength(1);
+    await http.get(`/api/location/technicians/${t2.id}/trail`).set(auth(sup2Tok)).expect(403);
+    expect(await prisma.notification.findFirst({ where: { userId: t2.id, title: 'تم تفعيل مشاركة الموقع' } })).toBeTruthy();
+
+    // إشعار للفريق
+    await http.post('/api/notifications/team').set(auth(supTok)).send({ title: 'اجتماع', body: 'بكرة الساعة 9', userIds: [techId] }).expect(400);
+    await http.post('/api/notifications/team').set(auth(sup2Tok)).send({ title: 'اجتماع', body: 'بكرة الساعة 9' }).expect(400);
+    await http.post('/api/notifications/team').set(auth(t2Tok)).send({ title: 'اجتماع', body: 'بكرة الساعة 9' }).expect(403);
+    const sent = (await http.post('/api/notifications/team').set(auth(supTok)).send({ title: 'اجتماع', body: 'بكرة الساعة 9' }).expect(201)).body;
+    expect(sent.recipients).toBe(1);
+    expect(await prisma.notification.findFirst({ where: { userId: t2.id, title: 'اجتماع' } })).toBeTruthy();
+    expect(await prisma.notification.findFirst({ where: { userId: techId, title: 'اجتماع' } })).toBeNull();
+  });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

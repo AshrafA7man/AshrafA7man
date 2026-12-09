@@ -27,6 +27,18 @@ class SendNotificationDto {
   body!: string;
 }
 
+class TeamNotificationDto {
+  /** فاضي = كل الفريق */
+  @IsOptional() @IsArray() @ArrayMaxSize(200) @Type(() => Number) @IsInt({ each: true })
+  userIds?: number[];
+
+  @IsString() @MinLength(2, { message: 'العنوان مطلوب' }) @MaxLength(120)
+  title!: string;
+
+  @IsString() @MinLength(2, { message: 'نص الإشعار مطلوب' }) @MaxLength(1000)
+  body!: string;
+}
+
 @Controller('notifications')
 export class NotificationsController {
   constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
@@ -55,6 +67,27 @@ export class NotificationsController {
     const push = await this.notifications.notifyUsers(users.map((u) => u.id), {
       title: broadcast.title,
       body: broadcast.body,
+      data: { type: 'broadcast', broadcastId: String(broadcast.id) },
+    });
+    return { ...broadcast, recipients: users.length, push };
+  }
+
+  /** مدير الفنيين يبعت إشعار لفريقه كله أو لفنيين معينين منه */
+  @Roles(Role.SUPERVISOR)
+  @Post('team')
+  async sendTeam(@CurrentUser() sup: AuthUser, @Body() dto: TeamNotificationDto) {
+    const where: Prisma.UserWhereInput = { role: Role.TECHNICIAN, active: true, deletedAt: null, supervisorId: sup.id };
+    if (dto.userIds?.length) where.id = { in: dto.userIds };
+    const users = await this.prisma.user.findMany({ where, select: { id: true } });
+    if (dto.userIds?.length && users.length !== new Set(dto.userIds).size) throw new BadRequestException('فيه فني مش في فريقك');
+    if (users.length === 0) throw new BadRequestException('مفيش فنيين في فريقك');
+    // بتتسجل في رسائل الإدارة كمان عشان الإدارة تشوف المديرين بعتوا إيه
+    const broadcast = await this.prisma.broadcast.create({
+      data: { title: dto.title.trim(), body: dto.body.trim(), audience: NotificationAudience.SELECTED, recipients: users.length, createdById: sup.id },
+    });
+    const push = await this.notifications.notifyUsers(users.map((u) => u.id), {
+      title: broadcast.title,
+      body: `${broadcast.body}\n— ${sup.name}`,
       data: { type: 'broadcast', broadcastId: String(broadcast.id) },
     });
     return { ...broadcast, recipients: users.length, push };
