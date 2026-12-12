@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../tickets.dart';
 import 'common.dart';
 import 'map.dart';
+import 'new_customer.dart';
 
 /// بلاغات مدير الفنيين: اللي محتاجة فني، والحالية، والمنتهية
 class SupTicketsScreen extends StatelessWidget {
@@ -215,17 +216,19 @@ class SupNewTicketScreen extends StatefulWidget {
 class _SupNewTicketScreenState extends State<SupNewTicketScreen> {
   final _search = TextEditingController();
   final _desc = TextEditingController();
-  final _name = TextEditingController();
-  final _phone = TextEditingController();
-  final _model = TextEditingController();
-  final _serial = TextEditingController();
+  final _form = NewCustomerForm();
   bool _newCustomer = false;
-  String? _kind;
   Json? _machine;
   List<Json>? _results;
   Json? _tech;
   String? _image;
   bool _busy = false;
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
 
   Future<void> _lookup() async {
     final q = _search.text.trim();
@@ -252,25 +255,16 @@ class _SupNewTicketScreenState extends State<SupNewTicketScreen> {
     try {
       int id;
       if (_newCustomer) {
-        if (_name.text.trim().length < 2) throw ApiException(400, 'اكتب اسم العميل');
-        if (_model.text.trim().isEmpty) throw ApiException(400, 'اكتب موديل الماكينة');
+        final err = _form.validate();
+        if (err != null) throw ApiException(400, err);
         final r = await Api.instance.post('/tickets/quick', {
           'description': _desc.text.trim(),
           if (_tech != null) 'technicianId': _tech!['id'],
-          'newCustomer': {'name': _name.text.trim(), 'phone': _phone.text.trim()},
-          'newMachine': {'model': _model.text.trim(), if (_kind != null) 'kind': _kind, if (_serial.text.trim().isNotEmpty) 'serialNumber': _serial.text.trim()},
+          'newCustomer': _form.customerJson(),
+          'newMachine': _form.machineJson(),
         }) as Json;
         id = r.intOf('ticketId');
-        if (mounted && r['password'] != null) {
-          await showDialog<void>(
-            context: context,
-            builder: (ctx) => AlertDialog(
-              title: const Text('تم تسجيل العميل'),
-              content: Text('العميل يقدر يدخل تطبيق العملاء:\nالتليفون: ${r['phone']}\nكلمة السر المؤقتة: ${r['password']}\n\nابعتهاله، وهيغيّرها أول ما يدخل.'),
-              actions: [FilledButton(onPressed: () => Navigator.pop(ctx), child: const Text('تمام'))],
-            ),
-          );
-        }
+        if (mounted) await showNewCustomerLogin(context, r);
       } else {
         final t = await Api.instance.post('/tickets', {
           'machineId': _machine!['id'],
@@ -331,15 +325,7 @@ class _SupNewTicketScreenState extends State<SupNewTicketScreen> {
         ),
         const SizedBox(height: 16),
         if (_newCustomer) ...[
-          TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم العميل *')),
-          const SizedBox(height: 10),
-          TextField(controller: _phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'تليفون العميل *', hintText: '01xxxxxxxxx')),
-          const SizedBox(height: 10),
-          TextField(controller: _model, decoration: const InputDecoration(labelText: 'موديل الماكينة *')),
-          const SizedBox(height: 10),
-          TextField(controller: _serial, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'رقم الشاسيه (اختياري)')),
-          const SizedBox(height: 10),
-          MachineKindPicker(value: _kind, onChanged: (k) => setState(() => _kind = k)),
+          NewCustomerFields(form: _form),
           _common(),
         ] else ...[
           Row(children: [

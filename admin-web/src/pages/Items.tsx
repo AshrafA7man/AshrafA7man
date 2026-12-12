@@ -38,7 +38,7 @@ export default function Items() {
                     <td className="font-medium">{i.name}</td>
                     <td dir="ltr" className="text-right text-xs">{i.sku}</td>
                     <td>{itemKindLabel[i.kind]}</td>
-                    <td>{money(i.price)}</td>
+                    <td>{Number(i.price) > 0 ? money(i.price) : <span className="text-ink-mute">حر</span>}</td>
                     <td className="text-ink-mute">{Number(i.cost ?? 0) > 0 ? money(i.cost!) : '—'}</td>
                     <td><Badge tone={i.warehouseQty === 0 ? 'red' : i.warehouseQty <= 5 ? 'amber' : 'green'}>{num(i.warehouseQty)} {i.unit}</Badge></td>
                     <td>{num(i.inCustodyQty)}</td>
@@ -77,7 +77,7 @@ function ItemModal({ open, onClose, item }: { open: boolean; onClose: () => void
     <Modal open={open} onClose={onClose} title={item ? 'تعديل صنف' : 'صنف جديد'}>
       <form className="space-y-3" onSubmit={(e) => {
         e.preventDefault();
-        const body: any = { name: f.name, sku: f.sku || undefined, kind: f.kind, unit: f.unit, price: Number(f.price), cost: Number(f.cost) || 0 };
+        const body: any = { name: f.name, sku: f.sku || undefined, kind: f.kind, unit: f.unit, price: Number(f.price) || 0, cost: Number(f.cost) || 0 };
         if (item) body.active = f.active; else body.warehouseQty = Number(f.warehouseQty);
         save.mutate(body, { onSuccess: onClose });
       }}>
@@ -90,7 +90,7 @@ function ItemModal({ open, onClose, item }: { open: boolean; onClose: () => void
             </select>
           </Field>
           <Field label="الوحدة"><input className="input" value={f.unit} onChange={(e) => setF({ ...f, unit: e.target.value })} /></Field>
-          <Field label="سعر البيع *"><input className="input" type="number" min={0} step="0.01" required value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
+          <Field label="سعر البيع" hint="اختياري. لو اتحدد، الفني ميقدرش يبيع بأقل منه (يقدر يزوّد)"><input className="input" type="number" min={0} step="0.01" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} /></Field>
           <Field label="سعر التكلفة" hint={Number(f.price) > 0 && f.cost !== '' ? `الربح في الوحدة ${money(Number(f.price) - Number(f.cost))}` : 'بيستخدم في حساب الربح في التقارير'}>
             <input className="input" type="number" min={0} step="0.01" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />
           </Field>

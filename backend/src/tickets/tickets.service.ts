@@ -7,12 +7,9 @@ import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
 import { assertCounterNotBack, isUnderWarranty, machineName, normalizeSerial } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
-import { checkCatalogId } from '../machine-models/machine-models.module';
 import { PrismaService } from '../prisma/prisma.service';
-import { randomInt } from 'crypto';
-import { hashPassword } from '../auth/auth.service';
-import { normalizePhone, PHONE_REGEX } from '../common/phone';
 import { isSupervisor, teamMember } from '../common/team';
+import { createQuick, prepareQuick } from '../common/quick-customer';
 import { AssignDto, CreateTicketDto, QuickTicketDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
 
 export const OPEN_STATUSES: TicketStatus[] = [
@@ -236,49 +233,14 @@ export class TicketsService {
    * في transaction واحدة: لو أي جزء فشل (رقم شاسيه مكرر مثلاً) مفيش حاجة بتتسجل.
    */
   async quickCreate(user: AuthUser, dto: QuickTicketDto) {
-    if (!dto.customerId && !dto.newCustomer) throw new BadRequestException('اختار العميل أو اكتب بيانات عميل جديد');
-    let phone: string | null = null;
-    if (dto.newCustomer) {
-      phone = normalizePhone(dto.newCustomer.phone);
-      if (!PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
-      if (await this.prisma.user.findUnique({ where: { phone } })) throw new ConflictException('رقم التليفون مستخدم بالفعل');
-    } else {
-      const c = await this.prisma.user.findFirst({ where: { id: dto.customerId, role: Role.CUSTOMER } });
-      if (!c) throw new NotFoundException('العميل غير موجود');
-    }
-    const serialNumber = normalizeSerial(dto.newMachine.serialNumber);
-    await checkCatalogId(this.prisma, dto.newMachine.catalogId);
-    if (serialNumber && (await this.prisma.machine.findUnique({ where: { serialNumber } }))) {
-      throw new ConflictException('رقم الشاسيه مسجل بالفعل');
-    }
+    const prep = await prepareQuick(this.prisma, dto);
     const technicianId = dto.technicianId ? (await this.assertTechnician(dto.technicianId)).id : null;
     if (technicianId && isSupervisor(user)) await teamMember(this.prisma, user.id, technicianId);
     const status = technicianId ? TicketStatus.ASSIGNED : TicketStatus.NEW;
-    // كلمة سر مؤقتة بتتولد على السيرفر وبترجع مرة واحدة بس
-    const password = dto.newCustomer ? String(randomInt(10_000_000, 99_999_999)) : null;
-    const passwordHash = password ? await hashPassword(password) : null;
+    const { phone, password } = prep;
 
     const { ticket, machine } = await this.prisma.$transaction(async (tx) => {
-      let customerId = dto.customerId!;
-      if (dto.newCustomer) {
-        const c = await tx.user.create({
-          data: {
-            role: Role.CUSTOMER,
-            name: dto.newCustomer.name.trim(),
-            phone,
-            address: dto.newCustomer.address || null,
-            passwordHash: passwordHash!,
-            mustChangePassword: true,
-          },
-        });
-        customerId = c.id;
-      }
-      const m = await tx.machine.create({
-        data: {
-          customerId, brand: dto.newMachine.brand || null, model: dto.newMachine.model.trim(), kind: dto.newMachine.kind, catalogId: dto.newMachine.catalogId ?? null, serialNumber,
-          ownership: 'OWNED', status: MachineStatus.ACTIVE,
-        },
-      });
+      const { customerId, machine: m } = await createQuick(tx, dto, prep);
       const t = await tx.ticket.create({
         data: {
           type: TicketType.MAINTENANCE, status, machineId: m.id, customerId, createdById: user.id, technicianId,

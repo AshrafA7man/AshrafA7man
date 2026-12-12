@@ -4,10 +4,12 @@ import 'package:material_ui/material_ui.dart';
 import 'offline.dart';
 
 class _Line {
-  _Line({this.itemId, required this.description, required this.price, this.covered = false, this.available});
+  _Line({this.itemId, required this.description, required this.price, this.covered = false, this.available, this.minPrice = 0});
   final int? itemId;
   String description;
   double price;
+  /// سعر البيع المتسجل للصنف: الفني يقدر يزوّد عليه بس
+  final double minPrice;
   int qty = 1;
   bool covered;
   final int? available; // المتاح في العهدة (لبنود الأصناف)
@@ -68,18 +70,73 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
     );
     if (b == null) return;
     final item = b.obj('item')!;
-    setState(() => _lines.add(_Line(itemId: item.intOf('id'), description: item.str('name'), price: item.numOf('price'), covered: _covered, available: b.intOf('qty'))));
+    final min = item.numOf('price').toDouble();
+    var price = min;
+    // صنف ملوش سعر بيع متسجل: الفني يكتب السعر
+    if (min <= 0) {
+      final p = await _askPrice(item.str('name'), 0);
+      if (p == null) return;
+      price = p;
+    }
+    setState(() => _lines.add(_Line(
+          itemId: item.intOf('id'), description: item.str('name'), price: price, minPrice: min, covered: _covered, available: b.intOf('qty'))));
+  }
+
+  /// سعر البند. مينفعش يقل عن سعر البيع المتسجل للصنف
+  Future<double?> _askPrice(String name, double min, {double? current}) async {
+    final c = TextEditingController(text: current == null || current == 0 ? '' : current.toStringAsFixed(current % 1 == 0 ? 0 : 2));
+    final p = await showDialog<double>(
+      context: context,
+      builder: (ctx) {
+        String? error;
+        return StatefulBuilder(
+          builder: (ctx, setD) => AlertDialog(
+            title: Text('سعر $name'),
+            content: TextField(
+              controller: c,
+              autofocus: true,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: 'السعر للعميل',
+                helperText: min > 0 ? 'أقل سعر ${money(min)}' : 'الصنف ده ملوش سعر بيع متسجل',
+                errorText: error,
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('رجوع')),
+              FilledButton(
+                onPressed: () {
+                  final v = double.tryParse(c.text.trim());
+                  if (v == null || v < 0) return setD(() => error = 'اكتب السعر');
+                  if (v < min) return setD(() => error = 'مينفعش أقل من ${money(min)}');
+                  Navigator.pop(ctx, v);
+                },
+                child: const Text('تمام'),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    return p;
+  }
+
+  Future<void> _editPrice(_Line l) async {
+    final p = await _askPrice(l.description, l.itemId == null ? 0 : l.minPrice, current: l.price);
+    if (p != null) setState(() => l.price = p);
   }
 
   Future<void> _addService() async {
-    final desc = TextEditingController(text: 'مصنعية');
+    final desc = TextEditingController();
     final price = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('بند خدمة'),
+        title: const Text('بند مش في العهدة'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: desc, decoration: const InputDecoration(labelText: 'الوصف (مصنعية / زيارة ...)')),
+          const Text('مصنعية أو زيارة، أو قطعة جبتها من برة ومش متسجلة في المخزن', style: TextStyle(color: Colors.grey, fontSize: 13)),
+          const SizedBox(height: 8),
+          TextField(controller: desc, autofocus: true, decoration: const InputDecoration(labelText: 'الوصف', hintText: 'مثلاً: مصنعية، أو رول سخان علوي')),
           const SizedBox(height: 10),
           TextField(controller: price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'السعر')),
         ]),
@@ -117,7 +174,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
             if (l.itemId != null) 'itemId': l.itemId,
             'description': l.description,
             'qty': l.qty,
-            if (l.itemId == null) 'unitPrice': l.price,
+            'unitPrice': l.price,
             'covered': l.covered,
           },
       ],
@@ -186,7 +243,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
             Row(children: [
               Expanded(child: OutlinedButton.icon(onPressed: () => _addItem(snap.data!), icon: const Icon(Icons.inventory_2), label: const Text('صنف من العهدة'))),
               const SizedBox(width: 8),
-              Expanded(child: OutlinedButton.icon(onPressed: _addService, icon: const Icon(Icons.handyman), label: const Text('بند خدمة'))),
+              Expanded(child: OutlinedButton.icon(onPressed: _addService, icon: const Icon(Icons.handyman), label: const Text('بند مش في العهدة'))),
             ]),
             const SizedBox(height: 12),
             for (final (i, l) in _lines.indexed) ...[
@@ -205,7 +262,16 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
                       Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text('${l.qty}', style: const TextStyle(fontSize: 18))),
                       IconButton.outlined(icon: const Icon(Icons.add), onPressed: l.available == null || l.qty < l.available! ? () => setState(() => l.qty++) : null),
                       const SizedBox(width: 8),
-                      Expanded(child: Text('× ${money(l.price)}', style: const TextStyle(color: Colors.grey))),
+                      Expanded(
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: TextButton.icon(
+                            onPressed: () => _editPrice(l),
+                            icon: const Icon(Icons.edit, size: 14),
+                            label: Text('× ${money(l.price)}'),
+                          ),
+                        ),
+                      ),
                       Text(money(l.total), style: const TextStyle(fontWeight: FontWeight.bold)),
                     ]),
                     if (_covered)

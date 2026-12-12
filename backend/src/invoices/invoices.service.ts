@@ -47,6 +47,23 @@ async function nextInvoiceNumber(tx: Prisma.TransactionClient): Promise<number> 
 
 const money = (d: Prisma.Decimal | number) => `${Number(d).toLocaleString('en-US', { maximumFractionDigits: 2 })} ج.م`;
 
+/**
+ * سعر بند صنف: المدير يكتب أي سعر. غيره (الفني ومدير الفنيين) يقدر يزوّد بس:
+ * لو للصنف سعر بيع مينفعش يكتب أقل منه، ولو ملوش سعر لازم يكتب السعر.
+ */
+function itemLinePrice(isAdmin: boolean, item: { name: string; price: Prisma.Decimal }, unitPrice?: number) {
+  if (isAdmin) return unitPrice !== undefined ? unitPrice : item.price;
+  const min = new Prisma.Decimal(item.price);
+  if (unitPrice === undefined) {
+    if (min.lte(0)) throw new BadRequestException(`اكتب سعر "${item.name}"، مفيش له سعر بيع متسجل`);
+    return min;
+  }
+  if (min.gt(0) && new Prisma.Decimal(unitPrice).lt(min)) {
+    throw new BadRequestException(`سعر "${item.name}" مينفعش يقل عن ${min.toFixed(2)} ج.م`);
+  }
+  return unitPrice;
+}
+
 @Injectable()
 export class InvoicesService {
   constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
@@ -153,7 +170,7 @@ export class InvoicesService {
       if (l.itemId) {
         const item = items.get(l.itemId);
         if (!item) throw new BadRequestException('صنف غير موجود');
-        const unitPrice = isAdmin && l.unitPrice !== undefined ? l.unitPrice : item.price;
+        const unitPrice = itemLinePrice(isAdmin, item, l.unitPrice);
         return { itemId: item.id, description: l.description?.trim() || item.name, qty: l.qty, unitPrice, unitCost: item.cost, covered, itemName: item.name };
       }
       if (!l.description?.trim()) throw new BadRequestException('وصف بند الخدمة مطلوب');
@@ -265,7 +282,7 @@ export class InvoicesService {
       if (l.itemId) {
         const item = items.get(l.itemId);
         if (!item) throw new BadRequestException('صنف غير موجود');
-        const unitPrice = l.unitPrice !== undefined ? l.unitPrice : item.price;
+        const unitPrice = itemLinePrice(user.role === Role.ADMIN, item, l.unitPrice);
         return { itemId: item.id, description: l.description?.trim() || item.name, qty: l.qty, unitPrice, unitCost: item.cost, covered, itemName: item.name };
       }
       if (!l.description?.trim()) throw new BadRequestException('وصف بند الخدمة مطلوب');

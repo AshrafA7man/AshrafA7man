@@ -1,7 +1,8 @@
 import { Transform, Type } from 'class-transformer';
 import {
-  ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength,
+  ArrayMaxSize, IsArray, IsBoolean, IsDateString, IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested,
 } from 'class-validator';
+import { QuickCustomerDto, QuickMachineDto } from '../tickets/tickets.dto';
 import { DepositStatus, PaymentMethod, WorkshopStatus } from '@prisma/client';
 
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
@@ -41,7 +42,11 @@ export class RequestWorkshopDto {
 
 /** المدير بيسجل ماكينة استلمها في مكان الصيانة على طول (أو بيعمل طلب نيابة عن العميل) */
 export class AdminWorkshopDto extends RequestWorkshopDto {
-  @Type(() => Number) @IsInt({ message: 'اختار العميل' }) customerId!: number;
+  /** ماكينة موجودة، أو newMachine (مع عميل موجود أو newCustomer) */
+  @IsOptional() @Type(() => Number) @IsInt({ message: 'اختار الماكينة' }) declare machineId: number;
+  @IsOptional() @Type(() => Number) @IsInt({ message: 'اختار العميل' }) customerId?: number;
+  @IsOptional() @ValidateNested() @Type(() => QuickCustomerDto) newCustomer?: QuickCustomerDto;
+  @IsOptional() @ValidateNested() @Type(() => QuickMachineDto) newMachine?: QuickMachineDto;
   /** RECEIVED = الماكينة اتسلمت دلوقتي، ACCEPTED = مستنيين العميل يجيبها */
   @IsOptional() @IsIn(['ACCEPTED', 'RECEIVED']) status?: 'ACCEPTED' | 'RECEIVED';
   @IsOptional() @Transform(trim) @IsString() accessories?: string;

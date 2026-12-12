@@ -1,4 +1,5 @@
 import { isSupervisor, supervisorLocation, teamMember } from '../common/team';
+import { createQuick, prepareQuick } from '../common/quick-customer';
 import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
@@ -195,18 +196,31 @@ export class WorkshopService {
 
   /** المدير بيسجّل ماكينة استلمها (أو هيستلمها) على طول من غير طلب من العميل */
   async adminCreate(user: AuthUser, dto: AdminWorkshopDto) {
-    const machine = await this.prisma.machine.findUnique({ where: { id: dto.machineId } });
-    if (!machine || machine.customerId !== dto.customerId) throw new BadRequestException('الماكينة مش بتاعة العميل ده');
+    // ماكينة جديدة (ومعاها ممكن عميل جديد) بتتسجل مع الطلب في نفس العملية
+    const quick = dto.newMachine ? { customerId: dto.customerId, newCustomer: dto.newCustomer, newMachine: dto.newMachine } : null;
+    const prep = quick ? await prepareQuick(this.prisma, quick) : null;
+    let existing: { id: number; customerId: number } | null = null;
+    if (!quick) {
+      if (!dto.machineId) throw new BadRequestException('اختار الماكينة أو سجّل ماكينة جديدة');
+      existing = await this.prisma.machine.findUnique({ where: { id: dto.machineId } });
+      if (!existing || existing.customerId !== dto.customerId) throw new BadRequestException('الماكينة مش بتاعة العميل ده');
+    }
     if (isSupervisor(user)) await this.assertMyLocation(user, dto.locationId);
     const loc = await this.activeLocation(dto.locationId);
     if (dto.technicianId) await this.checkAssignee(user, dto.technicianId);
-    const open = await this.prisma.workshopOrder.findFirst({ where: { machineId: machine.id, status: { in: OPEN } } });
-    if (open) throw new ConflictException(`فيه طلب صيانة داخلية مفتوح على الماكينة دي (#${open.id})`);
+    if (existing) {
+      const open = await this.prisma.workshopOrder.findFirst({ where: { machineId: existing.id, status: { in: OPEN } } });
+      if (open) throw new ConflictException(`فيه طلب صيانة داخلية مفتوح على الماكينة دي (#${open.id})`);
+    }
     const status = dto.status ?? WorkshopStatus.RECEIVED;
     const now = new Date();
-    const order = await this.prisma.workshopOrder.create({
+    const { order, machine, customerId } = await this.prisma.$transaction(async (tx) => {
+      const created = quick ? await createQuick(tx, quick, prep!) : null;
+      const machine = created ? created.machine : await tx.machine.findUniqueOrThrow({ where: { id: existing!.id } });
+      const customerId = created ? created.customerId : existing!.customerId;
+      const order = await tx.workshopOrder.create({
       data: {
-        status, customerId: dto.customerId, machineId: machine.id, locationId: loc.id, createdById: user.id,
+        status, customerId, machineId: machine.id, locationId: loc.id, createdById: user.id,
         description: dto.description, images: dto.images ?? [], accessories: dto.accessories || null,
         technicianId: dto.technicianId ?? null, estimatedCost: dto.estimatedCost ?? null,
         dropOffAt: dto.dropOffAt ? new Date(dto.dropOffAt) : null,
@@ -218,8 +232,11 @@ export class WorkshopService {
           },
         },
       },
+      });
+      return { order, machine, customerId };
     });
-    await this.notifications.notifyUsers([dto.customerId], {
+    // العميل الجديد لسه ملوش تطبيق، فمفيش داعي لإشعار
+    if (!dto.newCustomer) await this.notifications.notifyUsers([customerId], {
       title: status === WorkshopStatus.RECEIVED ? `استلمنا ماكينتك - طلب #${order.id}` : `طلب صيانة داخلية #${order.id}`,
       body: status === WorkshopStatus.RECEIVED
         ? `${machineName(machine)} اتسلمت في ${loc.name}. هنبلغك أول ما تجهز`
@@ -227,7 +244,8 @@ export class WorkshopService {
       data: { type: 'workshop', id: String(order.id) },
     });
     if (dto.technicianId) await this.notifyTechnician(dto.technicianId, order.id, machineName(machine), loc.name);
-    return this.get(user, order.id);
+    const full = await this.get(user, order.id);
+    return prep?.password ? { ...full, newCustomer: { phone: prep.phone, password: prep.password } } : full;
   }
 
   async update(user: AuthUser, id: number, dto: UpdateWorkshopDto) {

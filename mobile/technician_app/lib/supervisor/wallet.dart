@@ -142,15 +142,14 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
     if (!_isNew && _item == null) return showMsg(context, 'اختار القطعة', error: true);
     if (_isNew && _name.text.trim().length < 2) return showMsg(context, 'اكتب اسم القطعة', error: true);
     final price = parseAmount(_price.text);
-    if (_isNew && price == null) return showMsg(context, 'اكتب سعر البيع للعميل', error: true);
-    if (cost == null) return showMsg(context, 'اكتب سعر الشراء', error: true);
-    if (_fromCash && cost * _qty > widget.balance) return showMsg(context, 'النقدية اللي معاك (${money(widget.balance)}) أقل من التمن', error: true);
+    if (_fromCash && cost == null) return showMsg(context, 'اكتب سعر الشراء عشان يتخصم من النقدية', error: true);
+    if (_fromCash && cost! * _qty > widget.balance) return showMsg(context, 'النقدية اللي معاك (${money(widget.balance)}) أقل من التمن', error: true);
     setState(() => _busy = true);
     final ok = await runAction(
       context,
       () => Api.instance.post('/custody/purchase', {
-        if (_isNew) ...{'name': _name.text.trim(), 'unit': _unit.text.trim(), 'price': price} else 'itemId': _item!['id'],
-        'cost': cost,
+        if (_isNew) ...{'name': _name.text.trim(), 'unit': _unit.text.trim(), 'price': ?price} else 'itemId': _item!['id'],
+        'cost': ?cost,
         'qty': _qty,
         'paidFromCash': _fromCash,
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
@@ -178,7 +177,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم القطعة *', hintText: 'مثلاً: سير درفيل ريكو 2014')),
             const SizedBox(height: 10),
             Row(children: [
-              Expanded(child: TextField(controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر البيع للعميل *', suffixText: 'ج.م'))),
+              Expanded(child: TextField(controller: _price, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر البيع (اختياري)', suffixText: 'ج.م', helperText: 'لو اتحدد الفني ميبيعش بأقل منه', helperMaxLines: 2))),
               const SizedBox(width: 10),
               SizedBox(width: 100, child: TextField(controller: _unit, decoration: const InputDecoration(labelText: 'الوحدة'))),
             ]),
@@ -191,12 +190,12 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
               initialValue: _item?.intOf('id'),
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'القطعة *'),
-              items: [for (final i in _catalog) DropdownMenuItem(value: i.intOf('id'), child: Text('${i.str('name')} · ${money(i['price'])}', overflow: TextOverflow.ellipsis))],
+              items: [for (final i in _catalog) DropdownMenuItem(value: i.intOf('id'), child: Text(num.tryParse('${i['price']}') == 0 ? i.str('name') : '${i.str('name')} · ${money(i['price'])}', overflow: TextOverflow.ellipsis))],
               onChanged: (v) => setState(() => _item = _catalog.firstWhere((i) => i.intOf('id') == v)),
             ),
           const SizedBox(height: 14),
           Row(children: [
-            Expanded(child: TextField(controller: _cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'سعر الشراء للقطعة *', suffixText: 'ج.م'))),
+            Expanded(child: TextField(controller: _cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: _fromCash ? 'سعر الشراء للقطعة *' : 'سعر الشراء (اختياري)', suffixText: 'ج.م'))),
             const SizedBox(width: 10),
             IconButton(onPressed: _qty > 1 ? () => setState(() => _qty--) : null, icon: const Icon(Icons.remove_circle_outline)),
             Text('$_qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),

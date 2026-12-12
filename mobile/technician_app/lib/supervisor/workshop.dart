@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../workshop.dart';
 import 'common.dart';
+import 'new_customer.dart';
 
 const _open = ['REQUESTED', 'ACCEPTED', 'RECEIVED', 'IN_REPAIR', 'READY'];
 
@@ -237,11 +238,19 @@ class _ReceiveMachineScreenState extends State<ReceiveMachineScreen> {
   final _search = TextEditingController();
   final _desc = TextEditingController();
   final _acc = TextEditingController();
+  final _form = NewCustomerForm();
+  bool _newCustomer = false;
   List<Json>? _results;
   Json? _machine;
   Json? _tech;
   String? _image;
   bool _busy = false;
+
+  @override
+  void dispose() {
+    _form.dispose();
+    super.dispose();
+  }
 
   Future<void> _lookup() async {
     final q = _search.text.trim();
@@ -264,12 +273,16 @@ class _ReceiveMachineScreenState extends State<ReceiveMachineScreen> {
   Future<void> _save() async {
     if (_desc.text.trim().length < 2) return showMsg(context, 'اكتب المشكلة', error: true);
     final loc = Session.instance.user?.obj('location');
-    final m = _machine!;
+    final m = _machine;
+    if (_newCustomer) {
+      final err = _form.validate();
+      if (err != null) return showMsg(context, err, error: true);
+    }
     setState(() => _busy = true);
     try {
       final o = await Api.instance.post('/workshop/admin', {
-        'customerId': m['customerId'],
-        'machineId': m['id'],
+        if (_newCustomer) ...{'newCustomer': _form.customerJson(), 'newMachine': _form.machineJson()}
+        else ...{'customerId': m!['customerId'], 'machineId': m['id']},
         'locationId': loc!['id'],
         'status': 'RECEIVED',
         'description': _desc.text.trim(),
@@ -277,8 +290,9 @@ class _ReceiveMachineScreenState extends State<ReceiveMachineScreen> {
         if (_tech != null) 'technicianId': _tech!['id'],
         if (_image != null) 'images': [_image],
       }) as Json;
+      if (mounted) await showNewCustomerLogin(context, o.obj('newCustomer'));
       if (mounted) {
-        showMsg(context, 'تم الاستلام وإبلاغ العميل');
+        showMsg(context, _newCustomer ? 'تم تسجيل العميل واستلام الماكينة' : 'تم الاستلام وإبلاغ العميل');
         Navigator.pop(context, o.intOf('id'));
       }
     } on ApiException catch (e) {
@@ -294,58 +308,76 @@ class _ReceiveMachineScreenState extends State<ReceiveMachineScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('استلام ماكينة')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        Row(children: [
-          Expanded(
-            child: TextField(
-              controller: _search,
-              textDirection: TextDirection.ltr,
-              onSubmitted: (_) => _lookup(),
-              decoration: const InputDecoration(labelText: 'رقم الشاسيه أو تليفون / اسم العميل'),
-            ),
-          ),
-          const SizedBox(width: 8),
-          FilledButton(onPressed: _busy ? null : _lookup, child: const Text('بحث')),
-        ]),
-        if (m == null && (_results?.length ?? 0) > 1)
-          for (final r in _results!)
-            Card(
-              child: ListTile(
-                leading: MachineKindIcon(r['kind'] as String?, size: 26),
-                title: Text('${r.str('brand')} ${r.str('model')}'.trim()),
-                subtitle: Text([r.obj('customer')?.str('name') ?? '', if (r.str('serialNumber').isNotEmpty) r.str('serialNumber')].join(' · ')),
-                onTap: () => setState(() => _machine = r),
+        SegmentedButton<bool>(
+          segments: const [
+            ButtonSegment(value: false, label: Text('عميل مسجّل'), icon: Icon(Icons.search)),
+            ButtonSegment(value: true, label: Text('عميل جديد'), icon: Icon(Icons.person_add_alt)),
+          ],
+          selected: {_newCustomer},
+          onSelectionChanged: (v) => setState(() => _newCustomer = v.first),
+        ),
+        const SizedBox(height: 16),
+        if (_newCustomer) ...[
+          NewCustomerFields(form: _form),
+          ..._details(),
+        ] else ...[
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _search,
+                textDirection: TextDirection.ltr,
+                onSubmitted: (_) => _lookup(),
+                decoration: const InputDecoration(labelText: 'رقم الشاسيه أو تليفون / اسم العميل'),
               ),
             ),
-        if (m != null) ...[
-          const SizedBox(height: 12),
-          SectionCard(children: [
-            InfoRow('الماكينة', '${m.str('brand')} ${m.str('model')}'.trim()),
-            if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
-            InfoRow('العميل', m.obj('customer')?.str('name') ?? ''),
-            if ((_results?.length ?? 0) > 1) TextButton(onPressed: () => setState(() => _machine = null), child: const Text('اختار ماكينة تانية')),
+            const SizedBox(width: 8),
+            FilledButton(onPressed: _busy ? null : _lookup, child: const Text('بحث')),
           ]),
-          const SizedBox(height: 14),
-          TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'المشكلة *')),
-          const SizedBox(height: 10),
-          TextField(controller: _acc, decoration: const InputDecoration(labelText: 'اتسلم معاها (اختياري)', hintText: 'كابل، درج، خرطوشة...')),
-          const SizedBox(height: 10),
-          ImagePickField(label: 'صورة الماكينة', value: _image, onChanged: (v) => setState(() => _image = v)),
-          const SizedBox(height: 10),
-          Card(
-            child: ListTile(
-              leading: const Icon(Icons.engineering),
-              title: Text(_tech?.str('name') ?? 'الفني اللي هيصلّح (اختياري)'),
-              trailing: _tech == null ? const Icon(Icons.chevron_left) : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _tech = null)),
-              onTap: () async {
-                final t = await pickTechnician(context);
-                if (t != null) setState(() => _tech = t);
-              },
-            ),
-          ),
-          const SizedBox(height: 20),
-          FilledButton(onPressed: _busy ? null : _save, child: const Text('تسجيل الاستلام')),
+          if (m == null && (_results?.length ?? 0) > 1)
+            for (final r in _results!)
+              Card(
+                child: ListTile(
+                  leading: MachineKindIcon(r['kind'] as String?, size: 26),
+                  title: Text('${r.str('brand')} ${r.str('model')}'.trim()),
+                  subtitle: Text([r.obj('customer')?.str('name') ?? '', if (r.str('serialNumber').isNotEmpty) r.str('serialNumber')].join(' · ')),
+                  onTap: () => setState(() => _machine = r),
+                ),
+              ),
+          if (m != null) ...[
+            const SizedBox(height: 12),
+            SectionCard(children: [
+              InfoRow('الماكينة', '${m.str('brand')} ${m.str('model')}'.trim()),
+              if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
+              InfoRow('العميل', m.obj('customer')?.str('name') ?? ''),
+              if ((_results?.length ?? 0) > 1) TextButton(onPressed: () => setState(() => _machine = null), child: const Text('اختار ماكينة تانية')),
+            ]),
+            ..._details(),
+          ],
         ],
       ]),
     );
   }
+
+  List<Widget> _details() => [
+      const SizedBox(height: 14),
+      TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'المشكلة *')),
+      const SizedBox(height: 10),
+      TextField(controller: _acc, decoration: const InputDecoration(labelText: 'اتسلم معاها (اختياري)', hintText: 'كابل، درج، خرطوشة...')),
+      const SizedBox(height: 10),
+      ImagePickField(label: 'صورة الماكينة', value: _image, onChanged: (v) => setState(() => _image = v)),
+      const SizedBox(height: 10),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.engineering),
+          title: Text(_tech?.str('name') ?? 'الفني اللي هيصلّح (اختياري)'),
+          trailing: _tech == null ? const Icon(Icons.chevron_left) : IconButton(icon: const Icon(Icons.close), onPressed: () => setState(() => _tech = null)),
+          onTap: () async {
+            final t = await pickTechnician(context);
+            if (t != null) setState(() => _tech = t);
+          },
+        ),
+      ),
+      const SizedBox(height: 20),
+      FilledButton(onPressed: _busy ? null : _save, child: const Text('تسجيل الاستلام')),
+      ];
 }

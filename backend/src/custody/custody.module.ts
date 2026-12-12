@@ -31,8 +31,8 @@ class PurchaseDto {
   @IsOptional() @IsString() @MaxLength(20) unit?: string;
   /** سعر البيع للعميل (للصنف الجديد) */
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر البيع لازم يكون صفر أو أكتر' }) price?: number;
-  /** سعر الشراء للقطعة الواحدة */
-  @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر الشراء لازم يكون صفر أو أكتر' }) cost!: number;
+  /** سعر الشراء للقطعة الواحدة (اختياري، مطلوب بس لو اتدفعت من النقدية) */
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر الشراء لازم يكون صفر أو أكتر' }) cost?: number;
   @Type(() => Number) @IsInt() @Min(1, { message: 'الكمية لازم تكون 1 على الأقل' }) qty!: number;
   @IsOptional() @IsString() @MaxLength(500) note?: string;
   /** اتدفعت من النقدية اللي مع مدير الفنيين: بتتسجل مصروف */
@@ -124,8 +124,9 @@ export class CustodyService {
   /** مدير الفنيين اشترى قطعة (ممكن تكون مش متسجلة في المخزن) وضافها لعهدته */
   async purchase(user: AuthUser, dto: PurchaseDto) {
     if (!dto.itemId && !dto.name?.trim()) throw new BadRequestException('اختار القطعة أو اكتب اسمها');
-    if (!dto.itemId && dto.price === undefined) throw new BadRequestException('اكتب سعر البيع للعميل');
-    const total = new Prisma.Decimal(dto.cost).mul(dto.qty);
+    if (dto.paidFromCash && !dto.cost) throw new BadRequestException('اكتب سعر الشراء عشان يتخصم من النقدية');
+    const cost = dto.cost ?? 0;
+    const total = new Prisma.Decimal(cost).mul(dto.qty);
     const result = await this.prisma.$transaction(async (tx) => {
       let item;
       if (dto.itemId) {
@@ -135,7 +136,7 @@ export class CustodyService {
         const name = dto.name!.trim();
         item = await tx.item.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
         if (item) throw new BadRequestException(`القطعة "${item.name}" متسجلة بالفعل، اختارها من القايمة`);
-        item = await tx.item.create({ data: { name, unit: dto.unit?.trim() || 'قطعة', kind: ItemKind.PART, price: dto.price!, cost: dto.cost } });
+        item = await tx.item.create({ data: { name, unit: dto.unit?.trim() || 'قطعة', kind: ItemKind.PART, price: dto.price ?? 0, cost } });
       }
       if (dto.paidFromCash && total.greaterThan(0)) {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
@@ -148,13 +149,13 @@ export class CustodyService {
       }
       await incrementCustody(tx, user.id, item.id, dto.qty);
       await tx.custodyMovement.create({
-        data: { technicianId: user.id, itemId: item.id, type: CustodyMovementType.PURCHASE, qty: dto.qty, createdById: user.id, note: [`سعر الشراء ${dto.cost} ج.م`, dto.note].filter(Boolean).join(' - ') },
+        data: { technicianId: user.id, itemId: item.id, type: CustodyMovementType.PURCHASE, qty: dto.qty, createdById: user.id, note: [dto.cost ? `سعر الشراء ${dto.cost} ج.م` : null, dto.note].filter(Boolean).join(' - ') },
       });
       return { item, isNew: !dto.itemId };
     });
     await this.notifications.notifyAdmins({
       title: result.isNew ? `${user.name} ضاف قطعة جديدة مش متسجلة` : `${user.name} اشترى قطع غيار`,
-      body: `${result.item.name} × ${dto.qty} (${total.toFixed(2)} ج.م)${dto.paidFromCash ? ' من النقدية اللي معاه' : ''}`,
+      body: `${result.item.name} × ${dto.qty}${total.gt(0) ? ` (${total.toFixed(2)} ج.م)` : ''}${dto.paidFromCash ? ' من النقدية اللي معاه' : ''}`,
       data: { type: 'technician', id: String(user.id) },
     });
     return this.balances(user.id);

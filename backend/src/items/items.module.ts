@@ -13,7 +13,8 @@ class CreateItemDto {
   @IsOptional() @IsString() sku?: string;
   @IsOptional() @IsEnum(ItemKind) kind?: ItemKind;
   @IsOptional() @IsString() unit?: string;
-  @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر البيع لازم يكون صفر أو أكتر' }) price!: number;
+  /** اختياري: لو اتحدد، الفني ميقدرش يبيع بأقل منه */
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر البيع لازم يكون صفر أو أكتر' }) price?: number;
   @IsOptional() @Type(() => Number) @IsNumber() @Min(0, { message: 'سعر التكلفة لازم يكون صفر أو أكتر' }) cost?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(0) warehouseQty?: number;
 }
@@ -70,7 +71,7 @@ export class ItemsService {
     if (dto.sku && (await this.prisma.item.findUnique({ where: { sku: dto.sku } }))) {
       throw new ConflictException('كود الصنف مستخدم بالفعل');
     }
-    return this.prisma.item.create({ data: { ...dto, name: dto.name.trim() } });
+    return this.prisma.item.create({ data: { ...dto, price: dto.price ?? 0, name: dto.name.trim() } });
   }
 
   async update(id: number, dto: UpdateItemDto) {

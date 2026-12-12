@@ -218,9 +218,12 @@ describe('دورة العمل الكاملة', () => {
 
   it('فاتورة الفني تخصم من العهدة، والتحصيل مش قبل موافقة العميل', async () => {
     const lines = [
-      { itemId, qty: 2, unitPrice: 1, covered: true }, // الفني ميقدرش يغيّر السعر أو يخليها مجانية على ماكينة ملك
+      { itemId, qty: 2, covered: true }, // الفني ميقدرش يخليها مجانية على ماكينة ملك
       { description: 'مصنعية', qty: 1, unitPrice: 200 },
     ];
+    // ولا يكتب سعر أقل من سعر البيع
+    await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId, lines: [{ ...lines[0], unitPrice: 1 }, lines[1]] }).expect(400);
     await http.post('/api/invoices/service').set(auth(techToken))
       .send({ ticketId, lines, discount: 50, collectNow: true }).expect(400);
     const first = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId, lines, discount: 50 }).expect(201);
@@ -1110,6 +1113,52 @@ describe('دورة العمل الكاملة', () => {
     expect(sent.recipients).toBe(1);
     expect(await prisma.notification.findFirst({ where: { userId: t2.id, title: 'اجتماع' } })).toBeTruthy();
     expect(await prisma.notification.findFirst({ where: { userId: techId, title: 'اجتماع' } })).toBeNull();
+  });
+
+  it('مدير الفنيين يستلم ماكينة لعميل جديد، والأسعار: الشراء اختياري والفني ميبيعش بأقل من سعر البيع', async () => {
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    const t2Tok = await login('tech2@test.com');
+    const sup = (await prisma.user.findUnique({ where: { email: 'sup1@test.com' } }))!;
+    const t2 = (await prisma.user.findUnique({ where: { email: 'tech2@test.com' } }))!;
+
+    // استلام في الورشة مع عميل وماكينة جداد
+    const model = (await prisma.machineModel.findFirst())!;
+    const wo = (await http.post('/api/workshop/admin').set(auth(supTok)).send({
+      locationId: sup.locationId, status: 'RECEIVED', description: 'مش بتطبع',
+      newCustomer: { name: 'عميل الورشة', phone: '01233333399' }, newMachine: { model: model.model, brand: model.brand, catalogId: model.id, kind: model.kind },
+    }).expect(201)).body;
+    expect(wo.status).toBe('RECEIVED');
+    expect(wo.newCustomer.password).toMatch(/^\d{8}$/);
+    const cust = (await prisma.user.findUnique({ where: { phone: '01233333399' } }))!;
+    expect(cust.role).toBe('CUSTOMER');
+    expect((await prisma.machine.findFirst({ where: { customerId: cust.id } }))!.catalogId).toBe(model.id);
+    // نفس التليفون تاني مرفوض، ومن غير ماكينة مرفوض
+    await http.post('/api/workshop/admin').set(auth(supTok)).send({
+      locationId: sup.locationId, description: 'x y', newCustomer: { name: 'تاني', phone: '01233333399' }, newMachine: { model: 'X' },
+    }).expect(409);
+    await http.post('/api/workshop/admin').set(auth(supTok)).send({ locationId: sup.locationId, description: 'x y' }).expect(400);
+
+    // صنف من غير سعر بيع ولا شراء
+    const free = (await http.post('/api/items').set(auth(adminToken)).send({ name: 'رول سخان علوي', kind: 'PART' }).expect(201)).body;
+    expect(Number(free.price)).toBe(0);
+    // مدير الفنيين يشتري قطعة من غير سعر شراء، بس لو هتتخصم من النقدية لازم السعر
+    await http.post('/api/custody/purchase').set(auth(supTok)).send({ itemId: free.id, qty: 2, paidFromCash: true }).expect(400);
+    await http.post('/api/custody/purchase').set(auth(supTok)).send({ itemId: free.id, qty: 2 }).expect(201);
+    await http.post('/api/custody/give').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: free.id, qty: 2 }] }).expect(201);
+
+    const tk = (await http.post('/api/tickets/quick').set(auth(supTok)).send({
+      customerId: cust.id, newMachine: { model: 'MP 2014' }, description: 'رول السخان', technicianId: t2.id,
+    }).expect(201)).body;
+    const line = (unitPrice?: number) => ({ ticketId: tk.ticketId, lines: [{ itemId: free.id, qty: 1, ...(unitPrice !== undefined ? { unitPrice } : {}) }] });
+    // ملوش سعر بيع: الفني لازم يكتب السعر
+    await http.post('/api/invoices/service').set(auth(t2Tok)).send(line()).expect(400);
+    // الإدارة حطت سعر بيع: الفني ميقدرش يكتب أقل منه، ويقدر يزوّد
+    await http.patch(`/api/items/${free.id}`).set(auth(adminToken)).send({ price: 200 }).expect(200);
+    const low = await http.post('/api/invoices/service').set(auth(t2Tok)).send(line(150)).expect(400);
+    expect(low.body.message).toContain('200');
+    const inv = (await http.post('/api/invoices/service').set(auth(t2Tok)).send(line(250)).expect(201)).body;
+    expect(Number(inv.lines[0].unitPrice)).toBe(250);
   });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
