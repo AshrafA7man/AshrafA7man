@@ -55,13 +55,14 @@ function PushStatusCard({ status }: { status?: PushStatus }) {
         {status.projectId && <div className="flex justify-between"><span className="text-ink-secondary">المشروع</span><span className="num" dir="ltr">{status.projectId}</span></div>}
         {status.initError && <div className="text-xs text-danger" dir="ltr">{status.initError}</div>}
         {row('فنيين مسجّلين للإشعارات', 'TECHNICIAN')}
+        {row('مديرين فنيين مسجّلين للإشعارات', 'SUPERVISOR')}
         {row('عملاء مسجّلين للإشعارات', 'CUSTOMER')}
       </div>
     </Card>
   );
 }
 
-type Picked = { id: number; name: string; role: 'TECHNICIAN' | 'CUSTOMER' };
+type Picked = { id: number; name: string; role: 'TECHNICIAN' | 'SUPERVISOR' | 'CUSTOMER' };
 
 export default function Broadcast() {
   const [audience, setAudience] = useState<Audience>('ALL_TECHNICIANS');
@@ -69,7 +70,7 @@ export default function Broadcast() {
   const [body, setBody] = useState('');
   const [picked, setPicked] = useState<Picked[]>([]);
   const [search, setSearch] = useState('');
-  const { data: techs } = useApi<User[]>('/technicians');
+  const { data: techs } = useApi<User[]>('/technicians', { role: 'all' });
   const { data: customers } = useApi<Paged<User>>(audience === 'SELECTED' && search.length >= 2 ? '/customers' : null, { search, pageSize: 8 });
   const { data: log } = useApi<any[]>('/notifications/broadcasts');
   const send = useAction((b: object) => api('/notifications/send', { body: b }));
@@ -112,8 +113,8 @@ export default function Broadcast() {
                 <input className="input" placeholder="ابحث باسم فني أو اسم / تليفون عميل" value={search} onChange={(e) => setSearch(e.target.value)} />
                 <div className="flex flex-wrap gap-1.5">
                   {techMatches.slice(0, 6).map((t) => (
-                    <button type="button" key={`t${t.id}`} onClick={() => add({ id: t.id, name: t.name, role: 'TECHNICIAN' })} className="rounded-full border border-hairline bg-white px-3 py-1 text-xs hover:border-primary">
-                      + {t.name} <span className="text-ink-mute">(فني)</span>
+                    <button type="button" key={`t${t.id}`} onClick={() => add({ id: t.id, name: t.name, role: t.role === 'SUPERVISOR' ? 'SUPERVISOR' : 'TECHNICIAN' })} className="rounded-full border border-hairline bg-white px-3 py-1 text-xs hover:border-primary">
+                      + {t.name} <span className="text-ink-mute">({t.role === 'SUPERVISOR' ? 'مدير فنيين' : 'فني'})</span>
                     </button>
                   ))}
                   {customers?.items.map((c) => (

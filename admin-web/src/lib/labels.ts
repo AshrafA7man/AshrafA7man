@@ -34,7 +34,7 @@ export const invoiceStatusTone: Record<InvoiceStatus, Tone> = { UNPAID: 'amber',
 export const ownershipTone: Record<Ownership, Tone> = { OWNED: 'gray', WARRANTY: 'blue' };
 
 export const audienceLabel: Record<Audience, string> = {
-  ALL_TECHNICIANS: 'كل الفنيين', ALL_CUSTOMERS: 'كل العملاء', EVERYONE: 'الفنيين والعملاء', SELECTED: 'أشخاص محددين',
+  ALL_TECHNICIANS: 'كل الفنيين ومديرينهم', ALL_CUSTOMERS: 'كل العملاء', EVERYONE: 'الفنيين والعملاء', SELECTED: 'أشخاص محددين',
 };
 
 export const paymentMethodLabel: Record<string, string> = {
