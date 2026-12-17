@@ -1160,6 +1160,42 @@ describe('دورة العمل الكاملة', () => {
     const inv = (await http.post('/api/invoices/service').set(auth(t2Tok)).send(line(250)).expect(201)).body;
     expect(Number(inv.lines[0].unitPrice)).toBe(250);
   });
+
+  it('الإدارة تحوّل بلاغ لمدير فنيين معيّن: يظهر عنده هو بس ويوزّعه على فريقه', async () => {
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    const sup3Tok = await login('sup3@test.com');
+    const sup = (await prisma.user.findUnique({ where: { email: 'sup1@test.com' } }))!;
+    const sup3 = (await prisma.user.findUnique({ where: { email: 'sup3@test.com' } }))!;
+    const t2 = (await prisma.user.findUnique({ where: { email: 'tech2@test.com' } }))!;
+    const cust = (await prisma.user.findUnique({ where: { phone: '01233333399' } }))!;
+    const tk = (await http.post('/api/tickets/quick').set(auth(adminToken)).send({
+      customerId: cust.id, newMachine: { model: 'MP 2554' }, description: 'بلاغ للتحويل',
+    }).expect(201)).body.ticketId;
+    const sees = async (tok: string) => (await http.get('/api/tickets').query({ pageSize: 100, search: 'بلاغ للتحويل' }).set(auth(tok)).expect(200)).body.items.some((x: any) => x.id === tk);
+    // قبل التحويل: كل المديرين شايفينه
+    expect(await sees(supTok)).toBe(true);
+    expect(await sees(sup3Tok)).toBe(true);
+    await http.post(`/api/tickets/${tk}/route`).set(auth(supTok)).send({ supervisorId: sup.id }).expect(403);
+    await http.post(`/api/tickets/${tk}/route`).set(auth(adminToken)).send({ supervisorId: t2.id }).expect(400);
+    const routed = (await http.post(`/api/tickets/${tk}/route`).set(auth(adminToken)).send({ supervisorId: sup.id }).expect(201)).body;
+    expect(routed.supervisor).toMatchObject({ id: sup.id });
+    expect(await prisma.notification.findFirst({ where: { userId: sup.id, title: { contains: `#${tk}` } } })).toBeTruthy();
+    // بعد التحويل: المدير التاني ميشوفهوش ولا يقدر يعيّن
+    expect(await sees(supTok)).toBe(true);
+    expect(await sees(sup3Tok)).toBe(false);
+    await http.get(`/api/tickets/${tk}`).set(auth(sup3Tok)).expect(403);
+    await http.post(`/api/tickets/${tk}/assign`).set(auth(supTok)).send({ technicianId: t2.id }).expect(201);
+    // تحويل لمدير تاني بيوصّل له، وإلغاء التحويل يرجّعه للكل
+    await http.post(`/api/tickets/${tk}/route`).set(auth(adminToken)).send({ supervisorId: sup3.id }).expect(201);
+    expect(await sees(sup3Tok)).toBe(true);
+    expect(await sees(supTok)).toBe(false);
+    await http.post(`/api/tickets/${tk}/route`).set(auth(adminToken)).send({ supervisorId: null }).expect(201);
+    expect(await sees(supTok)).toBe(true);
+    // المدير لما يفتح بلاغ بيبقى تبعه
+    const own = (await http.post('/api/tickets/quick').set(auth(supTok)).send({ customerId: cust.id, newMachine: { model: 'X1' }, description: 'بلاغ المدير' }).expect(201)).body.ticketId;
+    expect((await prisma.ticket.findUnique({ where: { id: own } }))!.supervisorId).toBe(sup.id);
+  });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

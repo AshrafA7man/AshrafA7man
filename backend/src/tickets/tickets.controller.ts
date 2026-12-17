@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
-import { AssignDto, CreateTicketDto, QuickTicketDto, NoteDto, ReasonDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
+import { AssignDto, CreateTicketDto, QuickTicketDto, NoteDto, ReasonDto, RouteDto, TicketQuery, UpdateTicketDto } from './tickets.dto';
 import { TicketsService } from './tickets.service';
 
 @Controller('tickets')
@@ -17,6 +17,11 @@ export class TicketsController {
   @Roles(Role.ADMIN) @Patch(':id')
   update(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateTicketDto) {
     return this.tickets.update(u, id, dto);
+  }
+
+  @Roles(Role.ADMIN) @Post(':id/route')
+  route(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: RouteDto) {
+    return this.tickets.route(u, id, dto.supervisorId ?? null);
   }
 
   @Roles(Role.ADMIN, Role.SUPERVISOR) @Post(':id/assign')

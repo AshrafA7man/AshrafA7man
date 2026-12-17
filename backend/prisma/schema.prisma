@@ -144,6 +144,7 @@ model User {
   customerTickets    Ticket[]          @relation("CustomerTickets")
   technicianTickets  Ticket[]          @relation("TechnicianTickets")
   createdTickets     Ticket[]          @relation("CreatedTickets")
+  supervisedTickets  Ticket[]          @relation("SupervisorTickets")
   ticketEvents       TicketEvent[]
   meterReadings      MeterReading[]
   custodyBalances    CustodyBalance[]
@@ -244,6 +245,9 @@ model Ticket {
   createdBy    User         @relation("CreatedTickets", fields: [createdById], references: [id])
   technicianId Int?
   technician   User?        @relation("TechnicianTickets", fields: [technicianId], references: [id])
+  /// مدير الفنيين المسئول عن البلاغ: بيشوفه هو بس من المديرين (الإدارة حوّلته له، أو هو فتحه أو وزّعه)
+  supervisorId Int?
+  supervisor   User?        @relation("SupervisorTickets", fields: [supervisorId], references: [id], onDelete: SetNull)
   description  String
   images       String[]     @default([])
   testSheetUrl String?
@@ -261,6 +265,7 @@ model Ticket {
 
   @@index([status])
   @@index([technicianId, status])
+  @@index([supervisorId])
   @@index([customerId])
 }
 

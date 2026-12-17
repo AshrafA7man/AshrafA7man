@@ -33,6 +33,11 @@ export class CreateTicketDto {
   technicianId?: number;
 }
 
+export class RouteDto {
+  /** null = إلغاء التحويل */
+  @IsOptional() @Type(() => Number) @IsInt() supervisorId?: number | null;
+}
+
 export class AssignDto {
   @Type(() => Number) @IsInt()
   technicianId!: number;

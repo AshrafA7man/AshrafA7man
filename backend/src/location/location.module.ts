@@ -6,6 +6,7 @@ import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { teamMember } from '../common/team';
+import { supervisorTicketScope } from '../tickets/tickets.service';
 
 class LocationDto {
   @Type(() => Number) @IsNumber() @Min(-90) @Max(90) lat!: number;
@@ -96,7 +97,7 @@ class LocationController {
     const open = [TicketStatus.NEW, ...OPEN];
     const scope: Prisma.TicketWhereInput =
       user.role === Role.TECHNICIAN ? { technicianId: user.id, status: { in: OPEN } }
-      : user.role === Role.SUPERVISOR ? { status: { in: open }, NOT: { createdBy: { role: Role.SUPERVISOR, id: { not: user.id } } } }
+      : user.role === Role.SUPERVISOR ? { status: { in: open }, ...supervisorTicketScope(user.id) }
       : { status: { in: open } };
     const [items, missing] = await Promise.all([
       this.prisma.ticket.findMany({

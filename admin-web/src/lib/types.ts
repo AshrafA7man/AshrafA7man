@@ -48,7 +48,7 @@ export interface Ticket {
   testSheetUrl?: string | null; closeReason?: string | null; createdAt: string; updatedAt: string;
   assignedAt?: string | null; completedAt?: string | null; closedAt?: string | null;
   machine: Machine; customer: Brief & { address?: string | null; companyName?: string | null };
-  technician?: Brief | null; createdBy: { id: number; name: string; role: Role };
+  technician?: Brief | null; supervisor?: { id: number; name: string } | null; createdBy: { id: number; name: string; role: Role };
   events?: TicketEvent[]; invoices?: Invoice[]; meterReadings?: Reading[]; underWarranty?: boolean;
 }
 export interface Item {

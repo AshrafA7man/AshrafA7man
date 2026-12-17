@@ -20,6 +20,10 @@ export default function TicketDetail() {
   const { data: t, isLoading } = useApi<Ticket>(`/tickets/${id}`, undefined, { refetchInterval: 30000 });
   const { data: techs } = useApi<User[]>('/technicians');
   const [techId, setTechId] = useState('');
+  const { data: sups } = useApi<User[]>('/technicians', { role: 'SUPERVISOR' });
+  const [supId, setSupId] = useState('');
+  const route = useAction((supervisorId: number | null) => api(`/tickets/${id}/route`, { body: { supervisorId } }),
+    'اتحوّل البلاغ ووصل إشعار لمدير الفنيين');
   const [modal, setModal] = useState<'close' | 'cancel' | 'note' | 'invoice' | null>(null);
   const assign = useAction((technicianId: number) => api(`/tickets/${id}/assign`, { body: { technicianId } }), 'تم التعيين وإرسال إشعار للفني');
   const toast = useToast();
@@ -128,6 +132,29 @@ export default function TicketDetail() {
                 </div>
               );
             })()}
+          </Card>
+          <Card title="مدير الفنيين">
+            <div className="mb-2 text-sm">
+              {t.supervisor ? <><b>{t.supervisor.name}</b> <span className="text-ink-mute">· بيشوفه هو بس من المديرين ويوزّعه على فريقه</span></>
+                : <span className="text-ink-mute">مش متحوّل لمدير معيّن: كل المديرين شايفينه</span>}
+            </div>
+            {isOpen && (!sups ? <Loading /> : !sups.filter((s) => s.active).length ? (
+              <p className="text-xs text-ink-mute">مفيش مديرين فنيين. تعمل واحد من صفحة <Link className="text-primary" to="/technicians">الفنيين</Link>.</p>
+            ) : (
+              <div className="flex gap-2">
+                <select className="input" value={supId} onChange={(e) => setSupId(e.target.value)}>
+                  <option value="">{t.supervisor ? 'تحويل لمدير تاني...' : 'اختر مدير الفنيين...'}</option>
+                  {sups.filter((s) => s.active && s.id !== t.supervisor?.id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}{s.location ? ` (${s.location.name})` : ''}</option>
+                  ))}
+                </select>
+                <Button variant="secondary" loading={route.isPending} onClick={() => {
+                  if (!supId) { toast('اختار مدير الفنيين من القايمة الأول', true); return; }
+                  route.mutate(Number(supId), { onSuccess: () => setSupId('') });
+                }}>تحويل</Button>
+                {t.supervisor && <Button variant="ghost" loading={route.isPending} onClick={() => route.mutate(null)}>إلغاء التحويل</Button>}
+              </div>
+            ))}
           </Card>
           <Card title="العميل">
             <InfoRow label="الاسم"><Link className="text-primary" to={`/customers/${t.customer.id}`}>{t.customer.name}</Link></InfoRow>
