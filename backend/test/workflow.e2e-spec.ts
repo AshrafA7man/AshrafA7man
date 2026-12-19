@@ -1196,6 +1196,43 @@ describe('دورة العمل الكاملة', () => {
     const own = (await http.post('/api/tickets/quick').set(auth(supTok)).send({ customerId: cust.id, newMachine: { model: 'X1' }, description: 'بلاغ المدير' }).expect(201)).body.ticketId;
     expect((await prisma.ticket.findUnique({ where: { id: own } }))!.supervisorId).toBe(sup.id);
   });
+  it('مدير الفنيين يضيف للمخزن من غير خصم، ويصرف منه لفريقه، ويضيف قطعة من برّه لعهدة فني', async () => {
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    const sup = (await prisma.user.findUnique({ where: { email: 'sup1@test.com' } }))!;
+    const t2 = (await prisma.user.findUnique({ where: { email: 'tech2@test.com' } }))!;
+    // المخزن: يشوفه من غير سعر الشراء، ويضيف صنف جديد
+    const item = (await http.post('/api/items').set(auth(supTok)).send({ name: 'درام ريكو 2014', price: 900, warehouseQty: 2 }).expect(201)).body;
+    await http.post('/api/items').set(auth(supTok)).send({ name: 'درام ريكو 2014' }).expect(409);
+    const list = (await http.get('/api/items').set(auth(supTok)).expect(200)).body;
+    expect(list.find((i: any) => i.id === item.id)).toMatchObject({ warehouseQty: 2 });
+    expect(list[0].cost).toBeUndefined();
+    expect(await prisma.notification.findFirst({ where: { title: { contains: 'ضاف صنف جديد للمخزن' } } })).toBeTruthy();
+    // يزوّد الكمية، والخصم والتعديل للإدارة بس
+    expect((await http.post(`/api/items/${item.id}/stock`).set(auth(supTok)).send({ delta: 3 }).expect(201)).body.warehouseQty).toBe(5);
+    await http.post(`/api/items/${item.id}/stock`).set(auth(supTok)).send({ delta: -1 }).expect(403);
+    await http.patch(`/api/items/${item.id}`).set(auth(supTok)).send({ price: 1 }).expect(403);
+    await http.get(`/api/items/${item.id}`).set(auth(supTok)).expect(403);
+    // يصرف من المخزن لفني في فريقه أو لنفسه، ومش لفني برّه فريقه
+    await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: techId, lines: [{ itemId: item.id, qty: 1 }] }).expect(403);
+    await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: item.id, qty: 2 }] }).expect(201);
+    await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: sup.id, lines: [{ itemId: item.id, qty: 1 }] }).expect(201);
+    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(2);
+    await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: item.id, qty: 3 }] }).expect(400);
+    // قطعة من برّه لعهدة الفني على طول: مبتتخصمش من المخزن ولا من عهدة المدير
+    const before = (await prisma.custodyBalance.findMany({ where: { technicianId: sup.id } })).map((b) => [b.itemId, b.qty]);
+    await http.post('/api/custody/purchase').set(auth(supTok)).send({ technicianId: techId, name: 'جير برّه', qty: 1 }).expect(403);
+    const res = (await http.post('/api/custody/purchase').set(auth(supTok)).send({ technicianId: t2.id, itemId: item.id, qty: 4, note: 'من السوق' }).expect(201)).body;
+    expect(res.find((b: any) => b.itemId === item.id).qty).toBe(6);
+    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(2);
+    expect((await prisma.custodyBalance.findMany({ where: { technicianId: sup.id } })).map((b) => [b.itemId, b.qty])).toEqual(before);
+    const mv = await prisma.custodyMovement.findFirst({ where: { technicianId: t2.id, type: 'PURCHASE' }, orderBy: { id: 'desc' } });
+    expect(mv).toMatchObject({ createdById: sup.id, qty: 4 });
+    expect(await prisma.notification.findFirst({ where: { userId: t2.id, title: { contains: 'ضاف قطع لعهدتك' } } })).toBeTruthy();
+    // الفني ممنوع من المخزن
+    const t2Tok = await login('tech2@test.com');
+    await http.get('/api/items').set(auth(t2Tok)).expect(403);
+  });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

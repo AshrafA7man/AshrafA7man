@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../cash.dart';
 import 'common.dart';
+import 'warehouse.dart';
 
 /// عهدة مدير الفنيين: النقدية اللي معاه وقطع الغيار
 class SupWalletScreen extends StatefulWidget {
@@ -40,6 +41,17 @@ class _SupWalletScreenState extends State<SupWalletScreen> with SingleTickerProv
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: const Text('عهدتي'),
+          actions: [
+            TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              onPressed: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const WarehouseScreen()));
+                _parts.currentState?.reload();
+              },
+              icon: const Icon(Icons.warehouse_outlined),
+              label: const Text('المخزن'),
+            ),
+          ],
           bottom: TabBar(
             controller: _tabs,
             labelColor: Colors.white,
@@ -110,8 +122,11 @@ class _SupWalletScreenState extends State<SupWalletScreen> with SingleTickerProv
 
 /// مدير الفنيين اشترى قطعة: من القايمة أو قطعة جديدة مش متسجلة
 class PurchaseScreen extends StatefulWidget {
-  const PurchaseScreen({super.key, required this.balance});
+  const PurchaseScreen({super.key, required this.balance, this.technicianId, this.technicianName});
   final num balance;
+  /// لو متحدد: القطعة بتتضاف لعهدة الفني ده على طول
+  final int? technicianId;
+  final String? technicianName;
   @override
   State<PurchaseScreen> createState() => _PurchaseScreenState();
 }
@@ -153,8 +168,9 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
         'qty': _qty,
         'paidFromCash': _fromCash,
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
+        'technicianId': ?widget.technicianId,
       }),
-      success: 'القطعة اتضافت لعهدتك',
+      success: widget.technicianId == null ? 'القطعة اتضافت لعهدتك' : 'القطعة اتضافت لعهدة ${widget.technicianName} واتبعت له إشعار',
     );
     if (mounted) setState(() => _busy = false);
     if (ok && mounted) Navigator.pop(context, true);
@@ -162,7 +178,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('إضافة قطعة لعهدتي')),
+        appBar: AppBar(title: Text(widget.technicianId == null ? 'إضافة قطعة لعهدتي' : 'قطعة من برّه لـ ${widget.technicianName}')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           SegmentedButton<bool>(
             segments: const [
@@ -172,6 +188,11 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
             selected: {_isNew},
             onSelectionChanged: (v) => setState(() => _isNew = v.first),
           ),
+          if (widget.technicianId != null)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text('القطعة هتتضاف لعهدة الفني على طول، من غير ما تتخصم من المخزن ولا من عهدتك', style: TextStyle(fontSize: 12, color: Brand.inkMute)),
+            ),
           const SizedBox(height: 16),
           if (_isNew) ...[
             TextField(controller: _name, decoration: const InputDecoration(labelText: 'اسم القطعة *', hintText: 'مثلاً: سير درفيل ريكو 2014')),
@@ -211,7 +232,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
           ),
           TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)', hintText: 'اشتريتها منين / لبلاغ إيه')),
           const SizedBox(height: 20),
-          FilledButton(onPressed: _busy ? null : _save, child: const Text('إضافة للعهدة')),
+          FilledButton(onPressed: _busy ? null : _save, child: Text(widget.technicianId == null ? 'إضافة للعهدة' : 'إضافة لعهدة الفني')),
         ]),
       );
 }

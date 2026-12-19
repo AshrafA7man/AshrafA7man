@@ -37,6 +37,8 @@ class PurchaseDto {
   @IsOptional() @IsString() @MaxLength(500) note?: string;
   /** اتدفعت من النقدية اللي مع مدير الفنيين: بتتسجل مصروف */
   @IsOptional() @IsBoolean() paidFromCash?: boolean;
+  /** تتضاف لعهدة فني في الفريق على طول بدل عهدة مدير الفنيين */
+  @IsOptional() @Type(() => Number) @IsInt() technicianId?: number;
 }
 
 class MovementQuery {
@@ -61,8 +63,9 @@ export class CustodyService {
     return { tech, items: new Map(items.map((i) => [i.id, i])) };
   }
 
-  /** صرف من المخزن لعهدة الفني */
+  /** صرف من المخزن لعهدة الفني (مدير الفنيين: لنفسه أو لفني في فريقه) */
   async issue(admin: AuthUser, dto: CustodyTransferDto) {
+    if (isSupervisor(admin) && dto.technicianId !== admin.id) await teamMember(this.prisma, admin.id, dto.technicianId);
     const { tech, items } = await this.loadContext(dto);
     await this.prisma.$transaction(async (tx) => {
       for (const l of dto.lines) {
@@ -73,7 +76,7 @@ export class CustodyService {
       }
     });
     const summary = dto.lines.map((l) => `${items.get(l.itemId)!.name} × ${l.qty}`).join('، ');
-    await this.notifications.notifyUsers([tech.id], {
+    if (tech.id !== admin.id) await this.notifications.notifyUsers([tech.id], {
       title: 'تم إضافة أصناف لعهدتك',
       body: summary.slice(0, 200),
       data: { type: 'custody' },
@@ -121,9 +124,14 @@ export class CustodyService {
     return this.balances(tech.id);
   }
 
-  /** مدير الفنيين اشترى قطعة (ممكن تكون مش متسجلة في المخزن) وضافها لعهدته */
+  /**
+   * مدير الفنيين اشترى قطعة (ممكن تكون مش متسجلة في المخزن) وضافها لعهدته،
+   * أو لعهدة فني في فريقه على طول (technicianId). مبتتخصمش من المخزن.
+   */
   async purchase(user: AuthUser, dto: PurchaseDto) {
     if (!dto.itemId && !dto.name?.trim()) throw new BadRequestException('اختار القطعة أو اكتب اسمها');
+    const tech = dto.technicianId && dto.technicianId !== user.id ? await teamMember(this.prisma, user.id, dto.technicianId) : null;
+    const holderId = tech?.id ?? user.id;
     if (dto.paidFromCash && !dto.cost) throw new BadRequestException('اكتب سعر الشراء عشان يتخصم من النقدية');
     const cost = dto.cost ?? 0;
     const total = new Prisma.Decimal(cost).mul(dto.qty);
@@ -147,18 +155,25 @@ export class CustodyService {
           data: { technicianId: user.id, type: CashMovementType.EXPENSE, amount: total, note: `شراء ${item.name} × ${dto.qty}${dto.note ? ` - ${dto.note}` : ''}`, createdById: user.id },
         });
       }
-      await incrementCustody(tx, user.id, item.id, dto.qty);
+      await incrementCustody(tx, holderId, item.id, dto.qty);
       await tx.custodyMovement.create({
-        data: { technicianId: user.id, itemId: item.id, type: CustodyMovementType.PURCHASE, qty: dto.qty, createdById: user.id, note: [dto.cost ? `سعر الشراء ${dto.cost} ج.م` : null, dto.note].filter(Boolean).join(' - ') },
+        data: { technicianId: holderId, itemId: item.id, type: CustodyMovementType.PURCHASE, qty: dto.qty, createdById: user.id, note: [dto.cost ? `سعر الشراء ${dto.cost} ج.م` : null, dto.note].filter(Boolean).join(' - ') },
       });
       return { item, isNew: !dto.itemId };
     });
     await this.notifications.notifyAdmins({
       title: result.isNew ? `${user.name} ضاف قطعة جديدة مش متسجلة` : `${user.name} اشترى قطع غيار`,
-      body: `${result.item.name} × ${dto.qty}${total.gt(0) ? ` (${total.toFixed(2)} ج.م)` : ''}${dto.paidFromCash ? ' من النقدية اللي معاه' : ''}`,
-      data: { type: 'technician', id: String(user.id) },
+      body: `${result.item.name} × ${dto.qty}${tech ? ` لعهدة ${tech.name}` : ''}${total.gt(0) ? ` (${total.toFixed(2)} ج.م)` : ''}${dto.paidFromCash ? ' من النقدية اللي معاه' : ''}`,
+      data: { type: 'technician', id: String(holderId) },
     });
-    return this.balances(user.id);
+    if (tech) {
+      await this.notifications.notifyUsers([tech.id], {
+        title: `${user.name} ضاف قطع لعهدتك`,
+        body: `${result.item.name} × ${dto.qty}`,
+        data: { type: 'custody' },
+      });
+    }
+    return this.balances(holderId);
   }
 
   /** الأصناف اللي مدير الفنيين يقدر يختار منها وهو بيسجّل شراء */
@@ -260,7 +275,7 @@ class CustodyController {
   @Roles(Role.ADMIN, Role.TECHNICIAN, Role.SUPERVISOR) @Get('movements')
   movements(@CurrentUser() u: AuthUser, @Query() q: MovementQuery) { return this.custody.movements(u, q); }
 
-  @Roles(Role.ADMIN) @Post('issue')
+  @Roles(Role.ADMIN, Role.SUPERVISOR) @Post('issue')
   issue(@CurrentUser() u: AuthUser, @Body() dto: CustodyTransferDto) { return this.custody.issue(u, dto); }
 
   @Roles(Role.ADMIN) @Post('return')

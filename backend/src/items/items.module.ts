@@ -1,11 +1,13 @@
 import {
-  BadRequestException, Body, ConflictException, Controller, Get, Injectable, Module, NotFoundException,
+  BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException,
   Param, ParseIntPipe, Patch, Post, Query,
 } from '@nestjs/common';
 import { ItemKind, Prisma, Role } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, MinLength, NotEquals } from 'class-validator';
-import { Roles } from '../common/auth.decorators';
+import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
+import { isSupervisor } from '../common/team';
+import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 class CreateItemDto {
@@ -43,9 +45,9 @@ class ItemQuery {
 
 @Injectable()
 export class ItemsService {
-  constructor(private prisma: PrismaService) {}
+  constructor(private prisma: PrismaService, private notifications: NotificationsService) {}
 
-  list(q: ItemQuery) {
+  list(q: ItemQuery, user?: AuthUser) {
     const where: Prisma.ItemWhereInput = {};
     if (q.includeInactive !== 'true') where.active = true;
     if (q.kind) where.kind = q.kind;
@@ -60,18 +62,33 @@ export class ItemsService {
       orderBy: { name: 'asc' },
       include: { custodyBalances: { where: { qty: { gt: 0 } }, select: { qty: true } } },
     }).then((items) =>
-      items.map(({ custodyBalances, ...i }) => ({
+      items.map(({ custodyBalances, cost, ...i }) => ({
         ...i,
+        // سعر الشراء للإدارة بس
+        ...(user && isSupervisor(user) ? {} : { cost }),
         inCustodyQty: custodyBalances.reduce((s, b) => s + b.qty, 0),
       })),
     );
   }
 
-  async create(dto: CreateItemDto) {
+  async create(dto: CreateItemDto, user?: AuthUser) {
     if (dto.sku && (await this.prisma.item.findUnique({ where: { sku: dto.sku } }))) {
       throw new ConflictException('كود الصنف مستخدم بالفعل');
     }
-    return this.prisma.item.create({ data: { ...dto, price: dto.price ?? 0, name: dto.name.trim() } });
+    const name = dto.name.trim();
+    if (user && isSupervisor(user)) {
+      const same = await this.prisma.item.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
+      if (same) throw new ConflictException(`الصنف "${same.name}" متسجل بالفعل، زوّد الكمية بتاعته`);
+    }
+    const item = await this.prisma.item.create({ data: { ...dto, price: dto.price ?? 0, name } });
+    if (user && isSupervisor(user)) {
+      await this.notifications.notifyAdmins({
+        title: `${user.name} ضاف صنف جديد للمخزن`,
+        body: `${item.name}${item.warehouseQty ? ` × ${item.warehouseQty}` : ''}`,
+        data: { type: 'item', id: String(item.id) },
+      });
+    }
+    return item;
   }
 
   async update(id: number, dto: UpdateItemDto) {
@@ -92,8 +109,11 @@ export class ItemsService {
     return item;
   }
 
-  async adjustStock(id: number, dto: StockAdjustDto) {
-    return this.prisma.$transaction(async (tx) => {
+  async adjustStock(id: number, dto: StockAdjustDto, user?: AuthUser) {
+    const supervisor = !!user && isSupervisor(user);
+    // مدير الفنيين يزوّد المخزن بس، الخصم للإدارة
+    if (supervisor && dto.delta < 0) throw new ForbiddenException('مدير الفنيين يقدر يضيف للمخزن بس، الخصم من الإدارة');
+    const updated = await this.prisma.$transaction(async (tx) => {
       const item = await tx.item.findUnique({ where: { id } });
       if (!item) throw new NotFoundException('الصنف غير موجود');
       if (item.warehouseQty + dto.delta < 0) {
@@ -101,18 +121,26 @@ export class ItemsService {
       }
       return tx.item.update({ where: { id }, data: { warehouseQty: { increment: dto.delta } } });
     });
+    if (supervisor) {
+      await this.notifications.notifyAdmins({
+        title: `${user!.name} ضاف للمخزن`,
+        body: `${updated.name} × ${dto.delta} (الرصيد دلوقتي ${updated.warehouseQty})${dto.note ? ` - ${dto.note}` : ''}`,
+        data: { type: 'item', id: String(updated.id) },
+      });
+    }
+    return updated;
   }
 }
 
-@Roles(Role.ADMIN)
+/** مدير الفنيين: يشوف المخزن، ويضيف أصناف وكميات (من غير خصم ولا تعديل) */
 @Controller('items')
 class ItemsController {
   constructor(private items: ItemsService) {}
-  @Get() list(@Query() q: ItemQuery) { return this.items.list(q); }
-  @Get(':id') get(@Param('id', ParseIntPipe) id: number) { return this.items.get(id); }
-  @Post() create(@Body() dto: CreateItemDto) { return this.items.create(dto); }
-  @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateItemDto) { return this.items.update(id, dto); }
-  @Post(':id/stock') stock(@Param('id', ParseIntPipe) id: number, @Body() dto: StockAdjustDto) { return this.items.adjustStock(id, dto); }
+  @Roles(Role.ADMIN, Role.SUPERVISOR) @Get() list(@CurrentUser() u: AuthUser, @Query() q: ItemQuery) { return this.items.list(q, u); }
+  @Roles(Role.ADMIN) @Get(':id') get(@Param('id', ParseIntPipe) id: number) { return this.items.get(id); }
+  @Roles(Role.ADMIN, Role.SUPERVISOR) @Post() create(@CurrentUser() u: AuthUser, @Body() dto: CreateItemDto) { return this.items.create(dto, u); }
+  @Roles(Role.ADMIN) @Patch(':id') update(@Param('id', ParseIntPipe) id: number, @Body() dto: UpdateItemDto) { return this.items.update(id, dto); }
+  @Roles(Role.ADMIN, Role.SUPERVISOR) @Post(':id/stock') stock(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: StockAdjustDto) { return this.items.adjustStock(id, dto, u); }
 }
 
 @Module({ controllers: [ItemsController], providers: [ItemsService] })
