@@ -7,6 +7,7 @@ import '../session.dart';
 import '../widgets.dart';
 import 'change_password_screen.dart';
 import '../google_auth.dart';
+import '../app_update.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key, this.extra = const []});
@@ -54,6 +55,13 @@ class ProfileScreen extends StatelessWidget {
                   title: Text(u['hasPassword'] == false ? 'عمل كلمة سر' : 'تغيير كلمة السر'),
                   onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ChangePasswordScreen())),
                 ),
+                if (AppUpdate.currentBuild > 0)
+                  ListTile(
+                    leading: const Icon(Icons.system_update_outlined),
+                    title: Text('نسخة التطبيق: ${AppUpdate.currentBuild}'),
+                    subtitle: AppUpdate.instance.canCheck ? const Text('دوس عشان تشيك على تحديث') : null,
+                    onTap: AppUpdate.instance.canCheck ? () => _checkUpdate(context) : null,
+                  ),
                 ListTile(
                   leading: const Icon(Icons.logout, color: Colors.red),
                   title: const Text('تسجيل الخروج', style: TextStyle(color: Colors.red)),
@@ -70,6 +78,18 @@ class ProfileScreen extends StatelessWidget {
         );
       },
     );
+  }
+
+  Future<void> _checkUpdate(BuildContext context) async {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(const SnackBar(content: Text('بنشيك على آخر نسخة...')));
+    final latest = await AppUpdate.instance.check(force: true);
+    messenger.hideCurrentSnackBar();
+    if (latest == null) {
+      messenger.showSnackBar(const SnackBar(content: Text('مقدرناش نشيك دلوقتي، اتأكد من النت وجرّب تاني')));
+    } else if (latest <= AppUpdate.currentBuild) {
+      messenger.showSnackBar(const SnackBar(content: Text('عندك آخر نسخة')));
+    }
   }
 
   Future<void> _testPush(BuildContext context) async {

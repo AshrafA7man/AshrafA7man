@@ -82,6 +82,7 @@ jobs:
           # ملف منفصل لكل نوع معالج (أصغر بكتير من ملف واحد شامل)
           # رقم البناء بيزيد مع كل run، والتطبيق بيقارنه بـ version.json عشان يعرف إن فيه تحديث
           flutter build apk --release --split-per-abi --target-platform android-arm,android-arm64 \
+            --build-name=1.0.${{ github.run_number }} \
             --build-number=${{ github.run_number }} \
             --dart-define=APP_BUILD=${{ github.run_number }} \
             --dart-define=SELF_UPDATE=true \

@@ -29,6 +29,7 @@
       <button id="install" class="btn" type="button" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="2"/><path d="M12 8v6M9 11h6"/></svg> تثبيت التطبيق على الموبايل</button>
       <a id="open" class="btn" href="app/"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15 15 0 0 1 0 20a15 15 0 0 1 0-20"/></svg> افتح التطبيق من المتصفح</a>
       <a class="btn secondary" href="https://github.com/AshrafA7man/AshrafA7man/releases/download/apps/technician_app.apk"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M7 10l5 5 5-5"/><path d="M12 15V3"/></svg> تحميل تطبيق أندرويد (APK)</a>
+      <span class="ver" data-app-ver hidden></span>
       <span class="alt">موبايل قديم جداً والتطبيق مش راضي يتسطّب؟ <a href="https://github.com/AshrafA7man/AshrafA7man/releases/download/apps/technician_app-arm32.apk">حمّل النسخة دي</a></span>
       <div id="installed" class="note ok" hidden>التطبيق متثبت على الجهاز ده. افتحه من الشاشة الرئيسية، أو من الزرار اللي فوق.</div>
     </section>
@@ -67,5 +68,6 @@
     <footer>wecan · your tech window</footer>
   </main>
   <script src="pwa.js" defer></script>
+  <script src="/app-version.js" defer></script>
 </body>
 </html>

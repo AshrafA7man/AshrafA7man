@@ -39,24 +39,30 @@ class AppUpdate {
     Future.delayed(const Duration(seconds: 3), check);
   }
 
-  Future<void> check({bool force = false}) async {
-    if (_dialogOpen) return;
+  /// بيشتغل بس في نسخة الـ APK (مش المتصفح ولا جوجل بلاي).
+  bool get canCheck => enabled && currentBuild > 0 && isAndroidDevice;
+
+  /// بيرجّع رقم آخر نسخة منشورة، أو null لو مقدرش يوصل.
+  Future<int?> check({bool force = false}) async {
+    if (_dialogOpen) return null;
     final now = DateTime.now();
-    if (!force && _lastCheck != null && now.difference(_lastCheck!) < const Duration(minutes: 30)) return;
+    if (!force && _lastCheck != null && now.difference(_lastCheck!) < const Duration(minutes: 30)) return null;
     _lastCheck = now;
     try {
       final res = await http
           .get(Uri.parse('$releaseUrl/version.json?t=${now.millisecondsSinceEpoch}'))
           .timeout(const Duration(seconds: 15));
-      if (res.statusCode != 200) return;
+      if (res.statusCode != 200) return null;
       final data = jsonDecode(utf8.decode(res.bodyBytes));
       final latest = int.tryParse('${data['build']}') ?? 0;
-      if (latest <= currentBuild) return;
-      if (!force && _dismissedBuild == latest) return;
+      if (latest <= currentBuild) return latest;
+      if (!force && _dismissedBuild == latest) return latest;
       final notes = (data['notes'] ?? '').toString();
       _show(latest, notes);
+      return latest;
     } catch (_) {
       // مفيش نت أو GitHub مش متاح: نجرب المرة الجاية
+      return null;
     }
   }
 
