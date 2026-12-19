@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import CustodyModal from '../components/CustodyModal';
+import SupervisorStockCard from '../components/SupervisorStockCard';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, Pagination, useConfirm } from '../components/ui';
 import { api } from '../lib/api';
 import { dateTime, money, num } from '../lib/format';
@@ -81,7 +82,7 @@ export default function TechnicianDetail() {
           <InfoRow label="النقدية معه">{money(t.cashBalance)}</InfoRow>
           <InfoRow label="قيمة العهدة">{money(custodyValue)}</InfoRow>
         </Card>
-        <Card title="العهدة الحالية" className="lg:col-span-2">
+        <Card title={isSup ? 'عهدته الشخصية' : 'العهدة الحالية'} className="lg:col-span-2">
           {!t.custody.length ? <Empty>العهدة فاضية</Empty> : (
             <table className="table-base">
               <thead><tr><th>الصنف</th><th>الكمية</th><th>السعر</th><th>القيمة</th></tr></thead>
@@ -93,6 +94,7 @@ export default function TechnicianDetail() {
             </table>
           )}
         </Card>
+        {isSup && !t.deletedAt && <SupervisorStockCard supervisorId={t.id} name={t.name} />}
         {!isSup && <Card title="البلاغات المفتوحة" className="lg:col-span-3">
           {!tickets?.items.length ? <Empty /> : (
             <table className="table-base">

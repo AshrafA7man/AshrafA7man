@@ -10,6 +10,7 @@ import { JwtAuthGuard, RolesGuard } from './common/guards';
 import { CustodyModule } from './custody/custody.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { HealthController } from './health.controller';
+import { SupervisorStockModule } from './stock/supervisor-stock.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { ItemsModule } from './items/items.module';
 import { LocationModule } from './location/location.module';
@@ -31,6 +32,7 @@ const adminStatic = existsSync(resolve(adminDir, 'index.html'))
 
 @Module({
   imports: [
+    SupervisorStockModule,
     ConfigModule.forRoot({ isGlobal: true }),
     ServeStaticModule.forRoot({
       rootPath: resolve(uploadDir()),

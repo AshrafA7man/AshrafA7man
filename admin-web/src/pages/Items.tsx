@@ -31,7 +31,7 @@ export default function Items() {
         {isLoading ? <Loading /> : !data?.length ? <Empty /> : (
           <div className="overflow-x-auto">
             <table className="table-base">
-              <thead><tr><th>الصنف</th><th>الكود</th><th>النوع</th><th>سعر البيع</th><th>التكلفة</th><th>في المخزن</th><th>في عهدة الفنيين</th><th /></tr></thead>
+              <thead><tr><th>الصنف</th><th>الكود</th><th>النوع</th><th>سعر البيع</th><th>التكلفة</th><th>في المخزن</th><th>في مخازن المديرين</th><th>في عهدة الفنيين</th><th /></tr></thead>
               <tbody>
                 {data.map((i) => (
                   <tr key={i.id} className={i.active ? '' : 'opacity-50'}>
@@ -41,6 +41,7 @@ export default function Items() {
                     <td>{Number(i.price) > 0 ? money(i.price) : <span className="text-ink-mute">حر</span>}</td>
                     <td className="text-ink-mute">{Number(i.cost ?? 0) > 0 ? money(i.cost!) : '—'}</td>
                     <td><Badge tone={i.warehouseQty === 0 ? 'red' : i.warehouseQty <= 5 ? 'amber' : 'green'}>{num(i.warehouseQty)} {i.unit}</Badge></td>
+                    <td>{num(i.inSupervisorsQty ?? 0)}</td>
                     <td>{num(i.inCustodyQty)}</td>
                     <td className="whitespace-nowrap">
                       <Button size="sm" onClick={() => setIssue(i)} disabled={!i.active || i.warehouseQty <= 0} title={!i.active ? 'الصنف موقوف' : i.warehouseQty <= 0 ? 'رصيد المخزن صفر' : undefined}>صرف لفني</Button>{' '}

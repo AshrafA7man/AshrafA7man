@@ -2,13 +2,14 @@ import {
   BadRequestException, Body, ConflictException, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException,
   Param, ParseIntPipe, Patch, Post, Query,
 } from '@nestjs/common';
-import { ItemKind, Prisma, Role } from '@prisma/client';
+import { ItemKind, Prisma, Role, SupervisorStockMoveType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, Min, MinLength, NotEquals } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
 import { isSupervisor } from '../common/team';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { addSupervisorStock } from '../stock/supervisor-stock.module';
 
 class CreateItemDto {
   @IsString() @MinLength(2, { message: 'اسم الصنف مطلوب' }) name!: string;
@@ -57,16 +58,26 @@ export class ItemsService {
         { sku: { contains: q.search, mode: 'insensitive' } },
       ];
     }
+    // مدير الفنيين: "رصيد المخزن" هو رصيد مخزنه هو، ومن غير سعر الشراء ولا أرصدة باقي الفنيين
+    if (user && isSupervisor(user)) {
+      return this.prisma.item.findMany({
+        where,
+        orderBy: { name: 'asc' },
+        include: { supervisorStock: { where: { supervisorId: user.id }, select: { qty: true } } },
+      }).then((items) => items.map(({ supervisorStock, cost: _cost, ...i }) => ({ ...i, warehouseQty: supervisorStock[0]?.qty ?? 0 })));
+    }
     return this.prisma.item.findMany({
       where,
       orderBy: { name: 'asc' },
-      include: { custodyBalances: { where: { qty: { gt: 0 } }, select: { qty: true } } },
+      include: {
+        custodyBalances: { where: { qty: { gt: 0 } }, select: { qty: true } },
+        supervisorStock: { where: { qty: { gt: 0 } }, select: { qty: true } },
+      },
     }).then((items) =>
-      items.map(({ custodyBalances, cost, ...i }) => ({
+      items.map(({ custodyBalances, supervisorStock, ...i }) => ({
         ...i,
-        // سعر الشراء للإدارة بس
-        ...(user && isSupervisor(user) ? {} : { cost }),
         inCustodyQty: custodyBalances.reduce((s, b) => s + b.qty, 0),
+        inSupervisorsQty: supervisorStock.reduce((s, b) => s + b.qty, 0),
       })),
     );
   }
@@ -79,16 +90,21 @@ export class ItemsService {
     if (user && isSupervisor(user)) {
       const same = await this.prisma.item.findFirst({ where: { name: { equals: name, mode: 'insensitive' } } });
       if (same) throw new ConflictException(`الصنف "${same.name}" متسجل بالفعل، زوّد الكمية بتاعته`);
-    }
-    const item = await this.prisma.item.create({ data: { ...dto, price: dto.price ?? 0, name } });
-    if (user && isSupervisor(user)) {
-      await this.notifications.notifyAdmins({
-        title: `${user.name} ضاف صنف جديد للمخزن`,
-        body: `${item.name}${item.warehouseQty ? ` × ${item.warehouseQty}` : ''}`,
-        data: { type: 'item', id: String(item.id) },
+      // الصنف بيتسجل في القايمة، والكمية بتدخل مخزن المدير مش المخزن الرئيسي
+      const qty = dto.warehouseQty ?? 0;
+      const item = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.item.create({ data: { ...dto, warehouseQty: 0, price: dto.price ?? 0, name } });
+        if (qty > 0) await addSupervisorStock(tx, { supervisorId: user.id, itemId: created.id, qty, type: SupervisorStockMoveType.ADD, createdById: user.id, note: 'صنف جديد' });
+        return created;
       });
+      await this.notifications.notifyAdmins({
+        title: `${user.name} ضاف صنف جديد لمخزنه`,
+        body: `${item.name}${qty ? ` × ${qty}` : ''}`,
+        data: { type: 'technician', id: String(user.id) },
+      });
+      return { ...item, warehouseQty: qty };
     }
-    return item;
+    return this.prisma.item.create({ data: { ...dto, price: dto.price ?? 0, name } });
   }
 
   async update(id: number, dto: UpdateItemDto) {
@@ -110,10 +126,8 @@ export class ItemsService {
   }
 
   async adjustStock(id: number, dto: StockAdjustDto, user?: AuthUser) {
-    const supervisor = !!user && isSupervisor(user);
-    // مدير الفنيين يزوّد المخزن بس، الخصم للإدارة
-    if (supervisor && dto.delta < 0) throw new ForbiddenException('مدير الفنيين يقدر يضيف للمخزن بس، الخصم من الإدارة');
-    const updated = await this.prisma.$transaction(async (tx) => {
+    if (user && isSupervisor(user)) return this.addToSupervisor(id, dto, user);
+    return this.prisma.$transaction(async (tx) => {
       const item = await tx.item.findUnique({ where: { id } });
       if (!item) throw new NotFoundException('الصنف غير موجود');
       if (item.warehouseQty + dto.delta < 0) {
@@ -121,18 +135,26 @@ export class ItemsService {
       }
       return tx.item.update({ where: { id }, data: { warehouseQty: { increment: dto.delta } } });
     });
-    if (supervisor) {
-      await this.notifications.notifyAdmins({
-        title: `${user!.name} ضاف للمخزن`,
-        body: `${updated.name} × ${dto.delta} (الرصيد دلوقتي ${updated.warehouseQty})${dto.note ? ` - ${dto.note}` : ''}`,
-        data: { type: 'item', id: String(updated.id) },
-      });
-    }
-    return updated;
+  }
+
+  /** مدير الفنيين يزوّد مخزنه هو بس، والخصم من الإدارة */
+  private async addToSupervisor(id: number, dto: StockAdjustDto, user: AuthUser) {
+    if (dto.delta < 0) throw new ForbiddenException('مدير الفنيين يقدر يضيف للمخزن بس، الخصم من الإدارة');
+    const item = await this.prisma.item.findUnique({ where: { id } });
+    if (!item) throw new NotFoundException('الصنف غير موجود');
+    await this.prisma.$transaction((tx) => addSupervisorStock(tx, { supervisorId: user.id, itemId: id, qty: dto.delta, type: SupervisorStockMoveType.ADD, createdById: user.id, note: dto.note }));
+    const qty = (await this.prisma.supervisorStock.findUnique({ where: { supervisorId_itemId: { supervisorId: user.id, itemId: id } } }))!.qty;
+    await this.notifications.notifyAdmins({
+      title: `${user.name} ضاف لمخزنه`,
+      body: `${item.name} × ${dto.delta} (رصيده دلوقتي ${qty})${dto.note ? ` - ${dto.note}` : ''}`,
+      data: { type: 'technician', id: String(user.id) },
+    });
+    const { cost: _cost, ...rest } = item;
+    return { ...rest, warehouseQty: qty };
   }
 }
 
-/** مدير الفنيين: يشوف المخزن، ويضيف أصناف وكميات (من غير خصم ولا تعديل) */
+/** مدير الفنيين: يشوف مخزنه، ويضيف له أصناف وكميات (من غير خصم ولا تعديل) */
 @Controller('items')
 class ItemsController {
   constructor(private items: ItemsService) {}

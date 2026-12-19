@@ -53,7 +53,7 @@ export interface Ticket {
 }
 export interface Item {
   id: number; name: string; sku?: string | null; kind: ItemKind; unit: string; price: string; cost?: string;
-  warehouseQty: number; active: boolean; inCustodyQty?: number;
+  warehouseQty: number; active: boolean; inCustodyQty?: number; inSupervisorsQty?: number;
 }
 export interface InvoiceLine {
   id: number; itemId?: number | null; description: string; qty: number; unitPrice: string; unitCost?: string; covered: boolean; total: string;

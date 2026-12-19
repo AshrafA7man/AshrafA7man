@@ -1207,7 +1207,10 @@ describe('دورة العمل الكاملة', () => {
     const list = (await http.get('/api/items').set(auth(supTok)).expect(200)).body;
     expect(list.find((i: any) => i.id === item.id)).toMatchObject({ warehouseQty: 2 });
     expect(list[0].cost).toBeUndefined();
-    expect(await prisma.notification.findFirst({ where: { title: { contains: 'ضاف صنف جديد للمخزن' } } })).toBeTruthy();
+    expect(list[0].inCustodyQty).toBeUndefined();
+    // الكمية دخلت مخزن المدير مش المخزن الرئيسي
+    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(0);
+    expect(await prisma.notification.findFirst({ where: { title: { contains: 'ضاف صنف جديد لمخزنه' } } })).toBeTruthy();
     // يزوّد الكمية، والخصم والتعديل للإدارة بس
     expect((await http.post(`/api/items/${item.id}/stock`).set(auth(supTok)).send({ delta: 3 }).expect(201)).body.warehouseQty).toBe(5);
     await http.post(`/api/items/${item.id}/stock`).set(auth(supTok)).send({ delta: -1 }).expect(403);
@@ -1217,14 +1220,14 @@ describe('دورة العمل الكاملة', () => {
     await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: techId, lines: [{ itemId: item.id, qty: 1 }] }).expect(403);
     await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: item.id, qty: 2 }] }).expect(201);
     await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: sup.id, lines: [{ itemId: item.id, qty: 1 }] }).expect(201);
-    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(2);
+    expect((await prisma.supervisorStock.findUnique({ where: { supervisorId_itemId: { supervisorId: sup.id, itemId: item.id } } }))!.qty).toBe(2);
     await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: t2.id, lines: [{ itemId: item.id, qty: 3 }] }).expect(400);
     // قطعة من برّه لعهدة الفني على طول: مبتتخصمش من المخزن ولا من عهدة المدير
     const before = (await prisma.custodyBalance.findMany({ where: { technicianId: sup.id } })).map((b) => [b.itemId, b.qty]);
     await http.post('/api/custody/purchase').set(auth(supTok)).send({ technicianId: techId, name: 'جير برّه', qty: 1 }).expect(403);
     const res = (await http.post('/api/custody/purchase').set(auth(supTok)).send({ technicianId: t2.id, itemId: item.id, qty: 4, note: 'من السوق' }).expect(201)).body;
     expect(res.find((b: any) => b.itemId === item.id).qty).toBe(6);
-    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(2);
+    expect((await prisma.supervisorStock.findUnique({ where: { supervisorId_itemId: { supervisorId: sup.id, itemId: item.id } } }))!.qty).toBe(2);
     expect((await prisma.custodyBalance.findMany({ where: { technicianId: sup.id } })).map((b) => [b.itemId, b.qty])).toEqual(before);
     const mv = await prisma.custodyMovement.findFirst({ where: { technicianId: t2.id, type: 'PURCHASE' }, orderBy: { id: 'desc' } });
     expect(mv).toMatchObject({ createdById: sup.id, qty: 4 });
@@ -1232,6 +1235,47 @@ describe('دورة العمل الكاملة', () => {
     // الفني ممنوع من المخزن
     const t2Tok = await login('tech2@test.com');
     await http.get('/api/items').set(auth(t2Tok)).expect(403);
+  });
+  it('مخزن مستقل لكل مدير فنيين: الإدارة تحوّل له وترجّع وتسوّي، وكل مدير يشوف مخزنه بس', async () => {
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    const sup3Tok = await login('sup3@test.com');
+    const sup = (await prisma.user.findUnique({ where: { email: 'sup1@test.com' } }))!;
+    const sup3 = (await prisma.user.findUnique({ where: { email: 'sup3@test.com' } }))!;
+    const item = (await http.post('/api/items').set(auth(adminToken)).send({ name: 'فيوزر كانون', price: 1500, warehouseQty: 10 }).expect(201)).body;
+    const qtyOf = async (tok: string) => (await http.get('/api/items').set(auth(tok)).expect(200)).body.find((i: any) => i.id === item.id).warehouseQty;
+    expect(await qtyOf(supTok)).toBe(0);
+    // تحويل من الرئيسي لمخزن المدير
+    await http.post(`/api/supervisor-stock/${sup.id}/from-main`).set(auth(supTok)).send({ lines: [{ itemId: item.id, qty: 1 }] }).expect(403);
+    await http.post(`/api/supervisor-stock/${sup.id}/from-main`).set(auth(adminToken)).send({ lines: [{ itemId: item.id, qty: 11 }] }).expect(400);
+    await http.post(`/api/supervisor-stock/${sup.id}/from-main`).set(auth(adminToken)).send({ lines: [{ itemId: item.id, qty: 6 }], note: 'توريد قنا' }).expect(201);
+    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(4);
+    expect(await qtyOf(supTok)).toBe(6);
+    expect(await qtyOf(sup3Tok)).toBe(0);
+    expect(await prisma.notification.findFirst({ where: { userId: sup.id, title: 'الإدارة ضافت أصناف لمخزنك' } })).toBeTruthy();
+    // المدير التاني ميقدرش يصرف من مخزن غيره
+    const t3 = (await http.post('/api/technicians').set(auth(adminToken)).send({ name: 'فني فريق 3', email: 'tech3@test.com', password: 'temp123', supervisorId: sup3.id }).expect(201)).body;
+    await http.post('/api/custody/issue').set(auth(sup3Tok)).send({ technicianId: t3.id, lines: [{ itemId: item.id, qty: 1 }] }).expect(400);
+    // إرجاع للرئيسي وتسوية (بسبب)
+    await http.post(`/api/supervisor-stock/${sup.id}/to-main`).set(auth(adminToken)).send({ lines: [{ itemId: item.id, qty: 2 }] }).expect(201);
+    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(6);
+    await http.post(`/api/supervisor-stock/${sup.id}/adjust`).set(auth(adminToken)).send({ itemId: item.id, delta: -1 }).expect(400);
+    await http.post(`/api/supervisor-stock/${sup.id}/adjust`).set(auth(adminToken)).send({ itemId: item.id, delta: -1, note: 'تالف' }).expect(201);
+    await http.post(`/api/supervisor-stock/${sup.id}/adjust`).set(auth(adminToken)).send({ itemId: item.id, delta: -9, note: 'جرد' }).expect(400);
+    const bal = (await http.get(`/api/supervisor-stock/${sup.id}`).set(auth(adminToken)).expect(200)).body;
+    expect(bal.find((b: any) => b.itemId === item.id).qty).toBe(3);
+    // السجل والملخص
+    const moves = (await http.get(`/api/supervisor-stock/${sup.id}/movements`).set(auth(adminToken)).expect(200)).body.items;
+    expect(moves.filter((m: any) => m.itemId === item.id).map((m: any) => [m.type, m.qty])).toEqual([['ADJUST', -1], ['TO_MAIN', -2], ['FROM_MAIN', 6]]);
+    const mine = (await http.get('/api/supervisor-stock/me/movements').set(auth(supTok)).expect(200)).body.items;
+    expect(mine.every((m: any) => m.supervisorId === sup.id)).toBe(true);
+    await http.get(`/api/supervisor-stock/${sup.id}/movements`).set(auth(sup3Tok)).expect(403);
+    const sum = (await http.get('/api/supervisor-stock').set(auth(adminToken)).expect(200)).body;
+    expect(sum.find((x: any) => x.id === sup.id).totalQty).toBeGreaterThanOrEqual(3);
+    expect((await http.get('/api/items').set(auth(adminToken)).expect(200)).body.find((i: any) => i.id === item.id)).toMatchObject({ warehouseQty: 6, inSupervisorsQty: 3 });
+    // مدير مخزنه فيه أصناف مينفعش يتحذف
+    const del = await http.delete(`/api/technicians/${sup.id}`).set(auth(adminToken));
+    expect(del.status).toBe(400);
   });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {

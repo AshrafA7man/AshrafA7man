@@ -231,7 +231,7 @@ class _TeamMemberScreenState extends State<TeamMemberScreen> {
                   const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
-                    child: OutlinedButton.icon(onPressed: _outside, icon: const Icon(Icons.add_shopping_cart), label: const Text('قطعة من برّه المخزن')),
+                    child: OutlinedButton.icon(onPressed: _outside, icon: const Icon(Icons.add_shopping_cart), label: const Text('قطعة من برّه')),
                   ),
                 ],
               ),
@@ -267,7 +267,7 @@ class _PartsTransferScreenState extends State<PartsTransferScreen> {
   final _note = TextEditingController();
   bool _busy = false;
 
-  /// الصرف: من عهدة مدير الفنيين أو من المخزن الرئيسي
+  /// الصرف: من عهدة مدير الفنيين أو من مخزنه
   bool _fromWarehouse = false;
 
   Future<List<Json>> _load() async {
@@ -298,7 +298,7 @@ class _PartsTransferScreenState extends State<PartsTransferScreen> {
             : '/custody/give',
         {'technicianId': widget.technicianId, 'lines': lines, if (_note.text.trim().isNotEmpty) 'note': _note.text.trim()},
       ),
-      success: widget.give ? 'تم صرف القطع${_fromWarehouse ? ' من المخزن' : ''} وإبلاغ الفني' : 'تم الاسترجاع لعهدتك',
+      success: widget.give ? 'تم صرف القطع${_fromWarehouse ? ' من مخزنك' : ''} وإبلاغ الفني' : 'تم الاسترجاع لعهدتك',
     );
     if (mounted) setState(() => _busy = false);
     if (ok && mounted) Navigator.pop(context, true);
@@ -317,7 +317,7 @@ class _PartsTransferScreenState extends State<PartsTransferScreen> {
               child: SegmentedButton<bool>(
                 segments: const [
                   ButtonSegment(value: false, label: Text('من عهدتي'), icon: Icon(Icons.backpack_outlined)),
-                  ButtonSegment(value: true, label: Text('من المخزن'), icon: Icon(Icons.warehouse_outlined)),
+                  ButtonSegment(value: true, label: Text('من مخزني'), icon: Icon(Icons.warehouse_outlined)),
                 ],
                 selected: {_fromWarehouse},
                 onSelectionChanged: (v) => setState(() {
@@ -337,8 +337,8 @@ class _PartsTransferScreenState extends State<PartsTransferScreen> {
                   !widget.give
                       ? 'الفني معهوش قطع'
                       : _fromWarehouse
-                      ? 'مفيش أصناف في المخزن. زوّد المخزن من "عهدتي" ← المخزن'
-                      : 'عهدتك فاضية. اصرف من المخزن، أو سجّل قطعة اشتريتها من "عهدتي"',
+                      ? 'مخزنك فاضي. زوّده من "عهدتي" ← مخزني'
+                      : 'عهدتك فاضية. اصرف من مخزنك، أو سجّل قطعة اشتريتها من "عهدتي"',
                   icon: Icons.inventory_2_outlined,
                 );
               }
@@ -349,7 +349,7 @@ class _PartsTransferScreenState extends State<PartsTransferScreen> {
                     !widget.give
                         ? 'من عهدة الفني:'
                         : _fromWarehouse
-                        ? 'من المخزن:'
+                        ? 'من مخزنك:'
                         : 'من عهدتك:',
                     style: const TextStyle(color: Brand.inkMute),
                   ),

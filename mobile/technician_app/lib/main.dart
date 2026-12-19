@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'home.dart';
 import 'supervisor/home.dart';
 import 'supervisor/team.dart';
+import 'supervisor/warehouse.dart';
 import 'supervisor/tickets.dart';
 import 'supervisor/workshop.dart';
 import 'ticket_detail.dart';
@@ -38,6 +39,7 @@ void openFromNotification(BuildContext? context, Map<String, dynamic> data) {
       'ticket' when id != null => SupTicketScreen(id: id),
       'workshop' when id != null => SupWorkshopOrderScreen(id: id),
       'technician' when id != null => TeamMemberScreen(id: id, name: 'الفني'),
+      'stock' => const WarehouseScreen(),
       _ => null,
     };
     if (page != null) Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));

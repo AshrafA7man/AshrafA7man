@@ -1,7 +1,7 @@
 import {
   BadRequestException, Body, Controller, Get, Injectable, Module, Param, ParseIntPipe, Post, Query,
 } from '@nestjs/common';
-import { CashMovementType, CustodyMovementType, ItemKind, Prisma, Role } from '@prisma/client';
+import { CashMovementType, CustodyMovementType, ItemKind, Prisma, Role, SupervisorStockMoveType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { CASH_SIGN } from '../common/cash';
@@ -11,6 +11,7 @@ import { pageArgs, paged } from '../common/pagination';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { decrementCustody, decrementWarehouse, incrementCustody, recordMovement } from './custody.ops';
+import { takeSupervisorStock } from '../stock/supervisor-stock.module';
 
 class CustodyLineDto {
   @Type(() => Number) @IsInt() itemId!: number;
@@ -63,16 +64,25 @@ export class CustodyService {
     return { tech, items: new Map(items.map((i) => [i.id, i])) };
   }
 
-  /** صرف من المخزن لعهدة الفني (مدير الفنيين: لنفسه أو لفني في فريقه) */
+  /**
+   * صرف لعهدة الفني: الإدارة من المخزن الرئيسي، ومدير الفنيين من مخزنه هو
+   * (لنفسه أو لفني في فريقه).
+   */
   async issue(admin: AuthUser, dto: CustodyTransferDto) {
-    if (isSupervisor(admin) && dto.technicianId !== admin.id) await teamMember(this.prisma, admin.id, dto.technicianId);
+    const sup = isSupervisor(admin);
+    if (sup && dto.technicianId !== admin.id) await teamMember(this.prisma, admin.id, dto.technicianId);
     const { tech, items } = await this.loadContext(dto);
     await this.prisma.$transaction(async (tx) => {
       for (const l of dto.lines) {
         const item = items.get(l.itemId)!;
-        await decrementWarehouse(tx, l.itemId, l.qty, item.name);
+        if (sup) {
+          await takeSupervisorStock(tx, { supervisorId: admin.id, itemId: l.itemId, qty: l.qty, itemName: item.name, type: SupervisorStockMoveType.ISSUE, createdById: admin.id, technicianId: tech.id, note: dto.note });
+        } else {
+          await decrementWarehouse(tx, l.itemId, l.qty, item.name);
+        }
         await incrementCustody(tx, tech.id, l.itemId, l.qty);
-        await recordMovement(tx, { technicianId: tech.id, itemId: l.itemId, type: CustodyMovementType.ISSUE, qty: l.qty, createdById: admin.id, note: dto.note });
+        const note = sup ? [`من مخزن ${admin.name}`, dto.note].filter(Boolean).join(' - ') : dto.note;
+        await recordMovement(tx, { technicianId: tech.id, itemId: l.itemId, type: CustodyMovementType.ISSUE, qty: l.qty, createdById: admin.id, note });
       }
     });
     const summary = dto.lines.map((l) => `${items.get(l.itemId)!.name} × ${l.qty}`).join('، ');

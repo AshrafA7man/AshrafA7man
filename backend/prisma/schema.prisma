@@ -104,18 +104,18 @@ enum CashMovementType {
 }
 
 model User {
-  id                 Int       @id @default(autoincrement())
+  id                 Int              @id @default(autoincrement())
   role               Role
   name               String
-  email              String?   @unique
-  phone              String?   @unique
+  email              String?          @unique
+  phone              String?          @unique
   passwordHash       String
-  mustChangePassword Boolean   @default(false)
-  active             Boolean   @default(true)
+  mustChangePassword Boolean          @default(false)
+  active             Boolean          @default(true)
   address            String?
   companyName        String?
   /// تتبع الموقع المباشر للفني (المدير بيفعّله لفني معين)
-  trackLocation      Boolean   @default(false)
+  trackLocation      Boolean          @default(false)
   lastLat            Float?
   lastLng            Float?
   lastAccuracy       Float?
@@ -123,51 +123,55 @@ model User {
   /// حساب اتحذف وليه تاريخ (فواتير وبلاغات قديمة) فبيتقفل ويتخفى بدل ما يتمسح
   deletedAt          DateTime?
   /// حساب جوجل المربوط (للدخول من غير كلمة سر). googleId هو رقم الحساب الثابت عند جوجل
-  googleId           String?   @unique
+  googleId           String?          @unique
   googleEmail        String?
   /// بيزيد لما المدير يغيّر كلمة السر أو الحساب يتحذف، فكل الجلسات القديمة تبطل
-  sessionVersion     Int       @default(0)
+  sessionVersion     Int              @default(0)
   /// للفني: مدير الفنيين المسئول عنه
   supervisorId       Int?
-  supervisor         User?     @relation("Team", fields: [supervisorId], references: [id], onDelete: SetNull)
+  supervisor         User?            @relation("Team", fields: [supervisorId], references: [id], onDelete: SetNull)
   /// لمدير الفنيين: نقطة الاستلام المسئول عنها
   locationId         Int?
   location           ServiceLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
-  team               User[]            @relation("Team")
-  cashPeer           CashMovement[]    @relation("CashPeer")
-  custodyPeer        CustodyMovement[] @relation("CustodyPeer")
+  team        User[]            @relation("Team")
+  cashPeer    CashMovement[]    @relation("CashPeer")
+  custodyPeer CustodyMovement[] @relation("CustodyPeer")
 
-  machines           Machine[]         @relation("CustomerMachines")
-  customerTickets    Ticket[]          @relation("CustomerTickets")
-  technicianTickets  Ticket[]          @relation("TechnicianTickets")
-  createdTickets     Ticket[]          @relation("CreatedTickets")
-  supervisedTickets  Ticket[]          @relation("SupervisorTickets")
+  machines           Machine[]                 @relation("CustomerMachines")
+  customerTickets    Ticket[]                  @relation("CustomerTickets")
+  technicianTickets  Ticket[]                  @relation("TechnicianTickets")
+  createdTickets     Ticket[]                  @relation("CreatedTickets")
+  supervisedTickets  Ticket[]                  @relation("SupervisorTickets")
   ticketEvents       TicketEvent[]
   meterReadings      MeterReading[]
   custodyBalances    CustodyBalance[]
-  custodyMovements   CustodyMovement[] @relation("TechnicianCustody")
-  createdCustody     CustodyMovement[] @relation("CustodyCreatedBy")
-  customerInvoices   Invoice[]         @relation("CustomerInvoices")
-  technicianInvoices Invoice[]         @relation("TechnicianInvoices")
-  createdInvoices    Invoice[]         @relation("InvoiceCreatedBy")
-  cashMovements      CashMovement[]    @relation("TechnicianCash")
-  collectedPayments  Payment[]         @relation("PaymentCollector")
-  createdPayments    Payment[]         @relation("PaymentCreatedBy")
-  createdCash        CashMovement[]    @relation("CashCreatedBy")
+  custodyMovements   CustodyMovement[]         @relation("TechnicianCustody")
+  createdCustody     CustodyMovement[]         @relation("CustodyCreatedBy")
+  customerInvoices   Invoice[]                 @relation("CustomerInvoices")
+  technicianInvoices Invoice[]                 @relation("TechnicianInvoices")
+  createdInvoices    Invoice[]                 @relation("InvoiceCreatedBy")
+  cashMovements      CashMovement[]            @relation("TechnicianCash")
+  collectedPayments  Payment[]                 @relation("PaymentCollector")
+  createdPayments    Payment[]                 @relation("PaymentCreatedBy")
+  createdCash        CashMovement[]            @relation("CashCreatedBy")
   notifications      Notification[]
   deviceTokens       DeviceToken[]
   broadcasts         Broadcast[]
   locationPoints     LocationPoint[]
-  workshopCustomer   WorkshopOrder[]   @relation("WorkshopCustomer")
-  workshopTechnician WorkshopOrder[]   @relation("WorkshopTechnician")
-  workshopCreated    WorkshopOrder[]   @relation("WorkshopCreatedBy")
+  workshopCustomer   WorkshopOrder[]           @relation("WorkshopCustomer")
+  workshopTechnician WorkshopOrder[]           @relation("WorkshopTechnician")
+  workshopCreated    WorkshopOrder[]           @relation("WorkshopCreatedBy")
   workshopEvents     WorkshopEvent[]
-  deposits           Deposit[]         @relation("DepositCustomer")
-  depositsCreated    Deposit[]         @relation("DepositCreatedBy")
-  depositsReviewed   Deposit[]         @relation("DepositReviewedBy")
+  deposits           Deposit[]                 @relation("DepositCustomer")
+  depositsCreated    Deposit[]                 @relation("DepositCreatedBy")
+  depositsReviewed   Deposit[]                 @relation("DepositReviewedBy")
+  supervisorStock    SupervisorStock[]
+  stockMoves         SupervisorStockMovement[] @relation("SupervisorStockMoves")
+  stockMovesTarget   SupervisorStockMovement[] @relation("SupervisorStockTarget")
+  stockMovesCreated  SupervisorStockMovement[] @relation("SupervisorStockCreatedBy")
 }
 
 model Machine {
@@ -299,6 +303,8 @@ model Item {
   custodyBalances  CustodyBalance[]
   custodyMovements CustodyMovement[]
   invoiceLines     InvoiceLine[]
+  supervisorStock  SupervisorStock[]
+  stockMoves       SupervisorStockMovement[]
 }
 
 /// رصيد عهدة الفني من كل صنف
@@ -622,4 +628,43 @@ model AppSetting {
   key       String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+enum SupervisorStockMoveType {
+  ADD // مدير الفنيين ضاف للمخزن بتاعه
+  FROM_MAIN // الإدارة حوّلت من المخزن الرئيسي
+  TO_MAIN // الإدارة رجّعت للمخزن الرئيسي
+  ISSUE // صرف لعهدة (المدير نفسه أو فني في فريقه)
+  ADJUST // تسوية من الإدارة (تالف / جرد)
+}
+
+/// مخزن مدير الفنيين: مستقل عن المخزن الرئيسي وعن عهدته الشخصية
+model SupervisorStock {
+  supervisorId Int
+  supervisor   User @relation(fields: [supervisorId], references: [id])
+  itemId       Int
+  item         Item @relation(fields: [itemId], references: [id])
+  qty          Int  @default(0)
+
+  @@id([supervisorId, itemId])
+}
+
+model SupervisorStockMovement {
+  id           Int                     @id @default(autoincrement())
+  supervisorId Int
+  supervisor   User                    @relation("SupervisorStockMoves", fields: [supervisorId], references: [id])
+  itemId       Int
+  item         Item                    @relation(fields: [itemId], references: [id])
+  type         SupervisorStockMoveType
+  /// موجب = دخل المخزن، سالب = خرج منه
+  qty          Int
+  /// الفني اللي اتصرف له (في الصرف)
+  technicianId Int?
+  technician   User?                   @relation("SupervisorStockTarget", fields: [technicianId], references: [id])
+  note         String?
+  createdById  Int
+  createdBy    User                    @relation("SupervisorStockCreatedBy", fields: [createdById], references: [id])
+  createdAt    DateTime                @default(now())
+
+  @@index([supervisorId, createdAt])
 }

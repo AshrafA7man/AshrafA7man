@@ -49,7 +49,7 @@ class _SupWalletScreenState extends State<SupWalletScreen> with SingleTickerProv
                 _parts.currentState?.reload();
               },
               icon: const Icon(Icons.warehouse_outlined),
-              label: const Text('المخزن'),
+              label: const Text('مخزني'),
             ),
           ],
           bottom: TabBar(
@@ -101,7 +101,7 @@ class _SupWalletScreenState extends State<SupWalletScreen> with SingleTickerProv
             builder: (context, items, reload) => RefreshIndicator(
               onRefresh: () async => reload(),
               child: items.isEmpty
-                  ? ListView(children: const [SizedBox(height: 80), EmptyView('عهدتك فاضية.\nالإدارة بتصرف لك من المخزن، أو ضيف قطعة اشتريتها', icon: Icons.inventory_2_outlined)])
+                  ? ListView(children: const [SizedBox(height: 80), EmptyView('عهدتك فاضية.\nاصرف لنفسك من مخزنك، أو ضيف قطعة اشتريتها', icon: Icons.inventory_2_outlined)])
                   : ListView(padding: const EdgeInsets.fromLTRB(12, 12, 12, 90), children: [
                       for (final b in items)
                         Card(
@@ -191,7 +191,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
           if (widget.technicianId != null)
             const Padding(
               padding: EdgeInsets.only(top: 10),
-              child: Text('القطعة هتتضاف لعهدة الفني على طول، من غير ما تتخصم من المخزن ولا من عهدتك', style: TextStyle(fontSize: 12, color: Brand.inkMute)),
+              child: Text('القطعة هتتضاف لعهدة الفني على طول، من غير ما تتخصم من مخزنك ولا من عهدتك', style: TextStyle(fontSize: 12, color: Brand.inkMute)),
             ),
           const SizedBox(height: 16),
           if (_isNew) ...[

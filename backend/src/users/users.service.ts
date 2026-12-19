@@ -137,15 +137,17 @@ export class UsersService {
   async deleteTechnician(id: number) {
     const tech = await this.prisma.user.findFirst({ where: { id, role: { in: HOLDER_ROLES }, deletedAt: null } });
     if (!tech) throw new NotFoundException('الفني غير موجود');
-    const [openTickets, openWorkshop, custody, cash] = await Promise.all([
+    const [openTickets, openWorkshop, custody, cash, stock] = await Promise.all([
       this.prisma.ticket.count({ where: { technicianId: id, status: { in: OPEN_STATUSES } } }),
       this.prisma.workshopOrder.count({ where: { technicianId: id, status: { in: ['ACCEPTED', 'RECEIVED', 'IN_REPAIR', 'READY'] } } }),
       this.prisma.custodyBalance.aggregate({ where: { technicianId: id }, _sum: { qty: true } }),
       this.cashBalances([id]),
+      this.prisma.supervisorStock.aggregate({ where: { supervisorId: id }, _sum: { qty: true } }),
     ]);
     if (openTickets) throw new BadRequestException(`الفني عليه ${openTickets} بلاغ مفتوح. انقلهم لفني تاني الأول`);
     if (openWorkshop) throw new BadRequestException(`الفني عليه ${openWorkshop} طلب صيانة داخلية مفتوح. انقلهم لفني تاني الأول`);
     if ((custody._sum.qty ?? 0) > 0) throw new BadRequestException('الفني معاه عهدة قطع غيار. استلمها منه الأول من صفحة العهد');
+    if ((stock._sum.qty ?? 0) > 0) throw new BadRequestException('مخزن مدير الفنيين فيه أصناف. رجّعها للمخزن الرئيسي الأول من صفحته');
     const balance = cash.get(id) ?? 0;
     if (Math.abs(balance) >= 0.01) throw new BadRequestException(`الفني معاه ${balance.toFixed(2)} جنيه نقدية. استلمها منه الأول من صفحة النقدية`);
 
@@ -157,7 +159,7 @@ export class UsersService {
             technicianTickets: true, createdTickets: true, ticketEvents: true, meterReadings: true, custodyMovements: true,
             createdCustody: true, technicianInvoices: true, createdInvoices: true, cashMovements: true, collectedPayments: true,
             createdPayments: true, createdCash: true, workshopTechnician: true, workshopCreated: true, workshopEvents: true,
-            depositsCreated: true, depositsReviewed: true, broadcasts: true,
+            depositsCreated: true, depositsReviewed: true, broadcasts: true, stockMoves: true, stockMovesTarget: true, stockMovesCreated: true,
           },
         },
       },
@@ -171,6 +173,7 @@ export class UsersService {
       await tx.user.updateMany({ where: { supervisorId: id }, data: { supervisorId: null } });
       if (!hasHistory) {
         await tx.custodyBalance.deleteMany({ where: { technicianId: id } });
+        await tx.supervisorStock.deleteMany({ where: { supervisorId: id } });
         await tx.user.delete({ where: { id } });
       } else {
         await tx.user.update({
