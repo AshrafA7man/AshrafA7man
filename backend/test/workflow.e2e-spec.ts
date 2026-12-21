@@ -1308,6 +1308,29 @@ describe('دورة العمل الكاملة', () => {
     expect(await inTeam(supTok)).toBe(false);
     await http.patch(`/api/technicians/${shared.id}`).set(auth(adminToken)).send({ supervisorIds: [cust.id] }).expect(400);
   });
+  it('بلاغ فتحه مدير واتحوّل لمدير تاني: التاني يشوفه ويتصرف فيه، والأصناف كلها في قايمة الشراء', async () => {
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    const sup3Tok = await login('sup3@test.com');
+    const sup = (await prisma.user.findUnique({ where: { email: 'sup1@test.com' } }))!;
+    const t3 = (await prisma.user.findUnique({ where: { email: 'tech3@test.com' } }))!;
+    const t2 = (await prisma.user.findUnique({ where: { email: 'tech2@test.com' } }))!;
+    const cust = (await prisma.user.findUnique({ where: { phone: '01233333399' } }))!;
+    // المدير 3 فتح البلاغ وعيّنه لفني من فريقه، والإدارة حوّلته للمدير 1
+    const tk = (await http.post('/api/tickets/quick').set(auth(sup3Tok)).send({ customerId: cust.id, newMachine: { model: 'MP 4000' }, description: 'بلاغ اتنقل بين مديرين' }).expect(201)).body.ticketId;
+    await http.post(`/api/tickets/${tk}/assign`).set(auth(sup3Tok)).send({ technicianId: t3.id }).expect(201);
+    await http.post(`/api/tickets/${tk}/route`).set(auth(adminToken)).send({ supervisorId: sup.id }).expect(201);
+    const list = (await http.get('/api/tickets').query({ pageSize: 100, search: 'بلاغ اتنقل' }).set(auth(supTok)).expect(200)).body.items;
+    expect(list.some((x: any) => x.id === tk)).toBe(true);
+    await http.get(`/api/tickets/${tk}`).set(auth(supTok)).expect(200);
+    await http.get(`/api/tickets/${tk}`).set(auth(sup3Tok)).expect(403);
+    // يقدر يعيد التعيين لفني من فريقه حتى لو الفني الحالي مش تبعه
+    await http.post(`/api/tickets/${tk}/assign`).set(auth(supTok)).send({ technicianId: t2.id }).expect(201);
+    // قايمة الشراء فيها الحبر مش قطع الغيار بس
+    await http.post('/api/items').set(auth(adminToken)).send({ name: 'حبر تجربة الكتالوج', kind: 'INK', price: 300 }).expect(201);
+    const cat = (await http.get('/api/custody/catalog').set(auth(supTok)).expect(200)).body;
+    expect(cat.some((i: any) => i.name === 'حبر تجربة الكتالوج')).toBe(true);
+  });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

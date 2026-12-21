@@ -188,7 +188,7 @@ export class CustodyService {
 
   /** الأصناف اللي مدير الفنيين يقدر يختار منها وهو بيسجّل شراء */
   catalog() {
-    return this.prisma.item.findMany({ where: { active: true, kind: ItemKind.PART }, select: { id: true, name: true, unit: true, price: true }, orderBy: { name: 'asc' } });
+    return this.prisma.item.findMany({ where: { active: true }, select: { id: true, name: true, unit: true, price: true }, orderBy: { name: 'asc' } });
   }
 
   /** ملخص العهدة: الإدارة كل الفنيين ومديرين الفنيين، ومدير الفنيين فريقه */

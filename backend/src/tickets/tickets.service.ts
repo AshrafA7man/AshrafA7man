@@ -26,14 +26,19 @@ const ticketInclude = {
   createdBy: { select: { id: true, name: true, role: true } },
 } satisfies Prisma.TicketInclude;
 
-/** البلاغات اللي مدير الفنيين يشوفها: مش تبع مدير تاني */
+/**
+ * البلاغات اللي مدير الفنيين يشوفها: المتحوّلة له (حتى لو مدير تاني فاتحها)،
+ * أو اللي مش تبع حد ومش مفتوحة من مدير تاني.
+ */
 export function supervisorTicketScope(supervisorId: number): Prisma.TicketWhereInput {
   // جوه AND عشان الـ OR بتاع البحث ميغطيش عليه
   return {
-    AND: [
-      { OR: [{ supervisorId: null }, { supervisorId }] },
-      { NOT: { createdBy: { role: Role.SUPERVISOR, id: { not: supervisorId } } } },
-    ],
+    AND: [{
+      OR: [
+        { supervisorId },
+        { supervisorId: null, NOT: { createdBy: { role: Role.SUPERVISOR, id: { not: supervisorId } } } },
+      ],
+    }],
   };
 }
 
@@ -59,7 +64,9 @@ export class TicketsService {
    */
   private async assertSupervisorCan(user: AuthUser, t: Ticket) {
     if (!isSupervisor(user)) return;
-    if (t.supervisorId && t.supervisorId !== user.id) throw new ForbiddenException('البلاغ ده تبع مدير فنيين تاني');
+    // البلاغ المتحوّل له بيتصرف فيه كامل، حتى لو مع فني برّه فريقه
+    if (t.supervisorId === user.id) return;
+    if (t.supervisorId) throw new ForbiddenException('البلاغ ده تبع مدير فنيين تاني');
     const creator = await this.prisma.user.findUnique({ where: { id: t.createdById }, select: { role: true } });
     if (creator?.role === Role.SUPERVISOR && t.createdById !== user.id) throw new ForbiddenException('البلاغ ده تبع مدير فنيين تاني');
     if (t.technicianId) {
@@ -111,7 +118,7 @@ export class TicketsService {
     if (!t) throw new NotFoundException('البلاغ غير موجود');
     if (user.role === Role.CUSTOMER && t.customerId !== user.id) throw new ForbiddenException();
     if (user.role === Role.TECHNICIAN && t.technicianId !== user.id) throw new ForbiddenException('البلاغ مش متعيّن لك');
-    if (user.role === Role.SUPERVISOR && ((t.supervisorId && t.supervisorId !== user.id) || (t.createdBy.role === Role.SUPERVISOR && t.createdById !== user.id))) {
+    if (user.role === Role.SUPERVISOR && (t.supervisorId ? t.supervisorId !== user.id : t.createdBy.role === Role.SUPERVISOR && t.createdById !== user.id)) {
       throw new ForbiddenException('البلاغ ده تبع مدير فنيين تاني');
     }
     return { ...t, underWarranty: isUnderWarranty(t.machine) };
