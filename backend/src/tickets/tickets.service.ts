@@ -92,7 +92,7 @@ export class TicketsService {
       where.OR = or;
     }
     const [items, total] = await Promise.all([
-      this.prisma.ticket.findMany({ where, include: ticketInclude, orderBy: { updatedAt: 'desc' }, skip, take }),
+      this.prisma.ticket.findMany({ where, include: ticketInclude, orderBy: q.sort === 'created' ? { createdAt: 'desc' } : { updatedAt: 'desc' }, skip, take }),
       this.prisma.ticket.count({ where }),
     ]);
     return paged(items, total, page, pageSize);

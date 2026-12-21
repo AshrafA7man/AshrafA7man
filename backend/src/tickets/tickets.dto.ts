@@ -1,5 +1,5 @@
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsEnum, IsInt, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
+import { IsArray, IsEnum, IsIn, IsInt, IsOptional, IsString, Min, MinLength, ValidateNested } from 'class-validator';
 import { MachineKind, TicketStatus, TicketType } from '@prisma/client';
 
 export class CreateTicketDto {
@@ -72,6 +72,8 @@ export class TicketQuery {
   @IsOptional() @Type(() => Number) @IsInt() customerId?: number;
   @IsOptional() @Type(() => Number) @IsInt() machineId?: number;
   @IsOptional() @IsString() search?: string;
+  /** created = الأحدث إنشاءً الأول (الافتراضي: آخر تحديث) */
+  @IsOptional() @IsIn(['created', 'updated']) sort?: 'created' | 'updated';
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page?: number;
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) pageSize?: number;
 }

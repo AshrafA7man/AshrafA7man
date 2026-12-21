@@ -20,7 +20,7 @@ export default function Tickets() {
   const type = params.get('type') ?? '';
   const technicianId = params.get('technicianId') ?? '';
   const { data: techs } = useApi<User[]>('/technicians');
-  const { data, isLoading } = useApi<Paged<Ticket>>('/tickets', { status, scope, type, technicianId, search, page }, { refetchInterval: 30000 });
+  const { data, isLoading } = useApi<Paged<Ticket>>('/tickets', { status, scope, type, technicianId, search, page, sort: 'created' }, { refetchInterval: 30000 });
   useEffect(() => setPage(1), [status, scope, type, technicianId, search]);
 
   const set = (k: string, v: string) => {
@@ -56,17 +56,19 @@ export default function Tickets() {
         {isLoading ? <Loading /> : !data?.items.length ? <Empty>لا توجد بلاغات</Empty> : (
           <div className="overflow-x-auto">
             <table className="table-base">
-              <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>الحالة</th><th>آخر تحديث</th></tr></thead>
+              <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>الحالة</th><th>تاريخ البلاغ</th></tr></thead>
               <tbody>
                 {data.items.map((t) => (
                   <tr key={t.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/tickets/${t.id}`))}>
                     <td><Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
                     <td>{ticketTypeLabel[t.type]}</td>
                     <td><div>{t.customer.name}</div><div className="text-xs text-ink-mute" dir="ltr">{t.customer.phone}</div></td>
-                    <td><div>{t.machine.model}</div><div className="text-xs text-ink-mute">{t.machine.serialNumber ? `${t.machine.serialNumber} · ` : ''}{ownershipLabel[t.machine.ownership]}</div></td>
+                    <td><div>{t.machine.model}</div>{(t.machine.serialNumber || t.machine.ownership === 'WARRANTY') && (
+                      <div className="text-xs text-ink-mute"><span dir="ltr">{t.machine.serialNumber}</span>{t.machine.serialNumber && t.machine.ownership === 'WARRANTY' ? ' · ' : ''}{t.machine.ownership === 'WARRANTY' ? ownershipLabel.WARRANTY : ''}</div>
+                    )}</td>
                     <td>{t.technician?.name ?? (['NEW', 'ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(t.status) ? <QuickAssign ticketId={t.id} techs={techs} /> : <span className="text-ink-mute">—</span>)}</td>
                     <td><Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></td>
-                    <td className="whitespace-nowrap text-xs text-ink-mute">{dateTime(t.updatedAt)}</td>
+                    <td className="whitespace-nowrap text-xs text-ink-mute">{dateTime(t.createdAt)}</td>
                   </tr>
                 ))}
               </tbody>
