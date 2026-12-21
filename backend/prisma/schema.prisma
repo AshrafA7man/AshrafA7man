@@ -128,8 +128,8 @@ model User {
   /// بيزيد لما المدير يغيّر كلمة السر أو الحساب يتحذف، فكل الجلسات القديمة تبطل
   sessionVersion     Int              @default(0)
   /// للفني: مدير الفنيين المسئول عنه
-  supervisorId       Int?
-  supervisor         User?            @relation("Team", fields: [supervisorId], references: [id], onDelete: SetNull)
+  /// مديرين الفنيين اللي الفني تبعهم (ممكن أكتر من مدير)
+  supervisors        User[]           @relation("Team")
   /// لمدير الفنيين: نقطة الاستلام المسئول عنها
   locationId         Int?
   location           ServiceLocation? @relation(fields: [locationId], references: [id], onDelete: SetNull)

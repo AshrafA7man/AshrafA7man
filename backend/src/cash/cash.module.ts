@@ -103,8 +103,8 @@ export class CashService {
   /** الإدارة: كل الفنيين ومديرين الفنيين. مدير الفنيين: فريقه بس */
   async technicians(supervisorId?: number) {
     const techs = await this.prisma.user.findMany({
-      where: supervisorId ? { supervisorId, role: Role.TECHNICIAN, deletedAt: null } : { role: { in: HOLDER_ROLES }, deletedAt: null },
-      select: { id: true, name: true, active: true, role: true, supervisor: { select: { id: true, name: true } } },
+      where: supervisorId ? { supervisors: { some: { id: supervisorId } }, role: Role.TECHNICIAN, deletedAt: null } : { role: { in: HOLDER_ROLES }, deletedAt: null },
+      select: { id: true, name: true, active: true, role: true, supervisors: { where: { deletedAt: null }, select: { id: true, name: true } } },
       orderBy: [{ role: 'desc' }, { name: 'asc' }],
     });
     return Promise.all(techs.map(async (t) => ({ ...t, balance: await this.balance(t.id) })));

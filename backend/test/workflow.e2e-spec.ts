@@ -947,9 +947,9 @@ describe('دورة العمل الكاملة', () => {
       .send({ name: 'مدير الأقصر', email: 'sup1@test.com', password: 'temp123', role: 'SUPERVISOR', locationId: loc1.id }).expect(201)).body;
     const sup2 = (await http.post('/api/technicians').set(auth(adminToken))
       .send({ name: 'مدير أسوان', email: 'sup2@test.com', password: 'temp123', role: 'SUPERVISOR', locationId: loc2.id }).expect(201)).body;
-    await http.post('/api/technicians').set(auth(adminToken)).send({ name: 'غلط', email: 'bad@test.com', password: 'temp123', supervisorId: techId }).expect(400);
+    await http.post('/api/technicians').set(auth(adminToken)).send({ name: 'غلط', email: 'bad@test.com', password: 'temp123', supervisorIds: [techId] }).expect(400);
     const t2 = (await http.post('/api/technicians').set(auth(adminToken))
-      .send({ name: 'فني الأقصر', email: 'tech2@test.com', password: 'temp123', supervisorId: sup.id }).expect(201)).body;
+      .send({ name: 'فني الأقصر', email: 'tech2@test.com', password: 'temp123', supervisorIds: [sup.id] }).expect(201)).body;
     const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
     const supTok = await login('sup1@test.com');
     const sup2Tok = await login('sup2@test.com');
@@ -959,7 +959,7 @@ describe('دورة العمل الكاملة', () => {
     expect(def.some((u: any) => u.id === sup.id)).toBe(false);
     const all = (await http.get('/api/technicians').query({ role: 'all' }).set(auth(adminToken)).expect(200)).body;
     expect(all.find((u: any) => u.id === sup.id)).toMatchObject({ role: 'SUPERVISOR', location: { id: loc1.id }, teamCount: 1 });
-    expect(all.find((u: any) => u.id === t2.id)).toMatchObject({ supervisor: { id: sup.id } });
+    expect(all.find((u: any) => u.id === t2.id)).toMatchObject({ supervisors: [{ id: sup.id }] });
     // مدير الفنيين ممنوع من شاشات الإدارة
     await http.get('/api/technicians').set(auth(supTok)).expect(403);
     await http.get('/api/cash/technicians').set(auth(supTok)).expect(403);
@@ -1254,7 +1254,7 @@ describe('دورة العمل الكاملة', () => {
     expect(await qtyOf(sup3Tok)).toBe(0);
     expect(await prisma.notification.findFirst({ where: { userId: sup.id, title: 'الإدارة ضافت أصناف لمخزنك' } })).toBeTruthy();
     // المدير التاني ميقدرش يصرف من مخزن غيره
-    const t3 = (await http.post('/api/technicians').set(auth(adminToken)).send({ name: 'فني فريق 3', email: 'tech3@test.com', password: 'temp123', supervisorId: sup3.id }).expect(201)).body;
+    const t3 = (await http.post('/api/technicians').set(auth(adminToken)).send({ name: 'فني فريق 3', email: 'tech3@test.com', password: 'temp123', supervisorIds: [sup3.id] }).expect(201)).body;
     await http.post('/api/custody/issue').set(auth(sup3Tok)).send({ technicianId: t3.id, lines: [{ itemId: item.id, qty: 1 }] }).expect(400);
     // إرجاع للرئيسي وتسوية (بسبب)
     await http.post(`/api/supervisor-stock/${sup.id}/to-main`).set(auth(adminToken)).send({ lines: [{ itemId: item.id, qty: 2 }] }).expect(201);
@@ -1276,6 +1276,37 @@ describe('دورة العمل الكاملة', () => {
     // مدير مخزنه فيه أصناف مينفعش يتحذف
     const del = await http.delete(`/api/technicians/${sup.id}`).set(auth(adminToken));
     expect(del.status).toBe(400);
+  });
+  it('الفني ممكن يبقى تبع أكتر من مدير فنيين', async () => {
+    const login = async (email: string) => (await http.post('/api/auth/login').send({ identifier: email, password: 'temp123' }).expect(200)).body.token as string;
+    const supTok = await login('sup1@test.com');
+    const sup3Tok = await login('sup3@test.com');
+    const sup = (await prisma.user.findUnique({ where: { email: 'sup1@test.com' } }))!;
+    const sup3 = (await prisma.user.findUnique({ where: { email: 'sup3@test.com' } }))!;
+    const shared = (await http.post('/api/technicians').set(auth(adminToken))
+      .send({ name: 'فني مشترك', email: 'shared@test.com', password: 'temp123', supervisorIds: [sup.id, sup3.id] }).expect(201)).body;
+    const one = (await http.get(`/api/technicians/${shared.id}`).set(auth(adminToken)).expect(200)).body;
+    expect(one.supervisors.map((x: any) => x.id).sort()).toEqual([sup.id, sup3.id].sort());
+    // الاتنين شايفينه في فريقهم ويقدروا يتعاملوا معاه
+    const inTeam = async (tok: string) => (await http.get('/api/custody/team').set(auth(tok)).expect(200)).body.some((x: any) => x.id === shared.id);
+    expect(await inTeam(supTok)).toBe(true);
+    expect(await inTeam(sup3Tok)).toBe(true);
+    await http.get(`/api/custody/technicians/${shared.id}`).set(auth(sup3Tok)).expect(200);
+    const sup1Team = (await http.get('/api/technicians').query({ role: 'all' }).set(auth(adminToken)).expect(200)).body.find((u: any) => u.id === sup.id);
+    expect(sup1Team.teamCount).toBeGreaterThanOrEqual(2);
+    // بلاغ متحوّل لمدير معيّن: المدير التاني مايقدرش يعيّنه حتى لو الفني في فريقه
+    const cust = (await prisma.user.findUnique({ where: { phone: '01233333399' } }))!;
+    const tk = (await http.post('/api/tickets/quick').set(auth(adminToken)).send({ customerId: cust.id, newMachine: { model: 'MP 301' }, description: 'بلاغ الفني المشترك' }).expect(201)).body.ticketId;
+    await http.post(`/api/tickets/${tk}/route`).set(auth(adminToken)).send({ supervisorId: sup.id }).expect(201);
+    await http.post(`/api/tickets/${tk}/assign`).set(auth(sup3Tok)).send({ technicianId: shared.id }).expect(403);
+    await http.post(`/api/tickets/${tk}/assign`).set(auth(supTok)).send({ technicianId: shared.id }).expect(201);
+    // إزالة مدير من الفني
+    await http.patch(`/api/technicians/${shared.id}`).set(auth(adminToken)).send({ supervisorIds: [sup.id] }).expect(200);
+    expect(await inTeam(sup3Tok)).toBe(false);
+    await http.get(`/api/custody/technicians/${shared.id}`).set(auth(sup3Tok)).expect(403);
+    await http.patch(`/api/technicians/${shared.id}`).set(auth(adminToken)).send({ supervisorIds: [] }).expect(200);
+    expect(await inTeam(supTok)).toBe(false);
+    await http.patch(`/api/technicians/${shared.id}`).set(auth(adminToken)).send({ supervisorIds: [cust.id] }).expect(400);
   });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {

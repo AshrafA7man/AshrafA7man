@@ -12,7 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CreateCustomerDto, CreateTechnicianDto, UpdateUserDto, UserQuery } from './users.dto';
 
 const teamSelect = {
-  supervisor: { select: { id: true, name: true } },
+  supervisors: { where: { deletedAt: null }, select: { id: true, name: true }, orderBy: { name: 'asc' } },
   location: { select: { id: true, name: true } },
   _count: { select: { team: { where: { deletedAt: null } } } },
 } as const;
@@ -54,7 +54,7 @@ export class UsersService {
     if (phone && !PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     await this.assertUnique(email, phone);
     const role = dto.role === 'SUPERVISOR' ? Role.SUPERVISOR : Role.TECHNICIAN;
-    const links = await this.teamLinks(role, { supervisorId: dto.supervisorId, locationId: dto.locationId });
+    const { supervisorIds, ...links } = await this.teamLinks(role, { supervisorIds: dto.supervisorIds, locationId: dto.locationId });
     return this.prisma.user.create({
       data: {
         role,
@@ -64,20 +64,22 @@ export class UsersService {
         passwordHash: await hashPassword(dto.password),
         mustChangePassword: true,
         ...links,
+        ...(supervisorIds?.length ? { supervisors: { connect: supervisorIds.map((id) => ({ id })) } } : {}),
       },
       select: publicUserSelect,
     });
   }
 
-  /** الفني ليه مدير فنيين، ومدير الفنيين ليه نقطة استلام. بيتأكد إن الاتنين موجودين */
-  private async teamLinks(role: Role, dto: { supervisorId?: number | null; locationId?: number | null }) {
-    const out: { supervisorId?: number | null; locationId?: number | null } = {};
-    if (role === Role.TECHNICIAN && dto.supervisorId !== undefined) {
-      if (dto.supervisorId) {
-        const sup = await this.prisma.user.findFirst({ where: { id: dto.supervisorId, role: Role.SUPERVISOR, deletedAt: null } });
-        if (!sup) throw new BadRequestException('مدير الفنيين غير موجود');
+  /** الفني ليه مدير فنيين أو أكتر، ومدير الفنيين ليه نقطة استلام. بيتأكد إنهم موجودين */
+  private async teamLinks(role: Role, dto: { supervisorIds?: number[]; locationId?: number | null }) {
+    const out: { supervisorIds?: number[]; locationId?: number | null } = {};
+    if (role === Role.TECHNICIAN && dto.supervisorIds !== undefined) {
+      const ids = [...new Set(dto.supervisorIds)];
+      if (ids.length) {
+        const n = await this.prisma.user.count({ where: { id: { in: ids }, role: Role.SUPERVISOR, deletedAt: null } });
+        if (n !== ids.length) throw new BadRequestException('مدير الفنيين غير موجود');
       }
-      out.supervisorId = dto.supervisorId || null;
+      out.supervisorIds = ids;
     }
     if (role === Role.SUPERVISOR && dto.locationId !== undefined) {
       if (dto.locationId) {
@@ -93,7 +95,7 @@ export class UsersService {
     const techs = await this.prisma.user.findMany({
       where: {
         ...this.searchWhere(q.role === 'all' ? HOLDER_ROLES : q.role === 'SUPERVISOR' ? Role.SUPERVISOR : Role.TECHNICIAN, q.search),
-        ...(q.supervisorId ? { supervisorId: q.supervisorId } : {}),
+        ...(q.supervisorId ? { supervisors: { some: { id: q.supervisorId } } } : {}),
       },
       select: {
         ...publicUserSelect,
@@ -169,8 +171,8 @@ export class UsersService {
       await tx.deviceToken.deleteMany({ where: { userId: id } });
       await tx.locationPoint.deleteMany({ where: { technicianId: id } });
       await tx.notification.deleteMany({ where: { userId: id } });
-      // فريق مدير الفنيين بيفضل من غير مدير لحد ما الإدارة تحدد لهم مدير تاني
-      await tx.user.updateMany({ where: { supervisorId: id }, data: { supervisorId: null } });
+      // فريق مدير الفنيين بيتفك منه (ولو ليهم مديرين تانيين بيفضلوا معاهم)
+      await tx.user.update({ where: { id }, data: { team: { set: [] }, supervisors: { set: [] } } });
       if (!hasHistory) {
         await tx.custodyBalance.deleteMany({ where: { technicianId: id } });
         await tx.supervisorStock.deleteMany({ where: { supervisorId: id } });
@@ -258,13 +260,14 @@ export class UsersService {
   async update(id: number, role: Role | Role[], dto: UpdateUserDto) {
     const user = await this.prisma.user.findFirst({ where: { id, role: Array.isArray(role) ? { in: role } : role, deletedAt: null } });
     if (!user) throw new NotFoundException('المستخدم غير موجود');
-    const { supervisorId, locationId, ...rest } = dto;
-    const links = await this.teamLinks(user.role, { supervisorId, locationId });
+    const { supervisorIds: rawIds, locationId, ...rest } = dto;
+    const { supervisorIds, ...links } = await this.teamLinks(user.role, { supervisorIds: rawIds, locationId });
     const email = dto.email ? dto.email.trim().toLowerCase() : undefined;
     const phone = dto.phone ? normalizePhone(dto.phone) : undefined;
     if (phone && phone !== user.phone && !PHONE_REGEX.test(phone)) throw new BadRequestException('رقم التليفون لازم يكون 11 رقم ويبدأ بـ 010 أو 011 أو 012 أو 015');
     await this.assertUnique(email, phone, id);
-    const data: Prisma.UserUncheckedUpdateInput = { ...rest, email, phone, ...links };
+    const data: Prisma.UserUpdateInput = { ...rest, email, phone, ...(links.locationId !== undefined ? { location: links.locationId ? { connect: { id: links.locationId } } : { disconnect: true } } : {}) };
+    if (supervisorIds) data.supervisors = { set: supervisorIds.map((sid) => ({ id: sid })) };
     if (user.role !== Role.TECHNICIAN) delete data.trackLocation;
     const updated = await this.prisma.user.update({ where: { id }, data, select: { ...publicUserSelect, ...teamSelect } });
     if (user.role === Role.TECHNICIAN && dto.trackLocation !== undefined && dto.trackLocation !== user.trackLocation) {

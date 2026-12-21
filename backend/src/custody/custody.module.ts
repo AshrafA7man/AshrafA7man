@@ -195,7 +195,7 @@ export class CustodyService {
   async summary(supervisorId?: number) {
     const [techs, balances] = await Promise.all([
       this.prisma.user.findMany({
-        where: supervisorId ? { supervisorId, role: Role.TECHNICIAN, deletedAt: null } : { role: { in: HOLDER_ROLES }, deletedAt: null },
+        where: supervisorId ? { supervisors: { some: { id: supervisorId } }, role: Role.TECHNICIAN, deletedAt: null } : { role: { in: HOLDER_ROLES }, deletedAt: null },
         select: { id: true, name: true, active: true, role: true },
         orderBy: [{ role: 'desc' }, { name: 'asc' }],
       }),

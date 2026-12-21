@@ -9,7 +9,7 @@ import { cashIn, cashTypeLabel } from '../lib/labels';
 import type { Paged } from '../lib/types';
 
 export default function CashPage() {
-  const { data, isLoading } = useApi<{ id: number; name: string; active: boolean; balance: string; role?: string; supervisor?: { id: number; name: string } | null }[]>('/cash/technicians');
+  const { data, isLoading } = useApi<{ id: number; name: string; active: boolean; balance: string; role?: string; supervisors?: { id: number; name: string }[] }[]>('/cash/technicians');
   const [handover, setHandover] = useState<{ id: number; balance: number } | null>(null);
   const [money2, setMoney2] = useState<{ id: number; balance: number; mode: 'advance' | 'expense' } | null>(null);
   const total = data?.reduce((s, t) => s + Number(t.balance), 0) ?? 0;
@@ -26,7 +26,7 @@ export default function CashPage() {
                   <td>
                     <Link className="text-primary" to={`/technicians/${t.id}`}>{t.name}</Link>
                     {t.role === 'SUPERVISOR' && <span className="mr-1"><Badge tone="violet">مدير فنيين</Badge></span>}
-                    {t.supervisor && <span className="block text-xs text-ink-mute">فريق {t.supervisor.name}</span>}
+                    {!!t.supervisors?.length && <span className="block text-xs text-ink-mute">فريق {t.supervisors.map((s) => s.name).join('، ')}</span>}
                   </td>
                   <td className="font-semibold">{money(t.balance)}</td>
                   <td>

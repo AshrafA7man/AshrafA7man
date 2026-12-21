@@ -69,7 +69,7 @@ class LocationController {
   @Get('technicians')
   async technicians(@CurrentUser() user: AuthUser) {
     const techs = await this.prisma.user.findMany({
-      where: { role: Role.TECHNICIAN, active: true, deletedAt: null, ...(user.role === Role.SUPERVISOR ? { supervisorId: user.id } : {}) },
+      where: { role: Role.TECHNICIAN, active: true, deletedAt: null, ...(user.role === Role.SUPERVISOR ? { supervisors: { some: { id: user.id } } } : {}) },
       select: {
         id: true, name: true, phone: true, trackLocation: true,
         lastLat: true, lastLng: true, lastAccuracy: true, lastLocationAt: true,

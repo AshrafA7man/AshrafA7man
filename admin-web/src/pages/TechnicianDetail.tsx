@@ -76,7 +76,15 @@ export default function TechnicianDetail() {
                 ) : <span className="text-ink-mute">مفيش فنيين لسه، حددهم من "تعديل" في صفحة كل فني</span>}
               </InfoRow>
             </>
-          ) : <InfoRow label="مدير الفنيين">{t.supervisor ? <Link className="text-primary" to={`/technicians/${t.supervisor.id}`}>{t.supervisor.name}</Link> : 'الإدارة مباشرة'}</InfoRow>}
+          ) : (
+            <InfoRow label={t.supervisors && t.supervisors.length > 1 ? 'مديرين الفنيين' : 'مدير الفنيين'}>
+              {t.supervisors?.length ? (
+                <span className="flex flex-wrap justify-end gap-1">
+                  {t.supervisors.map((s) => <Link key={s.id} className="rounded-full bg-canvas-soft px-2 py-0.5 text-xs text-primary" to={`/technicians/${s.id}`}>{s.name}</Link>)}
+                </span>
+              ) : 'الإدارة مباشرة'}
+            </InfoRow>
+          )}
           {!isSup && <InfoRow label="بلاغات مفتوحة">{t.openTickets}{!!t.waitingCustomer && <span className="text-xs text-ink-mute"> (منها {t.waitingCustomer} بانتظار العميل)</span>}</InfoRow>}
           {!isSup && <InfoRow label="تتبع الموقع">{t.trackLocation ? <Link className="text-primary" to="/map">مفعّل · عرض على الخريطة</Link> : 'مقفول'}</InfoRow>}
           <InfoRow label="النقدية معه">{money(t.cashBalance)}</InfoRow>

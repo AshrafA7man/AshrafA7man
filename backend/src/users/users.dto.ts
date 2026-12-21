@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsArray, IsBoolean, IsEmail, IsEnum, IsIn, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 
 export class CreateTechnicianDto {
   @IsString() @MinLength(2) name!: string;
@@ -9,8 +9,8 @@ export class CreateTechnicianDto {
   @IsString() @MinLength(6, { message: 'كلمة السر لازم تكون 6 حروف على الأقل' }) password!: string;
   /** SUPERVISOR = مدير فنيين */
   @IsOptional() @IsIn(['TECHNICIAN', 'SUPERVISOR']) role?: 'TECHNICIAN' | 'SUPERVISOR';
-  /** للفني: مدير الفنيين بتاعه */
-  @IsOptional() @Type(() => Number) @IsInt() supervisorId?: number;
+  /** للفني: مديرين الفنيين اللي تبعهم (ممكن أكتر من واحد) */
+  @IsOptional() @IsArray() @Type(() => Number) @IsInt({ each: true }) supervisorIds?: number[];
   /** لمدير الفنيين: نقطة الاستلام */
   @IsOptional() @Type(() => Number) @IsInt() locationId?: number;
 }
@@ -24,8 +24,8 @@ export class UpdateUserDto {
   @IsOptional() @IsBoolean() active?: boolean;
   /** للفني: تفعيل تتبع الموقع المباشر */
   @IsOptional() @IsBoolean() trackLocation?: boolean;
-  /** للفني: مدير الفنيين بتاعه (null = من غير مدير) */
-  @IsOptional() @Type(() => Number) supervisorId?: number | null;
+  /** للفني: مديرين الفنيين اللي تبعهم ([] = من غير مدير) */
+  @IsOptional() @IsArray() @Type(() => Number) @IsInt({ each: true }) supervisorIds?: number[];
   /** لمدير الفنيين: نقطة الاستلام (null = من غير) */
   @IsOptional() @Type(() => Number) locationId?: number | null;
 }

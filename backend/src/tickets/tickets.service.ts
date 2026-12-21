@@ -63,8 +63,8 @@ export class TicketsService {
     const creator = await this.prisma.user.findUnique({ where: { id: t.createdById }, select: { role: true } });
     if (creator?.role === Role.SUPERVISOR && t.createdById !== user.id) throw new ForbiddenException('البلاغ ده تبع مدير فنيين تاني');
     if (t.technicianId) {
-      const tech = await this.prisma.user.findUnique({ where: { id: t.technicianId }, select: { supervisorId: true } });
-      if (tech?.supervisorId !== user.id) throw new ForbiddenException('البلاغ مع فني في فريق تاني');
+      const tech = await this.prisma.user.findUnique({ where: { id: t.technicianId }, select: { supervisors: { select: { id: true } } } });
+      if (!tech?.supervisors.some((s) => s.id === user.id)) throw new ForbiddenException('البلاغ مع فني في فريق تاني');
     }
   }
 
@@ -389,7 +389,9 @@ export class TicketsService {
     });
     const done = { title: `الفني أنهى ${this.label(t)}`, body: `${user.name} - في انتظار تأكيد العميل`, data };
     await this.notifications.notifyAdmins(done);
-    await this.notifications.notifySupervisorOf(user.id, done);
+    // البلاغ المتحوّل لمدير معيّن بيبلّغه هو بس، غير كده كل مديرين الفني
+    if (t.supervisorId) await this.notifications.notifyUsers([t.supervisorId], done);
+    else await this.notifications.notifySupervisorOf(user.id, done);
     return updated;
   }
 
@@ -433,7 +435,9 @@ export class TicketsService {
       await this.notifications.notifyUsers([t.technicianId], { title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
     }
     await this.notifications.notifyAdmins({ title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
-    await this.notifications.notifySupervisorOf(t.technicianId, { title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data });
+    const reopened = { title: `العميل أعاد فتح ${this.label(t)}`, body: reason, data };
+    if (t.supervisorId) await this.notifications.notifyUsers([t.supervisorId], reopened);
+    else await this.notifications.notifySupervisorOf(t.technicianId, reopened);
     return updated;
   }
 

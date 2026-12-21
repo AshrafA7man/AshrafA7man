@@ -76,7 +76,7 @@ export class NotificationsController {
   @Roles(Role.SUPERVISOR)
   @Post('team')
   async sendTeam(@CurrentUser() sup: AuthUser, @Body() dto: TeamNotificationDto) {
-    const where: Prisma.UserWhereInput = { role: Role.TECHNICIAN, active: true, deletedAt: null, supervisorId: sup.id };
+    const where: Prisma.UserWhereInput = { role: Role.TECHNICIAN, active: true, deletedAt: null, supervisors: { some: { id: sup.id } } };
     if (dto.userIds?.length) where.id = { in: dto.userIds };
     const users = await this.prisma.user.findMany({ where, select: { id: true } });
     if (dto.userIds?.length && users.length !== new Set(dto.userIds).size) throw new BadRequestException('فيه فني مش في فريقك');

@@ -17,7 +17,7 @@ export interface User {
   address?: string | null; companyName?: string | null; active: boolean; mustChangePassword: boolean; createdAt: string;
   trackLocation?: boolean; deletedAt?: string | null; googleEmail?: string | null;
   /** للفني: مدير الفنيين بتاعه، ولمدير الفنيين: نقطة الاستلام وفريقه */
-  supervisor?: { id: number; name: string } | null; location?: { id: number; name: string } | null;
+  supervisors?: { id: number; name: string }[]; location?: { id: number; name: string } | null;
   teamCount?: number; team?: { id: number; name: string; active: boolean }[];
 }
 export interface Brief { id: number; name: string; phone?: string | null; email?: string | null }

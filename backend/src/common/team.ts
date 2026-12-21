@@ -11,9 +11,12 @@ export const isSupervisor = (u: AuthUser) => u.role === Role.SUPERVISOR;
 
 /** فني شغال في فريق مدير الفنيين ده */
 export async function teamMember(db: Db, supervisorId: number, technicianId: number) {
-  const tech = await db.user.findFirst({ where: { id: technicianId, role: Role.TECHNICIAN, deletedAt: null } });
+  const tech = await db.user.findFirst({
+    where: { id: technicianId, role: Role.TECHNICIAN, deletedAt: null },
+    include: { supervisors: { where: { id: supervisorId }, select: { id: true } } },
+  });
   if (!tech) throw new BadRequestException('الفني غير موجود');
-  if (tech.supervisorId !== supervisorId) throw new ForbiddenException('الفني ده مش في فريقك');
+  if (!tech.supervisors.length) throw new ForbiddenException('الفني ده مش في فريقك');
   return tech;
 }
 

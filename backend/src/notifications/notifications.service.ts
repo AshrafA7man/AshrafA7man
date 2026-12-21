@@ -89,11 +89,11 @@ export class NotificationsService implements OnModuleInit {
     await this.notifyUsers(sups.map((u) => u.id), payload);
   }
 
-  /** مدير الفنيين المسئول عن الفني ده (لو ليه) */
+  /** مديرين الفنيين المسئولين عن الفني ده (لو ليه) */
   async notifySupervisorOf(technicianId: number | null | undefined, payload: NotifyPayload) {
     if (!technicianId) return;
-    const t = await this.prisma.user.findUnique({ where: { id: technicianId }, select: { supervisorId: true } });
-    if (t?.supervisorId) await this.notifyUsers([t.supervisorId], payload);
+    const t = await this.prisma.user.findUnique({ where: { id: technicianId }, select: { supervisors: { where: { deletedAt: null }, select: { id: true } } } });
+    if (t?.supervisors.length) await this.notifyUsers(t.supervisors.map((s) => s.id), payload);
   }
 
   /** مديرين الفنيين المسئولين عن نقطة الاستلام دي */

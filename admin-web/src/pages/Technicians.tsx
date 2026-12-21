@@ -32,7 +32,9 @@ export default function Technicians() {
                     <td className="text-sm">
                       {t.role === 'SUPERVISOR'
                         ? <>{t.teamCount ?? 0} فني{t.location && <span className="block text-xs text-ink-mute">نقطة الاستلام: {t.location.name}</span>}</>
-                        : t.supervisor ? <Link className="text-primary" to={`/technicians/${t.supervisor.id}`}>{t.supervisor.name}</Link> : <span className="text-ink-mute">—</span>}
+                        : t.supervisors?.length
+                          ? t.supervisors.map((s, i) => <span key={s.id}>{i > 0 && '، '}<Link className="text-primary" to={`/technicians/${s.id}`}>{s.name}</Link></span>)
+                          : <span className="text-ink-mute">—</span>}
                     </td>
                     <td>{t.role === 'SUPERVISOR' ? '—' : t.openTickets}{!!t.waitingCustomer && <span className="block text-xs text-ink-mute">منها {t.waitingCustomer} بانتظار العميل</span>}</td>
                     <td>{money(t.cashBalance)}</td>
@@ -55,7 +57,7 @@ export default function Technicians() {
 export function TechnicianFormModal({ open, onClose, tech }: { open: boolean; onClose: () => void; tech?: User }) {
   const [f, setF] = useState({ name: '', email: '', phone: '', password: '' });
   const [role, setRole] = useState<'TECHNICIAN' | 'SUPERVISOR'>('TECHNICIAN');
-  const [supervisorId, setSupervisorId] = useState('');
+  const [supervisorIds, setSupervisorIds] = useState<number[]>([]);
   const [locationId, setLocationId] = useState('');
   const { data: sups } = useApi<User[]>(open ? '/technicians' : null, { role: 'SUPERVISOR' });
   const { data: locs } = useApi<ServiceLocation[]>(open ? '/service-locations' : null, { all: 'true' });
@@ -63,7 +65,7 @@ export function TechnicianFormModal({ open, onClose, tech }: { open: boolean; on
     if (open) {
       setF({ name: tech?.name ?? '', email: tech?.email ?? '', phone: tech?.phone ?? '', password: '' });
       setRole(tech?.role === 'SUPERVISOR' ? 'SUPERVISOR' : 'TECHNICIAN');
-      setSupervisorId(tech?.supervisor ? String(tech.supervisor.id) : '');
+      setSupervisorIds(tech?.supervisors?.map((s) => s.id) ?? []);
       setLocationId(tech?.location ? String(tech.location.id) : '');
     }
   }, [open, tech]);
@@ -83,7 +85,7 @@ export function TechnicianFormModal({ open, onClose, tech }: { open: boolean; on
         if (phoneErr) { setShowErrors(true); return; }
         const phone = normalizePhone(f.phone) || undefined;
         const { password, ...rest } = f;
-        const links = isSup ? { locationId: locationId ? Number(locationId) : null } : { supervisorId: supervisorId ? Number(supervisorId) : null };
+        const links = isSup ? { locationId: locationId ? Number(locationId) : null } : { supervisorIds };
         save.mutate(tech ? { ...rest, phone, ...links } : { ...f, phone, role, ...links }, { onSuccess: onClose });
       }}>
         {!tech && (
@@ -110,11 +112,21 @@ export function TechnicianFormModal({ open, onClose, tech }: { open: boolean; on
             </select>
           </Field>
         ) : (
-          <Field label="مدير الفنيين" hint="المدير يقدر يوزّع على الفني بلاغات ويصرف له عهدة ويستلم منه النقدية">
-            <select className="input" value={supervisorId} onChange={(e) => setSupervisorId(e.target.value)}>
-              <option value="">— من غير مدير (تبع الإدارة مباشرة) —</option>
-              {sups?.map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select>
+          <Field label="مديرين الفنيين" hint="تقدر تختار أكتر من مدير. كل مدير يقدر يوزّع على الفني بلاغات ويصرف له عهدة ويستلم منه النقدية. من غير اختيار = تبع الإدارة مباشرة">
+            {!sups?.length ? <p className="text-sm text-ink-mute">مفيش مديرين فنيين لسه</p> : (
+              <div className="flex flex-wrap gap-2">
+                {sups.map((u) => {
+                  const on = supervisorIds.includes(u.id);
+                  return (
+                    <button type="button" key={u.id} aria-pressed={on}
+                      onClick={() => setSupervisorIds(on ? supervisorIds.filter((x) => x !== u.id) : [...supervisorIds, u.id])}
+                      className={`rounded-full border px-3 py-1.5 text-sm transition ${on ? 'border-primary bg-primary/5 font-medium text-primary ring-1 ring-primary' : 'border-hairline hover:bg-canvas-soft'}`}>
+                      {on ? '✓ ' : ''}{u.name}{u.location ? <span className="text-xs text-ink-mute"> · {u.location.name}</span> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </Field>
         )}
         {!tech && <Field label="كلمة سر مؤقتة *" hint="الفني هيُطلب منه تغييرها أول ما يدخل"><PasswordInput required minLength={6} value={f.password} onChange={(v) => setF({ ...f, password: v })} /></Field>}
