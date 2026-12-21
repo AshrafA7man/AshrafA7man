@@ -40,7 +40,7 @@ class DashboardController {
         this.prisma.user.count({ where: { role: Role.TECHNICIAN, active: true, deletedAt: null } }),
         this.prisma.invoice.aggregate({ where: { status: InvoiceStatus.UNPAID }, _sum: { total: true, paidAmount: true }, _count: true }),
         this.prisma.payment.aggregate({ where: { paidAt: { gte: startOfMonth } }, _sum: { amount: true } }),
-        this.prisma.item.findMany({ where: { active: true, warehouseQty: { lte: 5 } }, orderBy: { warehouseQty: 'asc' }, take: 10 }),
+        this.prisma.item.findMany({ where: { active: true, minStock: { gt: 0 } }, select: { id: true, name: true, unit: true, warehouseQty: true, minStock: true } }),
         this.prisma.cashMovement.groupBy({ by: ['type'], _sum: { amount: true } }),
         this.prisma.ticket.findMany({
           where: { status: { in: [TicketStatus.NEW, TicketStatus.DONE] } },
@@ -70,11 +70,74 @@ class DashboardController {
       // كل الدفعات اللي اتسجلت الشهر ده (كاملة أو جزئية)
       paidThisMonth: Number(monthPaid._sum.amount ?? 0),
       cashWithTechnicians,
-      lowStock,
+      // الأصناف اللي رصيدها وصل لحد إعادة الطلب: المخزن الرئيسي، وكل مخزن مدير لوحده
+      lowStock: lowStock.filter((i) => i.warehouseQty <= i.minStock).sort((x, y) => x.warehouseQty - y.warehouseQty).slice(0, 15),
+      lowStockSupervisors: await this.supervisorsLowStock(),
       recentTickets,
       // الصيانة الداخلية
       workshop: Object.fromEntries(workshopByStatus.map((r) => [r.status, r._count])),
       pendingDeposits: { count: pendingDeposits._count, total: Number(pendingDeposits._sum.amount ?? 0) },
+    };
+  }
+
+  private async supervisorsLowStock() {
+    const rows = await this.prisma.supervisorStock.findMany({
+      where: { supervisor: { role: Role.SUPERVISOR, deletedAt: null }, item: { active: true, minStock: { gt: 0 } } },
+      include: { item: { select: { id: true, name: true, unit: true, minStock: true } }, supervisor: { select: { id: true, name: true } } },
+    });
+    const bySup = new Map<number, { id: number; name: string; items: { id: number; name: string; unit: string; qty: number; minStock: number }[] }>();
+    for (const r of rows) {
+      if (r.qty > r.item.minStock) continue;
+      const g = bySup.get(r.supervisorId) ?? { ...r.supervisor, items: [] };
+      g.items.push({ ...r.item, qty: r.qty });
+      bySup.set(r.supervisorId, g);
+    }
+    return [...bySup.values()].map((g) => ({ ...g, items: g.items.sort((x, y) => x.qty - y.qty).slice(0, 10) }));
+  }
+
+  /** قيمة المخزون: المخزن الرئيسي، كل مخزن مدير، وعهد الفنيين (بسعر البيع وسعر التكلفة) */
+  @Get('stock-value')
+  async stockValue() {
+    const [items, supStock, custody] = await Promise.all([
+      this.prisma.item.findMany({ where: { warehouseQty: { gt: 0 } }, select: { id: true, name: true, unit: true, warehouseQty: true, price: true, cost: true } }),
+      this.prisma.supervisorStock.findMany({
+        where: { qty: { gt: 0 } },
+        include: { item: { select: { price: true, cost: true } }, supervisor: { select: { id: true, name: true } } },
+      }),
+      this.prisma.custodyBalance.findMany({
+        where: { qty: { gt: 0 } },
+        include: { item: { select: { price: true, cost: true } }, technician: { select: { id: true, name: true, role: true } } },
+      }),
+    ]);
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    type Holder = { id: number; name: string; role?: Role; qty: number; value: number; cost: number };
+    const group = (rows: { qty: number; item: { price: Prisma.Decimal; cost: Prisma.Decimal }; holder: { id: number; name: string; role?: Role } }[]) => {
+      const m = new Map<number, Holder>();
+      for (const r of rows) {
+        const g = m.get(r.holder.id) ?? { ...r.holder, qty: 0, value: 0, cost: 0 };
+        g.qty += r.qty;
+        g.value += r.qty * Number(r.item.price);
+        g.cost += r.qty * Number(r.item.cost);
+        m.set(r.holder.id, g);
+      }
+      return [...m.values()].map((g) => ({ ...g, value: r2(g.value), cost: r2(g.cost) })).sort((a, b) => b.cost - a.cost || b.value - a.value);
+    };
+    const sum = (xs: { qty: number; value: number; cost: number }[]) => ({
+      qty: xs.reduce((s, x) => s + x.qty, 0), value: r2(xs.reduce((s, x) => s + x.value, 0)), cost: r2(xs.reduce((s, x) => s + x.cost, 0)),
+    });
+    const mainItems = items
+      .map((i) => ({ id: i.id, name: i.name, unit: i.unit, qty: i.warehouseQty, value: r2(i.warehouseQty * Number(i.price)), cost: r2(i.warehouseQty * Number(i.cost)) }))
+      .sort((a, b) => b.cost - a.cost || b.value - a.value);
+    const supervisors = group(supStock.map((r) => ({ qty: r.qty, item: r.item, holder: r.supervisor })));
+    const technicians = group(custody.map((r) => ({ qty: r.qty, item: r.item, holder: r.technician })));
+    const main = sum(mainItems);
+    const sup = sum(supervisors);
+    const tech = sum(technicians);
+    return {
+      main: { ...main, items: mainItems.slice(0, 100) },
+      supervisors: { ...sup, list: supervisors },
+      technicians: { ...tech, list: technicians },
+      total: sum([main, sup, tech]),
     };
   }
 }

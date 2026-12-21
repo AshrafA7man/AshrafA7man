@@ -3,7 +3,7 @@ import {
   BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException,
 } from '@nestjs/common';
 import {
-  CashMovementType, CustodyMovementType, InvoiceStatus, InvoiceType, MachineOwnership, PaymentMethod, Prisma, Role, TicketStatus,
+  CashMovementType, CustodyMovementType, InvoiceStatus, InvoiceType, MachineOwnership, PaymentMethod, Prisma, Role, StockMoveType, TicketStatus,
 } from '@prisma/client';
 import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
@@ -13,6 +13,7 @@ import { isCovered, machineName } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { invoiceTotals } from './billing';
+import { changeMainStock, LowAlert, notifyLowStock } from '../stock/main-stock';
 import { CreateServiceInvoiceDto, InvoiceQuery, PayDto, WorkshopInvoiceDto } from './invoices.dto';
 
 const invoiceInclude = {
@@ -291,6 +292,7 @@ export class InvoicesService {
     });
     const totals = invoiceTotals(lines, dto.discount ?? 0);
 
+    const lowAlerts: (LowAlert | null)[] = [];
     const invoice = await this.prisma.$transaction(async (tx) => {
       const number = await nextInvoiceNumber(tx);
       const free = totals.total.isZero();
@@ -321,8 +323,10 @@ export class InvoicesService {
       // الخصم من المخزن الرئيسي (ذرّي: لو الكمية مش كفاية الفاتورة كلها بتترفض)
       for (const l of lines) {
         if (!l.itemId) continue;
-        const r = await tx.item.updateMany({ where: { id: l.itemId, warehouseQty: { gte: l.qty } }, data: { warehouseQty: { decrement: l.qty } } });
-        if (r.count === 0) throw new BadRequestException(`الكمية في المخزن من "${l.itemName}" مش كفاية`);
+        lowAlerts.push(await changeMainStock(tx, {
+          itemId: l.itemId, delta: -l.qty, type: StockMoveType.INVOICE, invoiceId: inv.id, createdById: user.id,
+          note: `فاتورة صيانة داخلية #${inv.number}`, errorMessage: `الكمية في المخزن من "${l.itemName}" مش كفاية`,
+        }));
       }
       await tx.workshopEvent.create({
         data: { orderId: order.id, actorId: user.id, fromStatus: order.status, toStatus: order.status, note: `فاتورة #${inv.number} بإجمالي ${money(totals.total)}` },
@@ -341,6 +345,7 @@ export class InvoicesService {
       return inv;
     });
 
+    await notifyLowStock(this.prisma, this.notifications, lowAlerts);
     const fresh = await this.get({ ...user, role: Role.ADMIN }, invoice.id);
     const remaining = new Prisma.Decimal(fresh.total).sub(fresh.paidAmount);
     await this.notifications.notifyUsers([order.customerId], {
@@ -473,7 +478,7 @@ export class InvoicesService {
       if (cur.workshopOrderId) {
         // أصناف الصيانة الداخلية بترجع للمخزن الرئيسي
         for (const l of inv.lines) {
-          if (l.itemId) await tx.item.update({ where: { id: l.itemId }, data: { warehouseQty: { increment: l.qty } } });
+          if (l.itemId) await changeMainStock(tx, { itemId: l.itemId, delta: l.qty, type: StockMoveType.INVOICE_CANCEL, invoiceId: id, createdById: user.id, note: `إلغاء فاتورة #${cur.number}` });
         }
       } else if (cur.technicianId) {
         for (const l of inv.lines) {

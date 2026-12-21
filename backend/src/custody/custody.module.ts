@@ -1,7 +1,7 @@
 import {
   BadRequestException, Body, Controller, Get, Injectable, Module, Param, ParseIntPipe, Post, Query,
 } from '@nestjs/common';
-import { CashMovementType, CustodyMovementType, ItemKind, Prisma, Role, SupervisorStockMoveType } from '@prisma/client';
+import { CashMovementType, CustodyMovementType, ItemKind, Prisma, Role, StockMoveType, SupervisorStockMoveType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsBoolean, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { CASH_SIGN } from '../common/cash';
@@ -10,7 +10,8 @@ import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
-import { decrementCustody, decrementWarehouse, incrementCustody, recordMovement } from './custody.ops';
+import { decrementCustody, incrementCustody, recordMovement } from './custody.ops';
+import { changeMainStock, LowAlert, notifyLowStock } from '../stock/main-stock';
 import { takeSupervisorStock } from '../stock/supervisor-stock.module';
 
 class CustodyLineDto {
@@ -72,19 +73,22 @@ export class CustodyService {
     const sup = isSupervisor(admin);
     if (sup && dto.technicianId !== admin.id) await teamMember(this.prisma, admin.id, dto.technicianId);
     const { tech, items } = await this.loadContext(dto);
-    await this.prisma.$transaction(async (tx) => {
+    const alerts = await this.prisma.$transaction(async (tx) => {
+      const out: (LowAlert | null)[] = [];
       for (const l of dto.lines) {
         const item = items.get(l.itemId)!;
         if (sup) {
-          await takeSupervisorStock(tx, { supervisorId: admin.id, itemId: l.itemId, qty: l.qty, itemName: item.name, type: SupervisorStockMoveType.ISSUE, createdById: admin.id, technicianId: tech.id, note: dto.note });
+          out.push(await takeSupervisorStock(tx, { supervisorId: admin.id, itemId: l.itemId, qty: l.qty, itemName: item.name, type: SupervisorStockMoveType.ISSUE, createdById: admin.id, technicianId: tech.id, note: dto.note }));
         } else {
-          await decrementWarehouse(tx, l.itemId, l.qty, item.name);
+          out.push(await changeMainStock(tx, { itemId: l.itemId, delta: -l.qty, itemName: item.name, type: StockMoveType.ISSUE, userId: tech.id, createdById: admin.id, note: dto.note }));
         }
         await incrementCustody(tx, tech.id, l.itemId, l.qty);
         const note = sup ? [`من مخزن ${admin.name}`, dto.note].filter(Boolean).join(' - ') : dto.note;
         await recordMovement(tx, { technicianId: tech.id, itemId: l.itemId, type: CustodyMovementType.ISSUE, qty: l.qty, createdById: admin.id, note });
       }
+      return out;
     });
+    await notifyLowStock(this.prisma, this.notifications, alerts);
     const summary = dto.lines.map((l) => `${items.get(l.itemId)!.name} × ${l.qty}`).join('، ');
     if (tech.id !== admin.id) await this.notifications.notifyUsers([tech.id], {
       title: 'تم إضافة أصناف لعهدتك',
@@ -101,7 +105,7 @@ export class CustodyService {
       for (const l of dto.lines) {
         const item = items.get(l.itemId)!;
         await decrementCustody(tx, tech.id, l.itemId, l.qty, item.name);
-        await tx.item.update({ where: { id: l.itemId }, data: { warehouseQty: { increment: l.qty } } });
+        await changeMainStock(tx, { itemId: l.itemId, delta: l.qty, type: StockMoveType.RETURN, userId: tech.id, createdById: admin.id, note: dto.note });
         await recordMovement(tx, { technicianId: tech.id, itemId: l.itemId, type: CustodyMovementType.RETURN, qty: l.qty, createdById: admin.id, note: dto.note });
       }
     });

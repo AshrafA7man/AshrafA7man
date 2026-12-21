@@ -1331,6 +1331,44 @@ describe('دورة العمل الكاملة', () => {
     const cat = (await http.get('/api/custody/catalog').set(auth(supTok)).expect(200)).body;
     expect(cat.some((i: any) => i.name === 'حبر تجربة الكتالوج')).toBe(true);
   });
+  it('سجل حركة المخزن الرئيسي، تنبيه النقص لكل مخزن، وتقرير قيمة المخزون', async () => {
+    const supTok = (await http.post('/api/auth/login').send({ identifier: 'sup1@test.com', password: 'temp123' }).expect(200)).body.token as string;
+    const sup = (await prisma.user.findUnique({ where: { email: 'sup1@test.com' } }))!;
+    const item = (await http.post('/api/items').set(auth(adminToken)).send({ name: 'درام شارب', price: 150, cost: 100, warehouseQty: 10, minStock: 3 }).expect(201)).body;
+    expect(item).toMatchObject({ warehouseQty: 10, minStock: 3 });
+    // الخصم لازم بسبب
+    await http.post(`/api/items/${item.id}/stock`).set(auth(adminToken)).send({ delta: -1 }).expect(400);
+    await http.post(`/api/items/${item.id}/stock`).set(auth(adminToken)).send({ delta: -1, note: 'تالف' }).expect(201);
+    await http.post(`/api/items/${item.id}/stock`).set(auth(adminToken)).send({ delta: 5, note: 'مورد' }).expect(201);
+    await http.post(`/api/items/${item.id}/stock`).set(auth(adminToken)).send({ delta: -50, note: 'جرد' }).expect(400);
+    // تحويل لمخزن المدير ينزّل الرئيسي تحت الحد: تنبيه للإدارة
+    await http.post(`/api/supervisor-stock/${sup.id}/from-main`).set(auth(adminToken)).send({ lines: [{ itemId: item.id, qty: 12 }] }).expect(201);
+    expect((await prisma.item.findUnique({ where: { id: item.id } }))!.warehouseQty).toBe(2);
+    expect(await prisma.notification.findFirst({ where: { title: 'درام شارب قرب يخلص من المخزن' } })).toBeTruthy();
+    // المدير يصرف من مخزنه لنفسه ورصيده يوصل للحد: تنبيه له
+    await http.post('/api/custody/issue').set(auth(supTok)).send({ technicianId: sup.id, lines: [{ itemId: item.id, qty: 9 }] }).expect(201);
+    expect(await prisma.notification.findFirst({ where: { userId: sup.id, title: 'درام شارب قرب يخلص من مخزنك' } })).toBeTruthy();
+    // مرتجع من العهدة للرئيسي بيتسجل
+    await http.post('/api/custody/return').set(auth(adminToken)).send({ technicianId: sup.id, lines: [{ itemId: item.id, qty: 1 }] }).expect(201);
+    const moves = (await http.get('/api/items/movements').query({ itemId: item.id }).set(auth(adminToken)).expect(200)).body.items;
+    expect(moves.map((m: any) => [m.type, m.qty, m.balance])).toEqual([
+      ['RETURN', 1, 3], ['TO_SUPERVISOR', -12, 2], ['ADD', 5, 14], ['ADJUST', -1, 9], ['CREATE', 10, 10],
+    ]);
+    expect(moves[3].note).toBe('تالف');
+    expect(moves[1].user.id).toBe(sup.id);
+    await http.get('/api/items/movements').set(auth(supTok)).expect(403);
+    // لوحة التحكم: كل مخزن لوحده
+    const dash = (await http.get('/api/dashboard').set(auth(adminToken)).expect(200)).body;
+    expect(dash.lowStock.find((i: any) => i.id === item.id)).toMatchObject({ warehouseQty: 3, minStock: 3 });
+    expect(dash.lowStockSupervisors.find((x: any) => x.id === sup.id).items.find((i: any) => i.id === item.id)).toMatchObject({ qty: 3 });
+    // قيمة المخزون
+    const v = (await http.get('/api/dashboard/stock-value').set(auth(adminToken)).expect(200)).body;
+    expect(v.main.items.find((i: any) => i.id === item.id)).toMatchObject({ qty: 3, cost: 300, value: 450 });
+    expect(v.supervisors.list.find((x: any) => x.id === sup.id).cost).toBeGreaterThanOrEqual(300);
+    expect(v.technicians.list.find((x: any) => x.id === sup.id).cost).toBeGreaterThanOrEqual(800);
+    expect(v.total.cost).toBeCloseTo(v.main.cost + v.supervisors.cost + v.technicians.cost, 2);
+    await http.get('/api/dashboard/stock-value').set(auth(supTok)).expect(403);
+  });
   it('تخمين كلمة السر: بعد 5 محاولات غلط الحساب يتقفل مؤقتاً', async () => {
     for (let i = 0; i < 5; i++) {
       await http.post('/api/auth/login').send({ identifier: '01277777777', password: `wrong${i}` }).expect(401);

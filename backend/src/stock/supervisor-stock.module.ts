@@ -1,15 +1,15 @@
 import {
   BadRequestException, Body, Controller, ForbiddenException, Get, Injectable, Module, NotFoundException, Param, ParseIntPipe, Post, Query,
 } from '@nestjs/common';
-import { Prisma, Role, SupervisorStockMoveType } from '@prisma/client';
+import { Prisma, Role, StockMoveType, SupervisorStockMoveType } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsInt, IsOptional, IsString, MaxLength, Min, MinLength, NotEquals, ValidateNested } from 'class-validator';
 import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { isSupervisor } from '../common/team';
-import { decrementWarehouse } from '../custody/custody.ops';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { changeMainStock, crossed, LowAlert, notifyLowStock } from './main-stock';
 
 type Tx = Prisma.TransactionClient;
 
@@ -41,6 +41,13 @@ export async function takeSupervisorStock(
   await tx.supervisorStockMovement.create({
     data: { supervisorId: d.supervisorId, itemId: d.itemId, type: d.type, qty: -d.qty, technicianId: d.technicianId, createdById: d.createdById, note: d.note || null },
   });
+  const b = await tx.supervisorStock.findUniqueOrThrow({
+    where: { supervisorId_itemId: { supervisorId: d.supervisorId, itemId: d.itemId } },
+    include: { item: { select: { name: true, unit: true, minStock: true } } },
+  });
+  return crossed(b.qty + d.qty, b.qty, b.item.minStock)
+    ? { itemId: d.itemId, name: b.item.name, unit: b.item.unit, qty: b.qty, min: b.item.minStock, supervisorId: d.supervisorId }
+    : null;
 }
 
 class StockLineDto {
@@ -108,12 +115,15 @@ export class SupervisorStockService {
   async fromMain(admin: AuthUser, supervisorId: number, dto: StockTransferDto) {
     const sup = await this.supervisor(supervisorId);
     const items = await this.items(dto.lines);
-    await this.prisma.$transaction(async (tx) => {
+    const alerts = await this.prisma.$transaction(async (tx) => {
+      const out: (LowAlert | null)[] = [];
       for (const l of dto.lines) {
-        await decrementWarehouse(tx, l.itemId, l.qty, items.get(l.itemId)!.name);
+        out.push(await changeMainStock(tx, { itemId: l.itemId, delta: -l.qty, itemName: items.get(l.itemId)!.name, type: StockMoveType.TO_SUPERVISOR, userId: sup.id, createdById: admin.id, note: dto.note }));
         await addSupervisorStock(tx, { supervisorId: sup.id, itemId: l.itemId, qty: l.qty, type: SupervisorStockMoveType.FROM_MAIN, createdById: admin.id, note: dto.note });
       }
+      return out;
     });
+    await notifyLowStock(this.prisma, this.notifications, alerts);
     await this.notifications.notifyUsers([sup.id], {
       title: 'الإدارة ضافت أصناف لمخزنك',
       body: dto.lines.map((l) => `${items.get(l.itemId)!.name} × ${l.qty}`).join('، ').slice(0, 200),
@@ -126,12 +136,15 @@ export class SupervisorStockService {
   async toMain(admin: AuthUser, supervisorId: number, dto: StockTransferDto) {
     const sup = await this.supervisor(supervisorId);
     const items = await this.items(dto.lines);
-    await this.prisma.$transaction(async (tx) => {
+    const alerts = await this.prisma.$transaction(async (tx) => {
+      const out: (LowAlert | null)[] = [];
       for (const l of dto.lines) {
-        await takeSupervisorStock(tx, { supervisorId: sup.id, itemId: l.itemId, qty: l.qty, itemName: items.get(l.itemId)!.name, type: SupervisorStockMoveType.TO_MAIN, createdById: admin.id, note: dto.note });
-        await tx.item.update({ where: { id: l.itemId }, data: { warehouseQty: { increment: l.qty } } });
+        out.push(await takeSupervisorStock(tx, { supervisorId: sup.id, itemId: l.itemId, qty: l.qty, itemName: items.get(l.itemId)!.name, type: SupervisorStockMoveType.TO_MAIN, createdById: admin.id, note: dto.note }));
+        await changeMainStock(tx, { itemId: l.itemId, delta: l.qty, type: StockMoveType.FROM_SUPERVISOR, userId: sup.id, createdById: admin.id, note: dto.note });
       }
+      return out;
     });
+    await notifyLowStock(this.prisma, this.notifications, alerts);
     return this.balances(sup.id);
   }
 
@@ -140,11 +153,12 @@ export class SupervisorStockService {
     const sup = await this.supervisor(supervisorId);
     const item = await this.prisma.item.findUnique({ where: { id: dto.itemId } });
     if (!item) throw new BadRequestException('صنف غير موجود');
-    await this.prisma.$transaction(async (tx) => {
+    const alert = await this.prisma.$transaction(async (tx) => {
       const base = { supervisorId: sup.id, itemId: item.id, type: SupervisorStockMoveType.ADJUST, createdById: admin.id, note: dto.note };
-      if (dto.delta > 0) await addSupervisorStock(tx, { ...base, qty: dto.delta });
-      else await takeSupervisorStock(tx, { ...base, qty: -dto.delta, itemName: item.name });
+      if (dto.delta > 0) { await addSupervisorStock(tx, { ...base, qty: dto.delta }); return null; }
+      return takeSupervisorStock(tx, { ...base, qty: -dto.delta, itemName: item.name });
     });
+    await notifyLowStock(this.prisma, this.notifications, [alert]);
     return this.balances(sup.id);
   }
 

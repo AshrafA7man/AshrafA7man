@@ -88,9 +88,20 @@ class _WarehouseScreenState extends State<WarehouseScreen> {
                       children: [
                         Text(
                           '${i['warehouseQty']} ${i.str('unit')}',
-                          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: i.intOf('warehouseQty') > 0 ? null : Colors.red),
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: i.intOf('warehouseQty') <= 0
+                                ? Colors.red
+                                : i.intOf('warehouseQty') <= i.intOf('minStock')
+                                    ? Colors.orange.shade800
+                                    : null,
+                          ),
                         ),
-                        const Text('في مخزني', style: TextStyle(fontSize: 11, color: Brand.inkMute)),
+                        Text(
+                          i.intOf('warehouseQty') > 0 && i.intOf('warehouseQty') <= i.intOf('minStock') ? 'قرب يخلص' : 'في مخزني',
+                          style: TextStyle(fontSize: 11, color: i.intOf('warehouseQty') > 0 && i.intOf('warehouseQty') <= i.intOf('minStock') ? Colors.orange.shade800 : Brand.inkMute),
+                        ),
                       ],
                     ),
                   ),

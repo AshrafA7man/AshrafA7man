@@ -26,7 +26,7 @@ export default function Reports() {
       <PageHeader
         title="التقارير"
         subtitle="أداء الفنيين وحركة البلاغات والأرقام المالية"
-        actions={tab === 'finance' ? null : (
+        actions={tab === 'finance' || tab === 'stock' ? null : (
           <div className="no-print flex rounded-full border border-hairline bg-white p-1">
             {RANGES.map((d) => (
               <button key={d} onClick={() => set('days', String(d))}
@@ -38,14 +38,14 @@ export default function Reports() {
         )}
       />
       <div className="no-print mb-5 flex gap-1 border-b border-hairline">
-        {[['tickets', 'البلاغات'], ['technicians', 'الفنيين'], ['finance', 'المالية']].map(([k, l]) => (
+        {[['tickets', 'البلاغات'], ['technicians', 'الفنيين'], ['finance', 'المالية'], ['stock', 'قيمة المخزون']].map(([k, l]) => (
           <button key={k} onClick={() => set('tab', k)}
             className={`-mb-px border-b-2 px-4 py-2 text-sm font-medium ${tab === k ? 'border-brand text-ink' : 'border-transparent text-ink-mute hover:text-ink'}`}>
             {l}
           </button>
         ))}
       </div>
-      {tab === 'tickets' ? <TicketsReport days={days} /> : tab === 'finance' ? <FinanceReport /> : <TechniciansReport days={days} />}
+      {tab === 'tickets' ? <TicketsReport days={days} /> : tab === 'finance' ? <FinanceReport /> : tab === 'stock' ? <StockValueReport /> : <TechniciansReport days={days} />}
     </>
   );
 }
@@ -259,6 +259,72 @@ function FinanceReport() {
           </Card>
         </>
       )}
+    </div>
+  );
+}
+
+interface ValueRow { id: number; name: string; qty: number; value: number; cost: number; role?: string; unit?: string }
+interface StockValue {
+  main: { qty: number; value: number; cost: number; items: ValueRow[] };
+  supervisors: { qty: number; value: number; cost: number; list: ValueRow[] };
+  technicians: { qty: number; value: number; cost: number; list: ValueRow[] };
+  total: { qty: number; value: number; cost: number };
+}
+
+/** قيمة المخزون دلوقتي: المخزن الرئيسي، كل مخزن مدير، وعهد الفنيين */
+function StockValueReport() {
+  const { data, isLoading } = useApi<StockValue>('/dashboard/stock-value');
+  if (isLoading || !data) return <Loading />;
+  const byCost = data.total.cost > 0;
+  const exportCsv = () => {
+    const rows: (string | number)[][] = [
+      ['المخزن الرئيسي', data.main.qty, data.main.cost, data.main.value],
+      ...data.supervisors.list.map((s) => [`مخزن ${s.name}`, s.qty, s.cost, s.value]),
+      ...data.technicians.list.map((t) => [`عهدة ${t.name}`, t.qty, t.cost, t.value]),
+      ['الإجمالي', data.total.qty, data.total.cost, data.total.value],
+    ];
+    downloadCsv(`قيمة-المخزون-${isoDate(new Date().toISOString())}`, ['المكان', 'الكمية', 'بسعر التكلفة', 'بسعر البيع'], rows);
+  };
+  const Table = ({ title, rows, first, link }: { title: string; rows: ValueRow[]; first: string; link?: (r: ValueRow) => string }) => (
+    <Card title={title}>
+      {!rows.length ? <Empty>مفيش أرصدة</Empty> : (
+        <div className="overflow-x-auto">
+          <table className="table-base">
+            <thead><tr><th>{first}</th><th>الكمية</th><th>بسعر التكلفة</th><th>بسعر البيع</th></tr></thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="font-medium">{link ? <Link to={link(r)} className="hover:text-primary">{r.name}</Link> : r.name}{r.role === 'SUPERVISOR' && <span className="text-xs text-ink-mute"> (مدير فنيين)</span>}</td>
+                  <td className="num">{num(r.qty)}{r.unit ? ` ${r.unit}` : ''}</td>
+                  <td className="num">{money(r.cost)}</td>
+                  <td className="num">{money(r.value)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Card>
+  );
+  return (
+    <div className="space-y-4">
+      <div className="no-print flex justify-end gap-2">
+        <Button variant="secondary" size="sm" onClick={exportCsv}><Download size={14} /> Excel</Button>
+        <Button variant="secondary" size="sm" onClick={() => window.print()}><Printer size={14} /> طباعة</Button>
+      </div>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {([['المخزن الرئيسي', data.main, 'blue'], ['مخازن المديرين', data.supervisors, 'violet'], ['عهد الفنيين', data.technicians, 'amber'], ['الإجمالي', data.total, 'green']] as const).map(([l, x, tone]) => (
+          <StatCard key={l} label={l} tone={tone} value={money(byCost ? x.cost : x.value)} hint={byCost ? `بسعر البيع ${money(x.value)}` : `${num(x.qty)} قطعة`} />
+        ))}
+      </div>
+      <p className="text-xs text-ink-mute">
+        {byCost
+          ? 'القيم الكبيرة بسعر التكلفة (اللي دفعته)، وتحتها بسعر البيع. الأصناف اللي مالهاش سعر تكلفة متسجل بتتحسب بصفر.'
+          : 'مفيش أسعار تكلفة متسجلة للأصناف، فالقيم محسوبة بسعر البيع. سجّل سعر التكلفة من صفحة المخزن عشان تشوف قيمة اللي دفعته.'}
+      </p>
+      <Table title="مخازن مديرين الفنيين" rows={data.supervisors.list} first="المدير" link={(r) => `/technicians/${r.id}`} />
+      <Table title="عهد الفنيين" rows={data.technicians.list} first="الفني" link={(r) => `/technicians/${r.id}`} />
+      <Table title="أعلى أصناف المخزن الرئيسي قيمة" rows={data.main.items} first="الصنف" />
     </div>
   );
 }

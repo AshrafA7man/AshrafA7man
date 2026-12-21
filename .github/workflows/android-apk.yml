@@ -128,6 +128,11 @@ jobs:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GH_REPO: ${{ github.repository }}
     steps:
+      # ملف MIN_BUILD: أقل نسخة مسموح تشتغل. أي تطبيق أقدم منها بيتقفل لحد ما يتحدّث
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: mobile/MIN_BUILD
+          sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@v4
         with:
           path: apks
@@ -139,7 +144,8 @@ jobs:
             --target "$GITHUB_SHA" --title "تطبيقات wecan" \
             --notes "آخر نسخة من تطبيق العميل وتطبيق الفني. بتتحدّث تلقائياً مع كل تعديل." --latest
           # التطبيقات المتسطبة بتقرا الملف ده وتعرض "فيه نسخة جديدة"
-          echo "{\"build\": ${{ github.run_number }}, \"date\": \"$(date -u '+%Y-%m-%d %H:%M')\"}" > apks/version.json
+          MIN_BUILD=$(tr -dc '0-9' < mobile/MIN_BUILD 2>/dev/null || true)
+          echo "{\"build\": ${{ github.run_number }}, \"minBuild\": ${MIN_BUILD:-0}, \"date\": \"$(date -u '+%Y-%m-%d %H:%M')\"}" > apks/version.json
           cat apks/version.json
           gh release upload apps apks/customer_app.apk apks/technician_app.apk apks/customer_app-arm32.apk apks/technician_app-arm32.apk --clobber
           # version.json آخر حاجة، بعد ما ملفات الـ APK تكون اترفعت

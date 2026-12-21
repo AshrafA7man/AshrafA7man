@@ -172,6 +172,8 @@ model User {
   stockMoves         SupervisorStockMovement[] @relation("SupervisorStockMoves")
   stockMovesTarget   SupervisorStockMovement[] @relation("SupervisorStockTarget")
   stockMovesCreated  SupervisorStockMovement[] @relation("SupervisorStockCreatedBy")
+  mainMovesTarget    StockMovement[]           @relation("MainStockTarget")
+  mainMovesCreated   StockMovement[]           @relation("MainStockCreatedBy")
 }
 
 model Machine {
@@ -296,6 +298,8 @@ model Item {
   /// سعر التكلفة (لحساب الربح)
   cost         Decimal  @default(0) @db.Decimal(12, 2)
   warehouseQty Int      @default(0)
+  /// حد إعادة الطلب: لو الرصيد وصل له أو أقل يظهر تنبيه (0 = بدون تنبيه)
+  minStock     Int      @default(5)
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -305,6 +309,7 @@ model Item {
   invoiceLines     InvoiceLine[]
   supervisorStock  SupervisorStock[]
   stockMoves       SupervisorStockMovement[]
+  mainMoves        StockMovement[]
 }
 
 /// رصيد عهدة الفني من كل صنف
@@ -667,4 +672,39 @@ model SupervisorStockMovement {
   createdAt    DateTime                @default(now())
 
   @@index([supervisorId, createdAt])
+}
+
+enum StockMoveType {
+  CREATE
+  ADD
+  ADJUST
+  ISSUE
+  RETURN
+  TO_SUPERVISOR
+  FROM_SUPERVISOR
+  INVOICE
+  INVOICE_CANCEL
+}
+
+/// سجل حركة المخزن الرئيسي: مين زوّد أو خصم وليه
+model StockMovement {
+  id          Int           @id @default(autoincrement())
+  itemId      Int
+  item        Item          @relation(fields: [itemId], references: [id])
+  type        StockMoveType
+  /// موجب = دخل المخزن، سالب = خرج منه
+  qty         Int
+  /// الرصيد بعد الحركة
+  balance     Int?
+  /// الفني أو المدير الطرف الآخر في الحركة
+  userId      Int?
+  user        User?         @relation("MainStockTarget", fields: [userId], references: [id])
+  invoiceId   Int?
+  note        String?
+  createdById Int?
+  createdBy   User?         @relation("MainStockCreatedBy", fields: [createdById], references: [id])
+  createdAt   DateTime      @default(now())
+
+  @@index([itemId, createdAt])
+  @@index([createdAt])
 }

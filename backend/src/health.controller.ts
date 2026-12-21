@@ -20,15 +20,15 @@ export class HealthController {
     try {
       const res = await fetch(`${RELEASE_URL}/version.json?t=${now}`, { signal: AbortSignal.timeout(8000) });
       if (!res.ok) throw new Error(String(res.status));
-      const j = (await res.json()) as { build?: unknown; date?: unknown };
-      const data = { build: Number(j.build) || null, date: typeof j.date === 'string' ? j.date : null };
+      const j = (await res.json()) as { build?: unknown; minBuild?: unknown; date?: unknown };
+      const data = { build: Number(j.build) || null, minBuild: Number(j.minBuild) || null, date: typeof j.date === 'string' ? j.date : null };
       cached = { at: now, data };
       return data;
     } catch {
-      return cached?.data ?? { build: null, date: null };
+      return cached?.data ?? { build: null, minBuild: null, date: null };
     }
   }
 }
 
 const RELEASE_URL = 'https://github.com/AshrafA7man/AshrafA7man/releases/download/apps';
-let cached: { at: number; data: { build: number | null; date: string | null } } | null = null;
+let cached: { at: number; data: { build: number | null; minBuild: number | null; date: string | null } } | null = null;

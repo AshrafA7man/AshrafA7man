@@ -161,7 +161,7 @@ export class UsersService {
             technicianTickets: true, createdTickets: true, ticketEvents: true, meterReadings: true, custodyMovements: true,
             createdCustody: true, technicianInvoices: true, createdInvoices: true, cashMovements: true, collectedPayments: true,
             createdPayments: true, createdCash: true, workshopTechnician: true, workshopCreated: true, workshopEvents: true,
-            depositsCreated: true, depositsReviewed: true, broadcasts: true, stockMoves: true, stockMovesTarget: true, stockMovesCreated: true,
+            depositsCreated: true, depositsReviewed: true, broadcasts: true, stockMoves: true, stockMovesTarget: true, stockMovesCreated: true, mainMovesTarget: true, mainMovesCreated: true,
           },
         },
       },

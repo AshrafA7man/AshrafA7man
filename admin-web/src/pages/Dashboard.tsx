@@ -124,16 +124,36 @@ export default function Dashboard() {
             </div>
           )}
         </Card>
-        <Card title="أصناف رصيدها قليل" actions={<Link to="/items" className="text-sm text-primary">المخزن</Link>}>
-          {data.lowStock.length === 0 ? <Empty>كل الأصناف رصيدها كويس</Empty> : (
-            <ul className="divide-y divide-hairline text-sm">
-              {data.lowStock.map((i: Item) => (
-                <li key={i.id} className="flex justify-between py-2">
-                  <span>{i.name}</span>
-                  <Badge tone={i.warehouseQty === 0 ? 'red' : 'amber'}>{num(i.warehouseQty)} {i.unit}</Badge>
-                </li>
+        <Card title="أصناف قربت تخلص" actions={<Link to="/items" className="text-sm text-primary">المخزن</Link>}>
+          {data.lowStock.length === 0 && !data.lowStockSupervisors?.length ? <Empty>كل المخازن رصيدها كويس</Empty> : (
+            <div className="space-y-4">
+              <div>
+                <div className="mb-1 text-xs font-semibold text-ink-mute">المخزن الرئيسي</div>
+                {data.lowStock.length === 0 ? <div className="py-1 text-sm text-ink-mute">رصيده كويس</div> : (
+                  <ul className="divide-y divide-hairline text-sm">
+                    {data.lowStock.map((i: Item) => (
+                      <li key={i.id} className="flex justify-between py-2">
+                        <span>{i.name}</span>
+                        <Badge tone={i.warehouseQty === 0 ? 'red' : 'amber'}>{num(i.warehouseQty)} {i.unit}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              {(data.lowStockSupervisors ?? []).map((s: { id: number; name: string; items: { id: number; name: string; unit: string; qty: number; minStock: number }[] }) => (
+                <div key={s.id}>
+                  <Link to={`/technicians/${s.id}`} className="mb-1 block text-xs font-semibold text-ink-mute hover:text-primary">مخزن {s.name}</Link>
+                  <ul className="divide-y divide-hairline text-sm">
+                    {s.items.map((i) => (
+                      <li key={i.id} className="flex justify-between py-2">
+                        <span>{i.name}</span>
+                        <Badge tone={i.qty === 0 ? 'red' : 'amber'}>{num(i.qty)} {i.unit}</Badge>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               ))}
-            </ul>
+            </div>
           )}
         </Card>
       </div>
