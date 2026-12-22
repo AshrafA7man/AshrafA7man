@@ -1,5 +1,6 @@
 import { BadRequestException, Controller, Module, Post, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { Throttle } from '@nestjs/throttler';
 import { put } from '@vercel/blob';
 import { randomUUID } from 'crypto';
 import * as fs from 'fs';
@@ -23,6 +24,8 @@ const ALLOWED = ['.jpg', '.jpeg', '.png', '.webp', '.heic'];
 @Controller('uploads')
 class UploadsController {
   @Public()
+  // مسار الرفع مفتوح (عشان التسجيل)، فبنحدّد عدد الصور لكل IP عشان حد ميملاش السيرفر
+  @Throttle({ default: { limit: 40, ttl: 600_000 } })
   @Post()
   @UseInterceptors(
     FileInterceptor('file', {

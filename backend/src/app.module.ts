@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { ServeStaticModule } from '@nestjs/serve-static';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { existsSync } from 'fs';
 import { resolve } from 'path';
 import { AuthModule } from './auth/auth.module';
@@ -34,6 +35,11 @@ const adminStatic = existsSync(resolve(adminDir, 'index.html'))
   imports: [
     SupervisorStockModule,
     ConfigModule.forRoot({ isGlobal: true }),
+    // حد عام لعدد الطلبات لكل IP (حماية من إساءة الاستخدام). مقفول في بيئة الاختبار.
+    ThrottlerModule.forRoot({
+      throttlers: [{ ttl: 60_000, limit: 600 }],
+      skipIf: () => process.env.NODE_ENV === 'test',
+    }),
     ServeStaticModule.forRoot({
       rootPath: resolve(uploadDir()),
       serveRoot: '/uploads',
@@ -59,6 +65,7 @@ const adminStatic = existsSync(resolve(adminDir, 'index.html'))
   ],
   controllers: [HealthController],
   providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
   ],
