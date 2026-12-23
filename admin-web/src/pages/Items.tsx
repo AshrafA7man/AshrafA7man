@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { itemKindLabel } from '../lib/labels';
+import { rowClick } from '../lib/rowClick';
 import type { Item, ItemKind, Paged } from '../lib/types';
 
 export default function Items() {
@@ -36,7 +37,7 @@ export default function Items() {
               <thead><tr><th>الصنف</th><th>الكود</th><th>النوع</th><th>سعر البيع</th><th>التكلفة</th><th>في المخزن</th><th>في مخازن المديرين</th><th>في عهدة الفنيين</th><th /></tr></thead>
               <tbody>
                 {data.map((i) => (
-                  <tr key={i.id} className={i.active ? '' : 'opacity-50'}>
+                  <tr key={i.id} className={`cursor-pointer ${i.active ? '' : 'opacity-50'}`} onClick={(e) => rowClick(e, () => setMoves(i))} title="اضغط لعرض حركة الصنف">
                     <td className="font-medium">{i.name}</td>
                     <td dir="ltr" className="text-right text-xs">{i.sku}</td>
                     <td>{itemKindLabel[i.kind]}</td>
@@ -48,7 +49,6 @@ export default function Items() {
                     <td className="whitespace-nowrap">
                       <Button size="sm" onClick={() => setIssue(i)} disabled={!i.active || i.warehouseQty <= 0} title={!i.active ? 'الصنف موقوف' : i.warehouseQty <= 0 ? 'رصيد المخزن صفر' : undefined}>صرف لفني</Button>{' '}
                       <Button size="sm" variant="secondary" onClick={() => setStock(i)}>رصيد</Button>{' '}
-                      <Button size="sm" variant="ghost" onClick={() => setMoves(i)}>الحركة</Button>{' '}
                       <Button size="sm" variant="ghost" onClick={() => setEditing(i)}>تعديل</Button>
                     </td>
                   </tr>
