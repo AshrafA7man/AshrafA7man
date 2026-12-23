@@ -9,8 +9,14 @@ import { MCP_SCOPE, OAuthService } from './oauth.service';
 const LOGIN_STATE_TTL = 600; // 10 دقائق لإكمال تسجيل الدخول
 
 function baseUrl(req: Request): string {
-  return `${req.protocol}://${req.get('host')}`;
+  // وراء nginx: نحترم X-Forwarded-Proto عشان الروابط تطلع https مش http
+  const fwd = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+  const proto = fwd || req.protocol;
+  return `${proto}://${req.get('host')}`;
 }
+
+/** مسار إرسال فورم الدخول - نسبي عشان يبقى نفس الأصل والـ scheme دايماً (CSP form-action 'self') */
+const AUTHORIZE_PATH = '/api/oauth/authorize';
 
 function clientIp(req: Request): string {
   return req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
@@ -111,7 +117,7 @@ export class OAuthController {
     );
     res.type('html');
     setLoginCsp(res);
-    res.send(renderLoginPage({ action: `${baseUrl(req)}/api/oauth/authorize`, state, clientName: client.name || 'تطبيق خارجي' }));
+    res.send(renderLoginPage({ action: AUTHORIZE_PATH, state, clientName: client.name || 'تطبيق خارجي' }));
   }
 
   // ---- تفويض: استقبال بيانات الدخول وإصدار الكود ----
@@ -127,7 +133,7 @@ export class OAuthController {
       setLoginCsp(res);
       res.status(401).type('html').send(
         renderLoginPage({
-          action: `${baseUrl(req)}/api/oauth/authorize`,
+          action: AUTHORIZE_PATH,
           state: body.login_state,
           clientName: 'تطبيق خارجي',
           error,

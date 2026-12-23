@@ -24,7 +24,8 @@ export class McpController {
 
   @All()
   async handle(@Req() req: Request, @Res() res: Response) {
-    const base = `${req.protocol}://${req.get('host')}`;
+    const fwd = (req.headers['x-forwarded-proto'] as string | undefined)?.split(',')[0]?.trim();
+    const base = `${fwd || req.protocol}://${req.get('host')}`;
     if (req.method !== 'POST') {
       return res
         .setHeader('Allow', 'POST')
