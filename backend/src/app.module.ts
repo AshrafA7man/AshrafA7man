@@ -15,6 +15,8 @@ import { SupervisorStockModule } from './stock/supervisor-stock.module';
 import { InvoicesModule } from './invoices/invoices.module';
 import { ItemsModule } from './items/items.module';
 import { LocationModule } from './location/location.module';
+import { McpModule } from './mcp/mcp.module';
+import { INTERNAL_HEADER, INTERNAL_SECRET } from './mcp/internal-secret';
 import { MachineModelsModule } from './machine-models/machine-models.module';
 import { PurgeModule } from './purge/purge.module';
 import { MachinesModule } from './machines/machines.module';
@@ -38,7 +40,12 @@ const adminStatic = existsSync(resolve(adminDir, 'index.html'))
     // حد عام لعدد الطلبات لكل IP (حماية من إساءة الاستخدام). مقفول في بيئة الاختبار.
     ThrottlerModule.forRoot({
       throttlers: [{ ttl: 60_000, limit: 600 }],
-      skipIf: () => process.env.NODE_ENV === 'test',
+      // مقفول في الاختبار، ومتجاهَل للنداءات الداخلية من الـ MCP (ترويسة سرية عشوائية لكل تشغيل)
+      skipIf: (ctx) => {
+        if (process.env.NODE_ENV === 'test') return true;
+        const req = ctx.switchToHttp().getRequest();
+        return req?.headers?.[INTERNAL_HEADER] === INTERNAL_SECRET;
+      },
     }),
     ServeStaticModule.forRoot({
       rootPath: resolve(uploadDir()),
@@ -62,6 +69,7 @@ const adminStatic = existsSync(resolve(adminDir, 'index.html'))
     DashboardModule,
     LocationModule,
     UploadsModule,
+    McpModule,
   ],
   controllers: [HealthController],
   providers: [

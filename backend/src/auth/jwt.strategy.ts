@@ -23,7 +23,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   /** التحقق إن الحساب لسه شغال مع كل طلب (عشان إيقاف الحساب يأثر فوراً) */
-  async validate(payload: { sub: number; v?: number }): Promise<AuthUser> {
+  async validate(payload: { sub: number; v?: number; typ?: string }): Promise<AuthUser> {
+    // توكنات الـ MCP (typ=mcp) تُستخدم على /mcp فقط، مش على الـ API العادي
+    if (payload.typ) throw new UnauthorizedException('نوع التوكن غير مسموح');
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: { id: true, role: true, name: true, active: true, sessionVersion: true },

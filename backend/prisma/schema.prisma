@@ -708,3 +708,44 @@ model StockMovement {
   @@index([itemId, createdAt])
   @@index([createdAt])
 }
+
+// ===== MCP / OAuth 2.1 (لتسجيل دخول Claude وغيره للـ MCP server) =====
+
+/// عميل OAuth مسجّل (Claude بيسجّل نفسه تلقائياً - Dynamic Client Registration)
+model OAuthClient {
+  id           String   @id
+  name         String?
+  redirectUris String[]
+  createdAt    DateTime @default(now())
+}
+
+/// كود التفويض المؤقت (يُستبدل بتوكن). يُخزّن مجزّأ، صالح مرة واحدة ولثوانٍ
+model OAuthCode {
+  id            String   @id
+  codeHash      String   @unique
+  clientId      String
+  userId        Int
+  redirectUri   String
+  codeChallenge String
+  scope         String?
+  expiresAt     DateTime
+  used          Boolean  @default(false)
+  createdAt     DateTime @default(now())
+
+  @@index([expiresAt])
+}
+
+/// توكن التجديد (refresh) - يُخزّن مجزّأ ويُدوّر عند كل استخدام
+model OAuthRefreshToken {
+  id        String   @id
+  tokenHash String   @unique
+  clientId  String
+  userId    Int
+  scope     String?
+  expiresAt DateTime
+  revoked   Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+  @@index([expiresAt])
+}

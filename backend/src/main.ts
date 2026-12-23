@@ -1,5 +1,5 @@
 import 'reflect-metadata';
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { BadRequestException, RequestMethod, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import helmet from 'helmet';
@@ -65,7 +65,14 @@ async function bootstrap() {
   // حماية CSRF لجلسة الكوكي: الكوكي مبيتقريش غير مع هيدر لوحة الإدارة (شوف jwt.strategy.ts).
   // طلب من غير الهيدر بيتعامل كأنه من غير تسجيل دخول، فالتسجيل والدخول من تطبيق العميل شغالين
   // حتى لو المتصفح فيه جلسة مدير مفتوحة.
-  app.setGlobalPrefix('api');
+  // مسارات اكتشاف OAuth لازم تكون على الجذر (من غير /api) عشان عملاء الـ MCP يلاقوها
+  app.setGlobalPrefix('api', {
+    exclude: [
+      { path: '.well-known/oauth-authorization-server', method: RequestMethod.GET },
+      { path: '.well-known/oauth-protected-resource', method: RequestMethod.GET },
+      { path: '.well-known/oauth-protected-resource/*', method: RequestMethod.GET },
+    ],
+  });
   app.useGlobalFilters(new PrismaExceptionFilter());
   app.useGlobalPipes(
     new ValidationPipe({
