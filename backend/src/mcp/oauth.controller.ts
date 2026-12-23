@@ -116,7 +116,7 @@ export class OAuthController {
       LOGIN_STATE_TTL,
     );
     res.type('html');
-    setLoginCsp(res);
+    setLoginCsp(res, redirectUri);
     res.send(renderLoginPage({ action: AUTHORIZE_PATH, state, clientName: client.name || 'تطبيق خارجي' }));
   }
 
@@ -130,7 +130,7 @@ export class OAuthController {
       return res.status(400).type('html').send(errorPage('انتهت صلاحية صفحة الدخول، ابدأ الربط من جديد.'));
     }
     const rerender = (error: string) => {
-      setLoginCsp(res);
+      setLoginCsp(res, st.ru);
       res.status(401).type('html').send(
         renderLoginPage({
           action: AUTHORIZE_PATH,
@@ -189,11 +189,23 @@ export class OAuthController {
   }
 }
 
-/** CSP صارم لصفحة الدخول: ممنوع أي جافاسكريبت */
-function setLoginCsp(res: Response) {
+/**
+ * CSP صارم لصفحة الدخول: ممنوع أي جافاسكريبت.
+ * form-action لازم يسمح بأصل الـ redirect بتاع العميل، لأن المتصفح بيطبّق
+ * form-action على إعادة التوجيه اللي بتحصل بعد نجاح الدخول (302 لـ claude.ai).
+ */
+function setLoginCsp(res: Response, redirectUri?: string) {
+  let formAction = "'self'";
+  if (redirectUri) {
+    try {
+      formAction += ' ' + new URL(redirectUri).origin;
+    } catch {
+      /* تجاهل */
+    }
+  }
   res.setHeader(
     'Content-Security-Policy',
-    "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
+    `default-src 'none'; style-src 'unsafe-inline'; form-action ${formAction}; base-uri 'none'; frame-ancestors 'none'`,
   );
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
