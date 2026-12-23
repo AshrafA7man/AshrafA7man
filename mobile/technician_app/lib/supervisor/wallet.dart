@@ -135,12 +135,10 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   final _name = TextEditingController();
   final _unit = TextEditingController(text: 'قطعة');
   final _price = TextEditingController();
-  final _cost = TextEditingController();
   final _note = TextEditingController();
   int _qty = 1;
   bool _isNew = false;
   Json? _item;
-  bool _fromCash = false;
   bool _busy = false;
   List<Json> _catalog = [];
 
@@ -153,20 +151,15 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
   }
 
   Future<void> _save() async {
-    final cost = parseAmount(_cost.text);
     if (!_isNew && _item == null) return showMsg(context, 'اختار القطعة', error: true);
     if (_isNew && _name.text.trim().length < 2) return showMsg(context, 'اكتب اسم القطعة', error: true);
     final price = parseAmount(_price.text);
-    if (_fromCash && cost == null) return showMsg(context, 'اكتب سعر الشراء عشان يتخصم من النقدية', error: true);
-    if (_fromCash && cost! * _qty > widget.balance) return showMsg(context, 'النقدية اللي معاك (${money(widget.balance)}) أقل من التمن', error: true);
     setState(() => _busy = true);
     final ok = await runAction(
       context,
       () => Api.instance.post('/custody/purchase', {
         if (_isNew) ...{'name': _name.text.trim(), 'unit': _unit.text.trim(), 'price': ?price} else 'itemId': _item!['id'],
-        'cost': ?cost,
         'qty': _qty,
-        'paidFromCash': _fromCash,
         if (_note.text.trim().isNotEmpty) 'note': _note.text.trim(),
         'technicianId': ?widget.technicianId,
       }),
@@ -178,7 +171,7 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.technicianId == null ? 'إضافة قطعة لعهدتي' : 'قطعة من برّه لـ ${widget.technicianName}')),
+        appBar: AppBar(title: Text(widget.technicianId == null ? 'إضافة قطعة لعهدتي' : 'إضافة قطعة لـ ${widget.technicianName}')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           SegmentedButton<bool>(
             segments: const [
@@ -216,21 +209,14 @@ class _PurchaseScreenState extends State<PurchaseScreen> {
             ),
           const SizedBox(height: 14),
           Row(children: [
-            Expanded(child: TextField(controller: _cost, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: InputDecoration(labelText: _fromCash ? 'سعر الشراء للقطعة *' : 'سعر الشراء (اختياري)', suffixText: 'ج.م'))),
-            const SizedBox(width: 10),
+            const Text('الكمية', style: TextStyle(fontSize: 15)),
+            const Spacer(),
             IconButton(onPressed: _qty > 1 ? () => setState(() => _qty--) : null, icon: const Icon(Icons.remove_circle_outline)),
             Text('$_qty', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
             IconButton(onPressed: () => setState(() => _qty++), icon: const Icon(Icons.add_circle_outline)),
           ]),
           const SizedBox(height: 6),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            value: _fromCash,
-            onChanged: (v) => setState(() => _fromCash = v),
-            title: const Text('دفعت تمنها من النقدية اللي معايا'),
-            subtitle: Text('هتتسجل مصروف · معاك ${money(widget.balance)}'),
-          ),
-          TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)', hintText: 'اشتريتها منين / لبلاغ إيه')),
+          TextField(controller: _note, decoration: const InputDecoration(labelText: 'ملاحظة (اختياري)', hintText: 'لبلاغ إيه / تفاصيل')),
           const SizedBox(height: 20),
           FilledButton(onPressed: _busy ? null : _save, child: Text(widget.technicianId == null ? 'إضافة للعهدة' : 'إضافة لعهدة الفني')),
         ]),

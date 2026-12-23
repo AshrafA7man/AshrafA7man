@@ -217,11 +217,14 @@ export class CustodyService {
   }
 
   balances(technicianId: number) {
-    return this.prisma.custodyBalance.findMany({
-      where: { technicianId, qty: { gt: 0 } },
-      include: { item: true },
-      orderBy: { item: { name: 'asc' } },
-    });
+    return this.prisma.custodyBalance
+      .findMany({
+        where: { technicianId, qty: { gt: 0 } },
+        include: { item: true },
+        orderBy: { item: { name: 'asc' } },
+      })
+      // الفني ومدير الفنيين ميشوفوش تكلفة/سعر شراء الأصناف
+      .then((rows) => rows.map(({ item: { cost: _cost, ...item }, ...b }) => ({ ...b, item })));
   }
 
   async movements(user: AuthUser, q: MovementQuery) {
