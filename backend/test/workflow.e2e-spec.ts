@@ -450,6 +450,28 @@ describe('دورة العمل الكاملة', () => {
     expect(login.body.user.mustChangePassword).toBe(true);
   });
 
+  it('الفني يفتح بلاغ بعميل جديد وبيتعيّن له تلقائياً', async () => {
+    const r = await http.post('/api/tickets/quick').set(auth(techToken)).send({
+      description: 'ماكينة عميل جديد مش بتطبع',
+      newCustomer: { name: 'عميل الفني', phone: '01555550001' },
+      newMachine: { model: 'MP 301', kind: 'PRINTER' },
+    }).expect(201);
+    expect(r.body.ticketId).toBeTruthy();
+    expect(r.body.password).toMatch(/^\d{8}$/);
+    const t = await prisma.ticket.findUnique({ where: { id: r.body.ticketId } });
+    expect(t!.technicianId).toBe(techId);
+    expect(t!.status).toBe('ASSIGNED');
+    // الفني مينفعش يعيّن البلاغ لفني تاني من البلاغ السريع
+    const other = await prisma.user.findFirst({ where: { role: 'TECHNICIAN', id: { not: techId } } });
+    const r2 = await http.post('/api/tickets/quick').set(auth(techToken)).send({
+      description: 'تاني', technicianId: other?.id ?? 999999,
+      newCustomer: { name: 'عميل تاني', phone: '01555550002' },
+      newMachine: { model: 'MP 302', kind: 'PRINTER' },
+    }).expect(201);
+    const t2 = await prisma.ticket.findUnique({ where: { id: r2.body.ticketId } });
+    expect(t2!.technicianId).toBe(techId);
+  });
+
   it('سعر التكلفة بيتسجل على بند الفاتورة والربح بيتحسب', async () => {
     await http.patch(`/api/items/${itemId}`).set(auth(adminToken)).send({ cost: 300 }).expect(200);
     await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 1 }] }).expect(201);

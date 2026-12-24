@@ -255,8 +255,13 @@ export class TicketsService {
    */
   async quickCreate(user: AuthUser, dto: QuickTicketDto) {
     const prep = await prepareQuick(this.prisma, dto);
-    const technicianId = dto.technicianId ? (await this.assertTechnician(dto.technicianId)).id : null;
-    if (technicianId && isSupervisor(user)) await teamMember(this.prisma, user.id, technicianId);
+    // الفني بيفتح البلاغ على نفسه، زي البلاغ العادي
+    let technicianId: number | null = null;
+    if (user.role === Role.TECHNICIAN) technicianId = user.id;
+    else if (dto.technicianId) {
+      technicianId = (await this.assertTechnician(dto.technicianId)).id;
+      if (isSupervisor(user)) await teamMember(this.prisma, user.id, technicianId);
+    }
     const status = technicianId ? TicketStatus.ASSIGNED : TicketStatus.NEW;
     const { phone, password } = prep;
 
