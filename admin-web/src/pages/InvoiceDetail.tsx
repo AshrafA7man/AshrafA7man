@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, DateInput, ErrorBox, Field, Loading, Modal, PageHeader, ReasonModal, ModalActions } from '../components/ui';
 import { api } from '../lib/api';
@@ -6,16 +6,18 @@ import { PurgeModal } from '../components/PurgeModal';
 import { date, dateTime, isoDate, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, ownershipLabel, paymentMethodLabel } from '../lib/labels';
-import type { Invoice, User } from '../lib/types';
+import type { CustodyBalance, Invoice, User } from '../lib/types';
 
 export default function InvoiceDetail() {
   const { id } = useParams();
   const { data: inv, isLoading } = useApi<Invoice & { cashMovements: any[] }>(`/invoices/${id}`);
-  const [modal, setModal] = useState<'pay' | 'cancel' | 'purge' | null>(null);
+  const [modal, setModal] = useState<'pay' | 'cancel' | 'purge' | 'edit' | null>(null);
   if (isLoading || !inv) return <Loading />;
   const paid = Number(inv.paidAmount);
   const remaining = Math.max(0, Number(inv.total) - paid);
   const partial = inv.status === 'UNPAID' && paid > 0;
+  // التعديل متاح للفاتورة الخدمة غير المدفوعة بس (مفيش دفعات) — المدير فقط
+  const editable = inv.type === 'SERVICE' && inv.status === 'UNPAID' && paid === 0 && !inv.workshopOrder && !inv.payments?.length;
 
   return (
     <>
@@ -25,6 +27,7 @@ export default function InvoiceDetail() {
         actions={
           <div className="no-print flex gap-2">
             <Button variant="secondary" onClick={() => window.print()}>طباعة</Button>
+            {editable && <Button variant="secondary" onClick={() => setModal('edit')}>تعديل الفاتورة</Button>}
             {inv.status === 'UNPAID' && <Button variant="success" onClick={() => setModal('pay')}>{partial ? 'تسجيل دفعة' : 'تسجيل الدفع'}</Button>}
             {inv.status !== 'CANCELLED' && <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('cancel')}>إلغاء الفاتورة</Button>}
             <Button variant="ghost" className="text-danger hover:bg-[#fcecee]" onClick={() => setModal('purge')}>حذف نهائي</Button>
@@ -102,6 +105,7 @@ export default function InvoiceDetail() {
         {inv.notes && <div className="mt-4 whitespace-pre-wrap rounded bg-canvas-soft p-3 text-sm">{inv.notes}</div>}
       </div>
 
+      <EditInvoiceModal open={modal === 'edit'} onClose={() => setModal(null)} invoice={inv} />
       <PayModal open={modal === 'pay'} onClose={() => setModal(null)} invoice={inv} />
       <ReasonModal open={modal === 'cancel'} onClose={() => setModal(null)} title="إلغاء الفاتورة" danger confirmText="إلغاء الفاتورة"
         label="سبب الإلغاء"
@@ -121,6 +125,103 @@ export default function InvoiceDetail() {
         onConfirm={(reason) => api(`/invoices/${id}/cancel`, { body: { reason } })} />
       <PurgeModal kind="invoices" id={inv.id} open={modal === 'purge'} onClose={() => setModal(null)} />
     </>
+  );
+}
+
+interface EditLine { itemId?: number; description: string; qty: number; unitPrice: number; covered: boolean }
+
+/** تعديل فاتورة خدمة غير مدفوعة: البنود والكميات والأسعار. الأصناف بتترجّع لعهدة الفني وتتخصم من جديد. */
+function EditInvoiceModal({ open, onClose, invoice }: { open: boolean; onClose: () => void; invoice: Invoice }) {
+  const techId = invoice.technician?.id;
+  const { data: custody } = useApi<CustodyBalance[]>(open && techId ? `/custody/technicians/${techId}` : null);
+  const [lines, setLines] = useState<EditLine[]>([]);
+  const [discount, setDiscount] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [tried, setTried] = useState(false);
+  useEffect(() => {
+    if (open) {
+      setLines(invoice.lines.map((l) => ({ itemId: l.itemId ?? undefined, description: l.description, qty: Number(l.qty), unitPrice: Number(l.unitPrice), covered: !!l.covered })));
+      setDiscount(Number(invoice.discount) || 0);
+      setNotes(invoice.notes ?? '');
+      setTried(false);
+    }
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+  const save = useAction((body: object) => api(`/invoices/${invoice.id}`, { method: 'PATCH', body }), 'تم تعديل الفاتورة');
+  const total = useMemo(() => lines.reduce((s, l) => s + (l.covered ? 0 : l.qty * l.unitPrice), 0) - discount, [lines, discount]);
+  const update = (i: number, patch: Partial<EditLine>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+
+  return (
+    <Modal open={open} onClose={onClose} title={`تعديل فاتورة #${invoice.number}`} wide>
+      <div className="space-y-3">
+        <div className="rounded-lg bg-canvas-soft px-3 py-2 text-sm text-ink-secondary">الفاتورة لسه متدفعتش. التعديل هيرجّع الأصناف القديمة لعهدة الفني ويخصم الجديدة، ولو العميل كان موافق هيتطلب منه موافقة من تاني.</div>
+        <div className="flex flex-wrap gap-2">
+          <select
+            className="input max-w-xs"
+            value=""
+            disabled={!techId}
+            onChange={(e) => {
+              const b = custody?.find((c) => c.itemId === Number(e.target.value));
+              if (b) setLines((ls) => [...ls, { itemId: b.itemId, description: b.item.name, qty: 1, unitPrice: Number(b.item.price), covered: false }]);
+            }}
+          >
+            <option value="">{techId ? '+ صنف من عهدة الفني' : 'لا يوجد فني متعيّن'}</option>
+            {custody?.map((c) => <option key={c.itemId} value={c.itemId}>{c.item.name} (متاح {c.qty})</option>)}
+          </select>
+          <Button variant="secondary" onClick={() => setLines((ls) => [...ls, { description: 'مصنعية', qty: 1, unitPrice: 0, covered: false }])}>+ بند خدمة</Button>
+        </div>
+        {lines.length > 0 && (
+          <div className="overflow-x-auto">
+            <table className="table-base">
+              <thead><tr><th>البند</th><th>الكمية</th><th>السعر</th><th>مشمول</th><th>الإجمالي</th><th /></tr></thead>
+              <tbody>
+                {lines.map((l, i) => (
+                  <tr key={i}>
+                    <td><input className="input min-w-40" value={l.description} onChange={(e) => update(i, { description: e.target.value })} /></td>
+                    <td><input className="input w-20" type="number" min={1} value={l.qty} onChange={(e) => update(i, { qty: Math.max(1, Number(e.target.value)) })} /></td>
+                    <td><input className="input w-28" type="number" min={0} step="0.01" value={l.unitPrice} onChange={(e) => update(i, { unitPrice: Number(e.target.value) })} /></td>
+                    <td><input type="checkbox" checked={l.covered} onChange={(e) => update(i, { covered: e.target.checked })} /></td>
+                    <td className="whitespace-nowrap">{money(l.covered ? 0 : l.qty * l.unitPrice)}</td>
+                    <td><button className="text-danger" onClick={() => setLines((ls) => ls.filter((_, j) => j !== i))}>✕</button></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="خصم"><input className="input" type="number" min={0} value={discount} onChange={(e) => setDiscount(Number(e.target.value))} /></Field>
+          <Field label="ملاحظات"><input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        </div>
+        <div className="flex items-center justify-between rounded-lg bg-canvas-soft px-3 py-2">
+          <span className="text-sm text-ink-mute">الإجمالي</span>
+          <span className="text-lg font-bold">{money(Math.max(0, total))}</span>
+        </div>
+        {tried && lines.length === 0 && <div className="text-sm font-medium text-danger">ضيف بند واحد على الأقل</div>}
+        {lines.some((l) => !l.description.trim()) && tried && <div className="text-sm font-medium text-danger">كل بند لازم يكون له وصف</div>}
+        {total < 0 && <div className="text-sm font-medium text-danger">الخصم أكبر من قيمة البنود</div>}
+        <ErrorBox error={save.error} />
+        <ModalActions>
+          <Button variant="secondary" onClick={onClose}>إلغاء</Button>
+          <Button
+            loading={save.isPending}
+            onClick={() => {
+              setTried(true);
+              if (!lines.length || lines.some((l) => !l.description.trim()) || total < 0) return;
+              save.mutate(
+                {
+                  lines: lines.map((l) => ({ itemId: l.itemId, description: l.description, qty: l.qty, unitPrice: l.unitPrice, covered: l.covered })),
+                  discount,
+                  notes: notes || undefined,
+                },
+                { onSuccess: onClose },
+              );
+            }}
+          >
+            حفظ التعديل
+          </Button>
+        </ModalActions>
+      </div>
+    </Modal>
   );
 }
 

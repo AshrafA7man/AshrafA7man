@@ -272,6 +272,36 @@ describe('دورة العمل الكاملة', () => {
     await http.post(`/api/invoices/${serviceInvoiceId}/cancel`).set(auth(adminToken)).send({ reason: 'تاني' }).expect(400);
   });
 
+  it('المدير يعدّل فاتورة غير مدفوعة: الأصناف ترجع للعهدة وتتخصم من جديد', async () => {
+    const before = (await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty;
+    const t = await http.post('/api/tickets').set(auth(adminToken))
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'تعديل فاتورة', technicianId: techId }).expect(201);
+    const inv = await http.post('/api/invoices/service').set(auth(adminToken))
+      .send({ ticketId: t.body.id, lines: [{ itemId, qty: 1, unitPrice: 100 }] }).expect(201);
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(before - 1);
+
+    // الفني مش المدير: ممنوع التعديل
+    await http.patch(`/api/invoices/${inv.body.id}`).set(auth(techToken))
+      .send({ lines: [{ itemId, qty: 2, unitPrice: 100 }] }).expect(403);
+
+    // المدير يزوّد الكمية لـ 2 ويغيّر السعر
+    const edited = await http.patch(`/api/invoices/${inv.body.id}`).set(auth(adminToken))
+      .send({ lines: [{ itemId, qty: 2, unitPrice: 150 }], discount: 0 }).expect(200);
+    expect(Number(edited.body.total)).toBe(300);
+    // رجّعت 1 وخصمت 2 = صافي 2 أقل من الأصل
+    expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(before - 2);
+
+    // بعد الدفع مينفعش تعديل
+    await http.post(`/api/tickets/${t.body.id}/complete`).set(auth(techToken)).send({}).expect(201);
+    await http.post(`/api/tickets/${t.body.id}/confirm`).set(auth(customerToken)).send({}).expect(201);
+    await http.post(`/api/invoices/${inv.body.id}/pay`).set(auth(adminToken)).send({}).expect(201);
+    await http.patch(`/api/invoices/${inv.body.id}`).set(auth(adminToken))
+      .send({ lines: [{ itemId, qty: 1, unitPrice: 150 }] }).expect(400);
+
+    // نظّف: ألغي الفاتورة عشان الأصناف ترجع
+    await http.post(`/api/invoices/${inv.body.id}/cancel`).set(auth(adminToken)).send({ reason: 'تنظيف الاختبار' }).expect(201);
+  });
+
   it('تسليم النقدية مينفعش يكون أكبر من الرصيد', async () => {
     const t = await http.post('/api/tickets').set(auth(techToken))
       .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'طلب حبر' }).expect(201);

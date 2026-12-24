@@ -63,6 +63,19 @@ export class CreateServiceInvoiceDto {
 }
 
 /** فاتورة صيانة داخلية: الأصناف بتتخصم من المخزن الرئيسي (مش من عهدة فني) */
+/** تعديل فاتورة خدمة غير مدفوعة (المدير فقط): البنود والكميات والأسعار والخصم */
+export class UpdateServiceInvoiceDto {
+  @IsArray() @ArrayMinSize(1, { message: 'الفاتورة لازم يكون فيها بند واحد على الأقل' })
+  @ValidateNested({ each: true }) @Type(() => ServiceLineDto)
+  lines!: ServiceLineDto[];
+
+  @IsOptional() @Type(() => Number) @IsNumber() @Min(0)
+  discount?: number;
+
+  @IsOptional() @IsString()
+  notes?: string;
+}
+
 export class WorkshopInvoiceDto {
   @IsArray() @ArrayMinSize(1, { message: 'الفاتورة لازم يكون فيها بند واحد على الأقل' })
   @ValidateNested({ each: true }) @Type(() => ServiceLineDto)

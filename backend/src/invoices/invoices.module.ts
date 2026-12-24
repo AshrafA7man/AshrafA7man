@@ -1,7 +1,7 @@
-import { Body, Controller, Get, Module, Param, ParseIntPipe, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Module, Param, ParseIntPipe, Patch, Post, Query } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { AuthUser, CurrentUser, Roles } from '../common/auth.decorators';
-import { CancelDto, CreateServiceInvoiceDto, InvoiceQuery, PayDto } from './invoices.dto';
+import { CancelDto, CreateServiceInvoiceDto, InvoiceQuery, PayDto, UpdateServiceInvoiceDto } from './invoices.dto';
 import { InvoicesService } from './invoices.service';
 
 @Controller('invoices')
@@ -20,6 +20,9 @@ class InvoicesController {
 
   @Roles(Role.ADMIN, Role.TECHNICIAN) @Post(':id/cancel')
   cancel(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: CancelDto) { return this.invoices.cancel(u, id, dto.reason); }
+
+  @Roles(Role.ADMIN) @Patch(':id')
+  update(@CurrentUser() u: AuthUser, @Param('id', ParseIntPipe) id: number, @Body() dto: UpdateServiceInvoiceDto) { return this.invoices.updateService(u, id, dto); }
 }
 
 @Module({ controllers: [InvoicesController], providers: [InvoicesService], exports: [InvoicesService] })

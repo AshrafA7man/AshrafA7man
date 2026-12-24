@@ -14,7 +14,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { invoiceTotals } from './billing';
 import { changeMainStock, LowAlert, notifyLowStock } from '../stock/main-stock';
-import { CreateServiceInvoiceDto, InvoiceQuery, PayDto, WorkshopInvoiceDto } from './invoices.dto';
+import { CreateServiceInvoiceDto, InvoiceQuery, PayDto, UpdateServiceInvoiceDto, WorkshopInvoiceDto } from './invoices.dto';
 
 const invoiceInclude = {
   lines: { include: { item: { select: { id: true, name: true, unit: true } } } },
@@ -459,6 +459,94 @@ export class InvoicesService {
    * - اللي الفني ورّده أو اللي اتدفع للإدارة مباشرة بيتسجل مرتجع للعميل من خزنة الإدارة
    * فرصيد الفني عمره ما يبقى بالسالب.
    */
+  /**
+   * تعديل فاتورة خدمة غير مدفوعة (المدير فقط): بنود/كميات/أسعار/خصم.
+   * بيرجّع أصناف البنود القديمة لعهدة الفني، ويخصم البنود الجديدة، ويعيد حساب الإجمالي.
+   * ممنوع لو اتدفع منها حاجة أو كانت ملغية أو فاتورة صيانة داخلية.
+   */
+  async updateService(user: AuthUser, id: number, dto: UpdateServiceInvoiceDto) {
+    const inv = await this.prisma.invoice.findUnique({
+      where: { id },
+      include: { lines: true, machine: true, _count: { select: { payments: true } } },
+    });
+    if (!inv) throw new NotFoundException('الفاتورة غير موجودة');
+    if (inv.type !== InvoiceType.SERVICE || inv.workshopOrderId) {
+      throw new BadRequestException('النوع ده من الفواتير مينفعش يتعدّل');
+    }
+    if (inv.status !== InvoiceStatus.UNPAID || new Prisma.Decimal(inv.paidAmount).gt(0) || inv._count.payments > 0) {
+      throw new BadRequestException('مينفعش تعديل غير الفاتورة غير المدفوعة. لو اتدفع منها حاجة، الغيها واعمل واحدة جديدة');
+    }
+
+    const machineCovered = inv.machine ? isCovered(inv.machine) : false;
+    const technicianId = inv.technicianId;
+    const itemIds = dto.lines.filter((l) => l.itemId).map((l) => l.itemId!);
+    if (itemIds.length && !technicianId) throw new BadRequestException('لازم يكون في فني متعيّن عشان تتخصم الأصناف من عهدته');
+    const items = new Map((await this.prisma.item.findMany({ where: { id: { in: itemIds } } })).map((i) => [i.id, i]));
+    const lines = dto.lines.map((l) => {
+      const covered = l.covered ?? machineCovered;
+      if (l.itemId) {
+        const item = items.get(l.itemId);
+        if (!item) throw new BadRequestException('صنف غير موجود');
+        const unitPrice = itemLinePrice(true, item, l.unitPrice);
+        return { itemId: item.id, description: l.description?.trim() || item.name, qty: l.qty, unitPrice, unitCost: item.cost, covered, itemName: item.name };
+      }
+      if (!l.description?.trim()) throw new BadRequestException('وصف بند الخدمة مطلوب');
+      if (l.unitPrice === undefined) throw new BadRequestException(`سعر البند "${l.description}" مطلوب`);
+      return { itemId: null, description: l.description.trim(), qty: l.qty, unitPrice: l.unitPrice, unitCost: new Prisma.Decimal(0), covered, itemName: '' };
+    });
+    const totals = invoiceTotals(lines, dto.discount ?? Number(inv.discount));
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Invoice" WHERE id = ${id} FOR UPDATE`;
+      const cur = await tx.invoice.findUniqueOrThrow({ where: { id }, include: { lines: true, _count: { select: { payments: true } } } });
+      if (cur.status !== InvoiceStatus.UNPAID || new Prisma.Decimal(cur.paidAmount).gt(0) || cur._count.payments > 0) {
+        throw new BadRequestException('الفاتورة اتغيرت، حدّث الصفحة وحاول تاني');
+      }
+      // رجّع أصناف البنود القديمة لعهدة الفني
+      if (technicianId) {
+        for (const l of cur.lines) {
+          if (!l.itemId) continue;
+          await incrementCustody(tx, technicianId, l.itemId, l.qty);
+          await recordMovement(tx, { technicianId, itemId: l.itemId, type: CustodyMovementType.REVERSE, qty: l.qty, createdById: user.id, invoiceId: id, note: `تعديل فاتورة #${cur.number}` });
+        }
+      }
+      // اخصم أصناف البنود الجديدة
+      if (technicianId) {
+        for (const l of lines) {
+          if (!l.itemId) continue;
+          await decrementCustody(tx, technicianId, l.itemId, l.qty, l.itemName);
+          await recordMovement(tx, { technicianId, itemId: l.itemId, type: CustodyMovementType.CONSUME, qty: l.qty, createdById: user.id, invoiceId: id, note: `تعديل فاتورة #${cur.number}` });
+        }
+      }
+      await tx.invoiceLine.deleteMany({ where: { invoiceId: id } });
+      await tx.invoice.update({
+        where: { id },
+        data: {
+          subtotal: totals.subtotal,
+          discount: totals.discount,
+          total: totals.total,
+          notes: dto.notes ?? cur.notes,
+          // اتعدّلت الأرقام: لو العميل كان موافق، لازم يراجع تاني
+          customerApprovedAt: null,
+          lines: { create: lines.map((l, i) => ({ itemId: l.itemId, description: l.description, qty: l.qty, unitPrice: l.unitPrice, unitCost: l.unitCost, covered: l.covered, total: totals.lineTotals[i] })) },
+        },
+      });
+      if (cur.ticketId) {
+        await tx.ticketEvent.create({ data: { ticketId: cur.ticketId, actorId: user.id, note: `تعديل فاتورة #${cur.number} - الإجمالي بقى ${money(totals.total)}` } });
+      }
+    });
+
+    // إخطار العميل إن الفاتورة اتعدّلت
+    if (inv.customerId) {
+      await this.notifications.notifyUsers([inv.customerId], {
+        title: `تعديل فاتورة #${inv.number}`,
+        body: `الإجمالي بقى ${money(totals.total)}`,
+        data: { type: 'invoice', id: String(id) },
+      });
+    }
+    return this.get({ ...user, role: Role.ADMIN }, id);
+  }
+
   async cancel(user: AuthUser, id: number, reason: string, opts: { silent?: boolean } = {}) {
     const inv = await this.prisma.invoice.findUnique({ where: { id }, include: { lines: true } });
     if (!inv) throw new NotFoundException('الفاتورة غير موجودة');
