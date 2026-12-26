@@ -1,6 +1,6 @@
 import { CASH_SIGN } from '../common/cash';
 import { Controller, Get, Module, Query } from '@nestjs/common';
-import { CashMovementType, InvoiceStatus, InvoiceType, MachineStatus, PaymentMethod, Prisma, Role, TicketStatus } from '@prisma/client';
+import { CashMovementType, CustodyMovementType, DepositStatus, InvoiceStatus, InvoiceType, MachineKind, MachineOwnership, MachineStatus, PaymentMethod, Prisma, Role, TicketStatus, WorkshopStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
 import { IsDateString, IsInt, IsOptional, Max, Min } from 'class-validator';
 
@@ -337,6 +337,212 @@ class StatsController {
       byType: count(created.map((t) => t.type)),
       byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count])),
       topMachines: machines.map((m) => ({ ...machineInfo.find((x) => x.id === m.machineId), tickets: m._count })),
+    };
+  }
+
+  /** أسماء العملاء (الاسم + الجهة) لمجموعة IDs */
+  private async customerNames(ids: number[]) {
+    if (!ids.length) return new Map<number, { name: string; companyName: string | null }>();
+    const users = await this.prisma.user.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, companyName: true } });
+    return new Map(users.map((u) => [u.id, { name: u.name, companyName: u.companyName }]));
+  }
+
+  /** تقرير العملاء: الأعلى فواتير وإيرادات، الجدد، المدينين، والأكثر ماكينات */
+  @Get('customers')
+  async customers(@Query() q: RangeQuery) {
+    const days = q.days ?? 30;
+    const since = new Date(Date.now() - days * 86400000);
+    const n = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0);
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const [total, newCount, byRevenue, byTickets, byMachines, unpaid] = await Promise.all([
+      this.prisma.user.count({ where: { role: Role.CUSTOMER, deletedAt: null } }),
+      this.prisma.user.count({ where: { role: Role.CUSTOMER, createdAt: { gte: since } } }),
+      this.prisma.invoice.groupBy({ by: ['customerId'], where: { status: { not: InvoiceStatus.CANCELLED }, createdAt: { gte: since } }, _sum: { total: true }, _count: true }),
+      this.prisma.ticket.groupBy({ by: ['customerId'], where: { createdAt: { gte: since } }, _count: true }),
+      this.prisma.machine.groupBy({ by: ['customerId'], _count: true }),
+      this.prisma.invoice.groupBy({ by: ['customerId'], where: { status: InvoiceStatus.UNPAID }, _sum: { total: true, paidAmount: true }, _count: true }),
+    ]);
+    const outstanding = unpaid
+      .map((u) => ({ customerId: u.customerId, balance: r2(n(u._sum.total) - n(u._sum.paidAmount)), invoices: u._count }))
+      .filter((u) => u.balance > 0.009)
+      .sort((a, b) => b.balance - a.balance);
+    const ids = [...new Set([
+      ...byRevenue.map((x) => x.customerId),
+      ...byTickets.map((x) => x.customerId),
+      ...byMachines.map((x) => x.customerId),
+      ...outstanding.map((x) => x.customerId),
+    ])];
+    const names = await this.customerNames(ids);
+    const nm = (id: number) => names.get(id) ?? { name: `#${id}`, companyName: null };
+    return {
+      days,
+      totalCustomers: total,
+      newCustomers: newCount,
+      topByRevenue: byRevenue
+        .map((x) => ({ id: x.customerId, ...nm(x.customerId), revenue: r2(n(x._sum.total)), invoices: x._count }))
+        .sort((a, b) => b.revenue - a.revenue).slice(0, 15),
+      topByTickets: byTickets
+        .map((x) => ({ id: x.customerId, ...nm(x.customerId), tickets: x._count }))
+        .sort((a, b) => b.tickets - a.tickets).slice(0, 15),
+      topByMachines: byMachines
+        .map((x) => ({ id: x.customerId, ...nm(x.customerId), machines: x._count }))
+        .sort((a, b) => b.machines - a.machines).slice(0, 15),
+      outstanding: {
+        count: outstanding.length,
+        total: r2(outstanding.reduce((s, u) => s + u.balance, 0)),
+        list: outstanding.slice(0, 50).map((u) => ({ id: u.customerId, ...nm(u.customerId), balance: u.balance, invoices: u.invoices })),
+      },
+    };
+  }
+
+  /** تقرير الماكينات: التوزيع حسب الحالة/الملكية/النوع/الماركة، قيد المراجعة، وضمانات قربت تخلص */
+  @Get('machines')
+  async machines() {
+    const soon = new Date(Date.now() + 60 * 86400000);
+    const [byStatus, byOwnership, byKind, all, warranty] = await Promise.all([
+      this.prisma.machine.groupBy({ by: ['status'], _count: true }),
+      this.prisma.machine.groupBy({ by: ['ownership'], _count: true }),
+      this.prisma.machine.groupBy({ by: ['kind'], _count: true }),
+      this.prisma.machine.findMany({ select: { brand: true, model: true } }),
+      this.prisma.machine.findMany({
+        where: { ownership: MachineOwnership.WARRANTY, status: MachineStatus.ACTIVE, warrantyEnd: { not: null, lte: soon } },
+        select: { id: true, brand: true, model: true, serialNumber: true, warrantyEnd: true, customer: { select: { id: true, name: true, companyName: true } } },
+        orderBy: { warrantyEnd: 'asc' },
+        take: 50,
+      }),
+    ]);
+    const tally = (xs: string[]) => {
+      const m = new Map<string, number>();
+      for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
+      return [...m.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count);
+    };
+    const total = all.length;
+    return {
+      total,
+      byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count])) as Record<MachineStatus, number>,
+      byOwnership: Object.fromEntries(byOwnership.map((o) => [o.ownership, o._count])) as Record<MachineOwnership, number>,
+      byKind: Object.fromEntries(byKind.map((k) => [k.kind ?? 'UNKNOWN', k._count])),
+      topBrands: tally(all.map((m) => (m.brand?.trim() || 'غير محدد'))).slice(0, 12),
+      topModels: tally(all.map((m) => `${m.brand?.trim() ? `${m.brand.trim()} ` : ''}${m.model}`.trim())).slice(0, 12),
+      pending: byStatus.find((s) => s.status === MachineStatus.PENDING)?._count ?? 0,
+      warrantyExpiring: warranty,
+    };
+  }
+
+  /** تقرير الصيانة الداخلية (الورشة): الحالات، التنفيذ، الإيرادات، العرابين */
+  @Get('workshop')
+  async workshop(@Query() q: FinanceQuery) {
+    const to = q.to ? new Date(q.to) : new Date();
+    if (q.to && q.to.length <= 10) to.setHours(23, 59, 59, 999);
+    const from = q.from ? new Date(q.from) : new Date(to.getFullYear(), to.getMonth(), 1);
+    const n = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0);
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const [byStatus, created, delivered, invoices, deposits, byLocation] = await Promise.all([
+      this.prisma.workshopOrder.groupBy({ by: ['status'], _count: true }),
+      this.prisma.workshopOrder.count({ where: { createdAt: { gte: from, lte: to } } }),
+      this.prisma.workshopOrder.findMany({ where: { deliveredAt: { gte: from, lte: to } }, select: { receivedAt: true, deliveredAt: true } }),
+      this.prisma.invoice.aggregate({ where: { workshopOrderId: { not: null }, status: { not: InvoiceStatus.CANCELLED }, createdAt: { gte: from, lte: to } }, _sum: { total: true }, _count: true }),
+      this.prisma.deposit.groupBy({ by: ['status'], _count: true, _sum: { amount: true, appliedAmount: true } }),
+      this.prisma.workshopOrder.groupBy({ by: ['locationId'], where: { createdAt: { gte: from, lte: to } }, _count: true }),
+    ]);
+    const turnaround = delivered.filter((o) => o.receivedAt && o.deliveredAt).map((o) => hoursBetween(o.receivedAt!, o.deliveredAt!));
+    const dep = (s: DepositStatus) => deposits.find((d) => d.status === s);
+    const approved = dep(DepositStatus.APPROVED);
+    const pending = dep(DepositStatus.PENDING);
+    const locIds = byLocation.map((l) => l.locationId);
+    const locations = locIds.length ? await this.prisma.serviceLocation.findMany({ where: { id: { in: locIds } }, select: { id: true, name: true } }) : [];
+    const locName = new Map(locations.map((l) => [l.id, l.name]));
+    return {
+      from, to,
+      byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count])) as Record<WorkshopStatus, number>,
+      total: byStatus.reduce((s, x) => s + x._count, 0),
+      createdInPeriod: created,
+      deliveredInPeriod: delivered.length,
+      avgRepairHours: avg(turnaround),
+      revenue: r2(n(invoices._sum.total)),
+      invoicesCount: invoices._count,
+      deposits: {
+        pending: { count: pending?._count ?? 0, total: r2(n(pending?._sum.amount)) },
+        approvedTotal: r2(n(approved?._sum.amount)),
+        appliedTotal: r2(n(approved?._sum.appliedAmount)),
+        heldTotal: r2(n(approved?._sum.amount) - n(approved?._sum.appliedAmount)),
+      },
+      byLocation: byLocation.map((l) => ({ id: l.locationId, name: locName.get(l.locationId) ?? `#${l.locationId}`, count: l._count })).sort((a, b) => b.count - a.count),
+    };
+  }
+
+  /** تقرير حركة الأصناف: الأكثر استهلاكاً، المشتريات والمرتجعات، والأصناف تحت الحد */
+  @Get('items-usage')
+  async itemsUsage(@Query() q: FinanceQuery) {
+    const to = q.to ? new Date(q.to) : new Date();
+    if (q.to && q.to.length <= 10) to.setHours(23, 59, 59, 999);
+    const from = q.from ? new Date(q.from) : new Date(to.getFullYear(), to.getMonth(), 1);
+    const n = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0);
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const [consumed, purchased, returned, issued, lowStock] = await Promise.all([
+      this.prisma.custodyMovement.groupBy({ by: ['itemId'], where: { type: CustodyMovementType.CONSUME, createdAt: { gte: from, lte: to } }, _sum: { qty: true } }),
+      this.prisma.custodyMovement.groupBy({ by: ['itemId'], where: { type: CustodyMovementType.PURCHASE, createdAt: { gte: from, lte: to } }, _sum: { qty: true } }),
+      this.prisma.custodyMovement.groupBy({ by: ['itemId'], where: { type: CustodyMovementType.RETURN, createdAt: { gte: from, lte: to } }, _sum: { qty: true } }),
+      this.prisma.custodyMovement.groupBy({ by: ['itemId'], where: { type: CustodyMovementType.ISSUE, createdAt: { gte: from, lte: to } }, _sum: { qty: true } }),
+      this.prisma.item.findMany({ where: { active: true, minStock: { gt: 0 } }, select: { id: true, name: true, unit: true, warehouseQty: true, minStock: true } }),
+    ]);
+    const ids = [...new Set([...consumed, ...purchased, ...returned, ...issued].map((x) => x.itemId))];
+    const items = ids.length ? await this.prisma.item.findMany({ where: { id: { in: ids } }, select: { id: true, name: true, unit: true, price: true, cost: true } }) : [];
+    const info = new Map(items.map((i) => [i.id, i]));
+    const rows = (g: { itemId: number; _sum: { qty: number | null } }[], valued = false) =>
+      g.map((x) => {
+        const it = info.get(x.itemId);
+        const qty = x._sum.qty ?? 0;
+        return { id: x.itemId, name: it?.name ?? `#${x.itemId}`, unit: it?.unit ?? '', qty, value: valued ? r2(qty * n(it?.cost)) : undefined };
+      }).sort((a, b) => b.qty - a.qty);
+    return {
+      from, to,
+      consumed: rows(consumed, true).slice(0, 30),
+      purchased: rows(purchased, true).slice(0, 30),
+      returned: rows(returned).slice(0, 30),
+      issued: rows(issued).slice(0, 30),
+      totals: {
+        consumedQty: consumed.reduce((s, x) => s + (x._sum.qty ?? 0), 0),
+        purchasedQty: purchased.reduce((s, x) => s + (x._sum.qty ?? 0), 0),
+        returnedQty: returned.reduce((s, x) => s + (x._sum.qty ?? 0), 0),
+      },
+      lowStock: lowStock.filter((i) => i.warehouseQty <= i.minStock).sort((a, b) => a.warehouseQty - b.warehouseQty),
+    };
+  }
+
+  /** تقرير النقدية: الحركة في الفترة حسب النوع، وأرصدة كل فني دلوقتي */
+  @Get('cash')
+  async cash(@Query() q: FinanceQuery) {
+    const to = q.to ? new Date(q.to) : new Date();
+    if (q.to && q.to.length <= 10) to.setHours(23, 59, 59, 999);
+    const from = q.from ? new Date(q.from) : new Date(to.getFullYear(), to.getMonth(), 1);
+    const n = (d: Prisma.Decimal | number | null | undefined) => Number(d ?? 0);
+    const r2 = (x: number) => Math.round(x * 100) / 100;
+    const [inPeriod, perTech, techs] = await Promise.all([
+      this.prisma.cashMovement.groupBy({ by: ['type'], where: { createdAt: { gte: from, lte: to } }, _sum: { amount: true } }),
+      this.prisma.cashMovement.groupBy({ by: ['technicianId', 'type'], _sum: { amount: true } }),
+      this.prisma.user.findMany({ where: { role: { in: [Role.TECHNICIAN, Role.SUPERVISOR] }, deletedAt: null }, select: { id: true, name: true, role: true }, orderBy: { name: 'asc' } }),
+    ]);
+    const periodInPeriod = await this.prisma.cashMovement.groupBy({ by: ['technicianId', 'type'], where: { createdAt: { gte: from, lte: to } }, _sum: { amount: true } });
+    const byType = Object.fromEntries(Object.values(CashMovementType).map((t) => [t, 0])) as Record<CashMovementType, number>;
+    for (const r of inPeriod) byType[r.type] = r2(n(r._sum.amount));
+    const technicians = techs.map((t) => {
+      const all = perTech.filter((c) => c.technicianId === t.id);
+      const period = periodInPeriod.filter((c) => c.technicianId === t.id);
+      const sumType = (rows: typeof perTech, type: CashMovementType) => rows.filter((c) => c.type === type).reduce((s, c) => s + n(c._sum.amount), 0);
+      return {
+        id: t.id, name: t.name, role: t.role,
+        collected: r2(sumType(period, CashMovementType.COLLECT)),
+        handover: r2(sumType(period, CashMovementType.HANDOVER)),
+        expense: r2(sumType(period, CashMovementType.EXPENSE)),
+        balance: r2(all.reduce((s, c) => s + n(c._sum.amount) * CASH_SIGN[c.type], 0)),
+      };
+    }).filter((t) => t.collected || t.handover || t.expense || Math.abs(t.balance) > 0.009);
+    return {
+      from, to,
+      byType,
+      totalInHandNow: r2(perTech.reduce((s, c) => s + n(c._sum.amount) * CASH_SIGN[c.type], 0)),
+      technicians,
     };
   }
 }
