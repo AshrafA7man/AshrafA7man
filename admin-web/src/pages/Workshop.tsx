@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Badge, Button, Card, Combo, Empty, ErrorBox, Field, ImageUpload, Loading, Modal, ModalActions, PageHeader, Pagination, Thumb, DateInput } from '../components/ui';
 import { api } from '../lib/api';
-import { date, dateTime, money } from '../lib/format';
+import { customerName, date, dateTime, money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { depositStatusLabel, depositStatusTone, paymentMethodLabel, workshopStatusLabel, workshopStatusTone } from '../lib/labels';
 import { rowClick } from '../lib/rowClick';
@@ -109,7 +109,7 @@ function Orders() {
                 return (
                   <tr key={o.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/workshop/${o.id}`))}>
                     <td><Link className="font-semibold text-primary" to={`/workshop/${o.id}`}>#{o.id}</Link></td>
-                    <td><div>{o.customer.name}</div><div className="text-xs text-ink-mute" dir="ltr">{o.customer.phone}</div></td>
+                    <td><div>{customerName(o.customer)}</div><div className="text-xs text-ink-mute" dir="ltr">{o.customer.phone}</div></td>
                     <td><div>{o.machine.brand} {o.machine.model}</div><div className="text-xs text-ink-mute" dir="ltr">{o.machine.serialNumber ?? ''}</div></td>
                     <td>{o.location.name}{o.status === 'ACCEPTED' && o.dropOffAt && <div className="text-xs text-ink-mute">هيسلّم {date(o.dropOffAt)}</div>}</td>
                     <td className="text-sm">{paid ? money(paid) : <span className="text-ink-mute">—</span>} {waiting > 0 && <Badge tone="amber">{waiting} للمراجعة</Badge>}</td>
@@ -148,7 +148,7 @@ function Deposits() {
               {data.items.map((d) => (
                 <tr key={d.id}>
                   <td><Link className="font-semibold text-primary" to={`/workshop/${d.orderId}`}>#{d.orderId}</Link><div className="text-xs text-ink-mute">{d.order?.location.name}</div></td>
-                  <td><div>{d.customer?.name}</div><div className="text-xs text-ink-mute" dir="ltr">{d.customer?.phone}</div></td>
+                  <td><div>{customerName(d.customer)}</div><div className="text-xs text-ink-mute" dir="ltr">{d.customer?.phone}</div></td>
                   <td className="font-semibold">{money(d.amount)}</td>
                   <td>{paymentMethodLabel[d.method]}</td>
                   <td>{d.receiptUrl ? <Thumb src={d.receiptUrl} /> : <span className="text-ink-mute">—</span>}</td>

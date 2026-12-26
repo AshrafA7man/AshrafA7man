@@ -4,7 +4,7 @@ import { rowClick } from '../lib/rowClick';
 import { NewTicketModal } from '../components/NewTicketModal';
 import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
 import { api } from '../lib/api';
-import { dateTime } from '../lib/format';
+import { customerName, dateTime } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { ownershipLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
 import type { Paged, Ticket, TicketStatus, User } from '../lib/types';
@@ -62,7 +62,7 @@ export default function Tickets() {
                   <tr key={t.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/tickets/${t.id}`))}>
                     <td><Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link></td>
                     <td>{ticketTypeLabel[t.type]}</td>
-                    <td><div>{t.customer.name}</div><div className="text-xs text-ink-mute" dir="ltr">{t.customer.phone}</div></td>
+                    <td><div>{customerName(t.customer)}</div><div className="text-xs text-ink-mute" dir="ltr">{t.customer.phone}</div></td>
                     <td><div>{t.machine.model}</div>{(t.machine.serialNumber || t.machine.ownership === 'WARRANTY') && (
                       <div className="text-xs text-ink-mute"><span dir="ltr">{t.machine.serialNumber}</span>{t.machine.serialNumber && t.machine.ownership === 'WARRANTY' ? ' · ' : ''}{t.machine.ownership === 'WARRANTY' ? ownershipLabel.WARRANTY : ''}</div>
                     )}</td>

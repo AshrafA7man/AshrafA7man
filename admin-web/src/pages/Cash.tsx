@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, Empty, ErrorBox, Field, ImageUpload, Loading, Modal, PageHeader, Pagination, ModalActions, useConfirm } from '../components/ui';
 import { api, fileUrl } from '../lib/api';
-import { dateTime, money } from '../lib/format';
+import { customerName, dateTime, money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { cashIn, cashTypeLabel } from '../lib/labels';
 import type { Paged } from '../lib/types';
@@ -121,7 +121,7 @@ export function CashMovementRow({ m, showTechnician }: { m: any; showTechnician?
         <div className="mt-0.5 flex flex-wrap gap-x-3 text-xs text-ink-mute">
           <span>{dateTime(m.createdAt)}</span>
           {m.peer && <span>{m.type === 'HANDOVER' || m.type === 'GIVE' ? 'لـ' : 'من'} <Link className="text-primary" to={`/technicians/${m.peer.id}`}>{m.peer.name}</Link></span>}
-          {m.ticket && <Link className="text-primary" to={`/tickets/${m.ticket.id}`}>بلاغ #{m.ticket.id}{m.ticket.customer ? ` · ${m.ticket.customer.name}` : ''}</Link>}
+          {m.ticket && <Link className="text-primary" to={`/tickets/${m.ticket.id}`}>بلاغ #{m.ticket.id}{m.ticket.customer ? ` · ${customerName(m.ticket.customer)}` : ''}</Link>}
           {m.createdBy && m.type !== 'COLLECT' && m.type !== 'REVERSE' && <span>سجّلها: {m.createdBy.name}</span>}
           {m.receiptUrl && <a className="inline-flex items-center gap-1 text-primary" href={fileUrl(m.receiptUrl)} target="_blank" rel="noreferrer"><Receipt size={12} /> الإيصال</a>}
         </div>
@@ -170,7 +170,7 @@ export function CashMoveModal({ open, onClose, technicianId, balance, mode }: { 
         <Field label="البلاغ (اختياري)">
           <select className="input" value={ticketId} onChange={(e) => setTicketId(e.target.value)}>
             <option value="">— من غير بلاغ —</option>
-            {tickets?.items.map((t) => <option key={t.id} value={t.id}>#{t.id} · {t.customer?.name}</option>)}
+            {tickets?.items.map((t) => <option key={t.id} value={t.id}>#{t.id} · {customerName(t.customer)}</option>)}
           </select>
         </Field>
         {expense && <Field label="صورة الإيصال (اختياري)"><ImageUpload value={receiptUrl} onChange={setReceiptUrl} label="رفع صورة الإيصال" /></Field>}

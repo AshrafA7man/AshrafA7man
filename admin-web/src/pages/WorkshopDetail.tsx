@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router-dom';
 import { directionsUrl } from '../components/MachineMap';
 import { Badge, Button, Card, Empty, ErrorBox, Field, ImageUpload, InfoRow, Loading, Modal, ModalActions, PageHeader, ReasonModal, Thumb, useConfirm } from '../components/ui';
 import { api } from '../lib/api';
-import { date, dateTime, money } from '../lib/format';
+import { contactName, customerName, date, dateTime, money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
   depositStatusLabel, depositStatusTone, invoiceStatusLabel, invoiceStatusTone, ownershipLabel, paymentMethodLabel,
@@ -180,9 +180,9 @@ export default function WorkshopDetail() {
             <div className="text-sm">{o.technician ? <b>{o.technician.name}</b> : <span className="text-ink-mute">مش متحدد</span>}</div>
           </Card>
           <Card title="العميل">
-            <InfoRow label="الاسم"><Link className="text-primary" to={`/customers/${o.customer.id}`}>{o.customer.name}</Link></InfoRow>
+            <InfoRow label="الاسم"><Link className="text-primary" to={`/customers/${o.customer.id}`}>{customerName(o.customer)}</Link></InfoRow>
+            {contactName(o.customer) && <InfoRow label="جهة الاتصال">{contactName(o.customer)}</InfoRow>}
             <InfoRow label="التليفون"><a dir="ltr" href={`tel:${o.customer.phone}`}>{o.customer.phone}</a></InfoRow>
-            {o.customer.companyName && <InfoRow label="الشركة">{o.customer.companyName}</InfoRow>}
           </Card>
           <Card title="الماكينة">
             <InfoRow label="الموديل"><Link className="text-primary" to={`/machines/${o.machine.id}`}>{o.machine.brand} {o.machine.model}</Link></InfoRow>

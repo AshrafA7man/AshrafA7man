@@ -80,8 +80,8 @@ class CashMovementTile extends StatelessWidget {
         title: Text(cashMoveLabel(c)),
         subtitle: Text([
           if (c.str('note').isNotEmpty && inv == null) c.str('note'),
-          if (inv != null) 'فاتورة #${inv['number'] ?? inv['id']} - ${inv.obj('customer')?.str('name') ?? ''}',
-          if (ticket != null) 'بلاغ #${ticket['id']}${ticket.obj('customer') != null ? ' - ${ticket.obj('customer')!.str('name')}' : ''}',
+          if (inv != null) 'فاتورة #${inv['number'] ?? inv['id']} - ${customerDisplayName(inv.obj('customer'))}',
+          if (ticket != null) 'بلاغ #${ticket['id']}${ticket.obj('customer') != null ? ' - ${customerDisplayName(ticket.obj('customer'))}' : ''}',
           dateTimeFmt(c['createdAt']),
         ].join('\n')),
         isThreeLine: true,
@@ -168,7 +168,7 @@ class _ExpenseScreenState extends State<ExpenseScreen> {
             items: [
               const DropdownMenuItem<int?>(value: null, child: Text('من غير بلاغ')),
               for (final t in _tickets)
-                DropdownMenuItem<int?>(value: t.intOf('id'), child: Text('#${t['id']} · ${t.obj('customer')?.str('name') ?? ''}', overflow: TextOverflow.ellipsis)),
+                DropdownMenuItem<int?>(value: t.intOf('id'), child: Text('#${t['id']} · ${customerDisplayName(t.obj('customer'))}', overflow: TextOverflow.ellipsis)),
             ],
             onChanged: (v) => setState(() => _ticketId = v),
           ),

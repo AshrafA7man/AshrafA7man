@@ -5,7 +5,7 @@ import { Download } from 'lucide-react';
 import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination, StatCard, DateInput } from '../components/ui';
 import { api } from '../lib/api';
 import { downloadCsv } from '../lib/csv';
-import { date, money } from '../lib/format';
+import { customerName, date, money } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import { invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel } from '../lib/labels';
 import { useToast } from '../components/ui';
@@ -38,7 +38,7 @@ export default function Invoices() {
       downloadCsv(`فواتير-${new Date().toISOString().slice(0, 10)}`,
         ['رقم الفاتورة', 'التاريخ', 'النوع', 'العميل', 'التليفون', 'الماكينة', 'الفني', 'قبل الخصم', 'الخصم', 'الإجمالي', 'المدفوع', 'الباقي', 'الحالة'],
         all.map((i) => [
-          i.number, date(i.createdAt), invoiceTypeLabel[i.type], i.customer.name, i.customer.phone, i.machine ? `${i.machine.model} ${i.machine.serialNumber ?? ''}`.trim() : '',
+          i.number, date(i.createdAt), invoiceTypeLabel[i.type], customerName(i.customer), i.customer.phone, i.machine ? `${i.machine.model} ${i.machine.serialNumber ?? ''}`.trim() : '',
           i.technician?.name ?? '', Number(i.subtotal), Number(i.discount), Number(i.total), Number(i.paidAmount),
           i.status === 'UNPAID' ? Number(i.total) - Number(i.paidAmount) : 0, invoiceStatusLabel[i.status],
         ]));
@@ -86,7 +86,7 @@ export default function Invoices() {
                   <tr key={i.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/invoices/${i.id}`))}>
                     <td><Link className="font-semibold text-primary" to={`/invoices/${i.id}`}>#{i.number}</Link></td>
                     <td>{invoiceTypeLabel[i.type]}</td>
-                    <td>{i.customer.name}</td>
+                    <td>{customerName(i.customer)}</td>
                     <td className="text-xs">{i.machine ? `${i.machine.model}${i.machine.serialNumber ? ` (${i.machine.serialNumber})` : ''}` : '—'}</td>
                     <td>{i.technician?.name ?? '—'}</td>
                     <td className="font-medium">{money(i.total)}</td>

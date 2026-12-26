@@ -44,7 +44,7 @@ class DashboardController {
         this.prisma.cashMovement.groupBy({ by: ['type'], _sum: { amount: true } }),
         this.prisma.ticket.findMany({
           where: { status: { in: [TicketStatus.NEW, TicketStatus.DONE] } },
-          include: { machine: { select: { model: true, serialNumber: true } }, customer: { select: { name: true } }, technician: { select: { name: true } } },
+          include: { machine: { select: { model: true, serialNumber: true } }, customer: { select: { name: true, companyName: true } }, technician: { select: { name: true } } },
           orderBy: { createdAt: 'desc' },
           take: 10,
         }),
@@ -325,7 +325,7 @@ class StatsController {
     const count = <T extends string>(xs: T[]) => xs.reduce((m, x) => ({ ...m, [x]: (m[x] ?? 0) + 1 }), {} as Record<string, number>);
     const machineInfo = await this.prisma.machine.findMany({
       where: { id: { in: machines.map((m) => m.machineId) } },
-      select: { id: true, model: true, serialNumber: true, customer: { select: { name: true } } },
+      select: { id: true, model: true, serialNumber: true, customer: { select: { name: true, companyName: true } } },
     });
     return {
       days,

@@ -105,7 +105,7 @@ class TicketCard extends StatelessWidget {
               StatusChip(ticketStatusLabel[t['status']] ?? '', ticketStatusColor[t['status']] ?? Colors.grey),
             ]),
             const SizedBox(height: 8),
-            Text(c.str('name'), style: const TextStyle(fontWeight: FontWeight.w600)),
+            Text(customerDisplayName(c), style: const TextStyle(fontWeight: FontWeight.w600)),
             if (c.str('address').isNotEmpty) Text(c.str('address'), style: TextStyle(color: Colors.grey.shade700)),
             Text(['${m.str('brand')} ${m.str('model')}'.trim(), if (m.str('serialNumber').isNotEmpty) m.str('serialNumber'), ownershipLabel[m['ownership']] ?? ''].join(' · '), style: TextStyle(color: Colors.grey.shade700, fontSize: 13)),
             const SizedBox(height: 6),

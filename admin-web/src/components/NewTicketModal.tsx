@@ -9,6 +9,7 @@ import { MachineKindIcon, MachineKindPicker } from './MachineKind';
 import { ModelPicker } from './ModelPicker';
 import { Badge, Button, Combo, ErrorBox, Field, Modal, ModalActions, PhoneInput } from './ui';
 import { normalizePhone, phoneError } from '../lib/phone';
+import { customerName } from '../lib/format';
 
 /** كلمة سر مؤقتة للعميل الجديد (المدير يقدر يغيّرها من صفحة العميل) */
 function useDebounced<T>(value: T, ms = 300) {
@@ -126,7 +127,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
             <div className="flex items-center justify-between gap-3 rounded-lg border border-primary/30 bg-brand-ice px-4 py-3 text-sm">
               <div>
                 <div className="font-medium text-ink">{picked.brand} {picked.model} {picked.serialNumber && <> — <span dir="ltr">{picked.serialNumber}</span></>}</div>
-                <div className="text-ink-secondary">{picked.customer?.name} · {ownershipLabel[picked.ownership]}</div>
+                <div className="text-ink-secondary">{customerName(picked.customer)} · {ownershipLabel[picked.ownership]}</div>
               </div>
               {!machine && <Button size="sm" variant="secondary" onClick={() => setPicked(null)}>تغيير</Button>}
             </div>
@@ -145,7 +146,7 @@ export function NewTicketModal({ open, onClose, techs, machine }: { open: boolea
                 renderItem={(m) => (
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="truncate text-sm font-medium text-ink">{m.customer?.name} <span className="num text-xs font-normal text-ink-mute" dir="ltr">{m.customer?.phone}</span></div>
+                      <div className="truncate text-sm font-medium text-ink">{customerName(m.customer)} <span className="num text-xs font-normal text-ink-mute" dir="ltr">{m.customer?.phone}</span></div>
                       <div className="truncate text-xs text-ink-secondary">{m.kind && <MachineKindIcon kind={m.kind} size={13} className="me-1 inline-block align-[-2px]" />}{m.brand} {m.model}{m.serialNumber && <>، <span dir="ltr">{m.serialNumber}</span></>}، {ownershipLabel[m.ownership]}</div>
                     </div>
                     {m.status !== 'ACTIVE' && <Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge>}

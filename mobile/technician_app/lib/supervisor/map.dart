@@ -170,7 +170,7 @@ class _SupMapScreenState extends State<SupMapScreen> {
                     point: p,
                     icon: Icons.print,
                     color: statusColor(s.str('status')),
-                    label: s['technician'] == null ? 'محتاج فني' : s.obj('customer')?.str('name'),
+                    label: s['technician'] == null ? 'محتاج فني' : customerDisplayName(s.obj('customer')),
                     onTap: () => showSiteSheet(context, s, onOpen: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => SupTicketScreen(id: s.intOf('id'))));
                       reload();

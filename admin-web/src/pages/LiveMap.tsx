@@ -7,7 +7,7 @@ import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer, Tooltip
 import { Link } from 'react-router-dom';
 import { Badge, Button, Card, Empty, Loading, PageHeader } from '../components/ui';
 import { api } from '../lib/api';
-import { dateTime, num } from '../lib/format';
+import { customerName, dateTime, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
 
@@ -119,7 +119,7 @@ export default function LiveMap() {
                 <li key={x.id}>
                   <button className="w-full rounded-lg p-2 text-right hover:bg-canvas-soft" onClick={() => { setShow((v) => ({ ...v, sites: true })); setSiteFocus([x.machine.lat, x.machine.lng]); }}>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="truncate text-sm font-medium">{x.customer.name}</span>
+                      <span className="truncate text-sm font-medium">{customerName(x.customer)}</span>
                       <Badge tone={ticketStatusTone[x.status as keyof typeof ticketStatusTone]}>{ticketStatusLabel[x.status as keyof typeof ticketStatusLabel]}</Badge>
                     </div>
                     <div className="truncate text-xs text-ink-mute">{ticketTypeLabel[x.type]} #{x.id} · {x.machine.brand} {x.machine.model}{x.technician ? ` · ${x.technician.name}` : ''}</div>
@@ -147,7 +147,7 @@ export default function LiveMap() {
                 <Popup>
                   <div dir="rtl" className="space-y-1 text-right text-xs">
                     <div className="text-sm font-semibold"><Link to={`/tickets/${x.id}`}>{ticketTypeLabel[x.type]} #{x.id}</Link> · {ticketStatusLabel[x.status as keyof typeof ticketStatusLabel]}</div>
-                    <div><Link to={`/customers/${x.customer.id}`}>{x.customer.name}</Link> · <a href={`tel:${x.customer.phone}`} dir="ltr">{x.customer.phone}</a></div>
+                    <div><Link to={`/customers/${x.customer.id}`}>{customerName(x.customer)}</Link> · <a href={`tel:${x.customer.phone}`} dir="ltr">{x.customer.phone}</a></div>
                     <div><Link to={`/machines/${x.machine.id}`}>{x.machine.brand} {x.machine.model}</Link>{x.machine.location ? ` — ${x.machine.location}` : ''}</div>
                     <div>{x.technician ? `الفني: ${x.technician.name}` : 'لسه متعيّنش فني'}</div>
                     <a href={directionsUrl(x.machine.lat, x.machine.lng)} target="_blank" rel="noreferrer">الاتجاهات في خرائط جوجل</a>
@@ -166,7 +166,7 @@ export default function LiveMap() {
                     <div className="text-sm font-semibold">{t.name}</div>
                     <div>{freshness(t.lastLocationAt).text}{t.lastAccuracy ? ` · دقة ${Math.round(t.lastAccuracy)} م` : ''}</div>
                     {t.technicianTickets.map((k) => (
-                      <div key={k.id}><Link to={`/tickets/${k.id}`}>{ticketTypeLabel[k.type]} #{k.id}</Link> — {k.customer.name}</div>
+                      <div key={k.id}><Link to={`/tickets/${k.id}`}>{ticketTypeLabel[k.type]} #{k.id}</Link> — {customerName(k.customer)}</div>
                     ))}
                     <a href={`https://www.google.com/maps?q=${t.lastLat},${t.lastLng}`} target="_blank" rel="noreferrer">فتح في خرائط جوجل</a>
                   </div>

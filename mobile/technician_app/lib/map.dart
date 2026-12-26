@@ -82,7 +82,7 @@ class TechMapScreen extends StatelessWidget {
                       point: p,
                       icon: Icons.print,
                       color: statusColor(t.str('status')),
-                      label: t.obj('customer')?.str('name'),
+                      label: customerDisplayName(t.obj('customer')),
                       onTap: () => showSiteSheet(context, t, onOpen: () async {
                         await Navigator.push(context, MaterialPageRoute(builder: (_) => TicketDetailScreen(id: t.intOf('id'))));
                         reload();

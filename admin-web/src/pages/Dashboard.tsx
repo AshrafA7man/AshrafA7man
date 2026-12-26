@@ -1,7 +1,7 @@
 import { Link, useNavigate } from 'react-router-dom';
 import { Badge, Card, Empty, Loading } from '../components/ui';
 import { useAuth } from '../lib/auth';
-import { dateTime, money, num } from '../lib/format';
+import { customerName, dateTime, money, num } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import { ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
 import type { Item, Ticket } from '../lib/types';
@@ -115,7 +115,7 @@ export default function Dashboard() {
               {data.recentTickets.map((tk: Ticket) => (
                 <Link key={tk.id} to={`/tickets/${tk.id}`} className="-mx-2 flex items-center justify-between gap-3 rounded-lg px-2 py-2.5 hover:bg-canvas-soft">
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-ink">{tk.customer.name} <span className="font-normal text-ink-mute">— {ticketTypeLabel[tk.type]} #{tk.id}</span></div>
+                    <div className="text-sm font-medium text-ink">{customerName(tk.customer)} <span className="font-normal text-ink-mute">— {ticketTypeLabel[tk.type]} #{tk.id}</span></div>
                     <div className="truncate text-xs text-ink-mute">{tk.machine.model}{tk.machine.serialNumber ? ` (${tk.machine.serialNumber})` : ''}، {dateTime(tk.createdAt)}</div>
                   </div>
                   <Badge tone={ticketStatusTone[tk.status]}>{ticketStatusLabel[tk.status]}</Badge>

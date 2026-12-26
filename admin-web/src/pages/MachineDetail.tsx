@@ -5,7 +5,7 @@ import { Badge, Button, Card, Empty, Field, InfoRow, Loading, Modal, PageHeader,
 import { MachineKindIcon } from '../components/MachineKind';
 import { ModelImage } from '../components/ModelPicker';
 import { api, fileUrl } from '../lib/api';
-import { date, dateTime, num } from '../lib/format';
+import { customerName, date, dateTime, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
   machineKindLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
@@ -67,7 +67,7 @@ export default function MachineDetail() {
         <div className="space-y-4">
           <Card title="البيانات">
             <InfoRow label="نوع الجهاز">{m.kind ? machineKindLabel[m.kind] : <span className="text-ink-mute">مش محدد - عدّل الماكينة واختار النوع</span>}</InfoRow>
-            <InfoRow label="العميل"><Link className="text-primary" to={`/customers/${m.customer?.id}`}>{m.customer?.name}</Link></InfoRow>
+            <InfoRow label="العميل"><Link className="text-primary" to={`/customers/${m.customer?.id}`}>{customerName(m.customer)}</Link></InfoRow>
             <InfoRow label="التليفون"><span dir="ltr">{m.customer?.phone}</span></InfoRow>
             {m.ownership === 'WARRANTY' && (
               <>

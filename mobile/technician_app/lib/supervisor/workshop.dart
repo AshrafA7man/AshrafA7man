@@ -339,7 +339,7 @@ class _ReceiveMachineScreenState extends State<ReceiveMachineScreen> {
                 child: ListTile(
                   leading: MachineKindIcon(r['kind'] as String?, size: 26),
                   title: Text('${r.str('brand')} ${r.str('model')}'.trim()),
-                  subtitle: Text([r.obj('customer')?.str('name') ?? '', if (r.str('serialNumber').isNotEmpty) r.str('serialNumber')].join(' · ')),
+                  subtitle: Text([customerDisplayName(r.obj('customer')), if (r.str('serialNumber').isNotEmpty) r.str('serialNumber')].join(' · ')),
                   onTap: () => setState(() => _machine = r),
                 ),
               ),
@@ -348,7 +348,7 @@ class _ReceiveMachineScreenState extends State<ReceiveMachineScreen> {
             SectionCard(children: [
               InfoRow('الماكينة', '${m.str('brand')} ${m.str('model')}'.trim()),
               if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber'), ltr: true),
-              InfoRow('العميل', m.obj('customer')?.str('name') ?? ''),
+              InfoRow('العميل', customerDisplayName(m.obj('customer'))),
               if ((_results?.length ?? 0) > 1) TextButton(onPressed: () => setState(() => _machine = null), child: const Text('اختار ماكينة تانية')),
             ]),
             ..._details(),

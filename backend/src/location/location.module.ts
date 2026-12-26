@@ -77,7 +77,7 @@ class LocationController {
           where: { status: { in: OPEN } },
           select: {
             id: true, type: true, status: true,
-            customer: { select: { name: true, address: true } },
+            customer: { select: { name: true, companyName: true, address: true } },
             machine: { select: { lat: true, lng: true } },
           },
         },
@@ -104,7 +104,7 @@ class LocationController {
         where: { ...scope, machine: { lat: { not: null }, lng: { not: null } } },
         select: {
           id: true, type: true, status: true, createdAt: true, description: true,
-          customer: { select: { id: true, name: true, phone: true, address: true } },
+          customer: { select: { id: true, name: true, companyName: true, phone: true, address: true } },
           technician: { select: { id: true, name: true } },
           machine: { select: { id: true, brand: true, model: true, serialNumber: true, location: true, lat: true, lng: true } },
         },

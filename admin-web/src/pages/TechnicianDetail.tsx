@@ -4,7 +4,7 @@ import CustodyModal from '../components/CustodyModal';
 import SupervisorStockCard from '../components/SupervisorStockCard';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, Pagination, useConfirm } from '../components/ui';
 import { api } from '../lib/api';
-import { dateTime, money, num } from '../lib/format';
+import { customerName, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { custodyIn, custodyTypeLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
 import type { CustodyBalance, Paged, Ticket, User } from '../lib/types';
@@ -111,7 +111,7 @@ export default function TechnicianDetail() {
                 {tickets.items.map((tk) => (
                   <tr key={tk.id}>
                     <td><Link className="font-semibold text-primary" to={`/tickets/${tk.id}`}>#{tk.id}</Link></td>
-                    <td>{ticketTypeLabel[tk.type]}</td><td>{tk.customer.name}</td><td>{tk.machine.model}</td>
+                    <td>{ticketTypeLabel[tk.type]}</td><td>{customerName(tk.customer)}</td><td>{tk.machine.model}</td>
                     <td><Badge tone={ticketStatusTone[tk.status]}>{ticketStatusLabel[tk.status]}</Badge></td>
                   </tr>
                 ))}

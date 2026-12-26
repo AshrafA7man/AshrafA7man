@@ -5,7 +5,7 @@ import { PurgeModal } from '../components/PurgeModal';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader } from '../components/ui';
 import { MachineKindIcon } from '../components/MachineKind';
 import { api } from '../lib/api';
-import { date, money } from '../lib/format';
+import { contactName, customerName, date, money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
   invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone,
@@ -26,8 +26,8 @@ export default function CustomerDetail() {
   return (
     <>
       <PageHeader
-        title={<span className="flex items-center gap-2">{c.name} {!c.active && <Badge>موقوف</Badge>}</span>}
-        subtitle={c.companyName}
+        title={<span className="flex items-center gap-2">{customerName(c)} {!c.active && <Badge>موقوف</Badge>}</span>}
+        subtitle={contactName(c)}
         actions={
           <>
             <Button onClick={() => setModal('machine')}>+ ماكينة</Button>

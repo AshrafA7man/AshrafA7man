@@ -5,7 +5,7 @@ import { MachineFormModal } from '../components/MachineForms';
 import { MACHINE_KINDS, MachineKindIcon } from '../components/MachineKind';
 import { ModelImage } from '../components/ModelPicker';
 import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../components/ui';
-import { date } from '../lib/format';
+import { customerName, date } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import { machineKindLabel, machineStatusLabel, machineStatusTone, ownershipLabel, ownershipTone } from '../lib/labels';
 import type { Machine, MachineStatus, Ownership, Paged } from '../lib/types';
@@ -54,7 +54,7 @@ export default function Machines() {
                       ? <ModelImage url={m.catalog.imageUrl} kind={m.kind} size={32} />
                       : <MachineKindIcon kind={m.kind} size={18} className={m.kind ? 'shrink-0 text-ink-secondary' : 'shrink-0 text-hairline-input'} />} {m.brand} {m.model}</Link></td>
                     <td dir="ltr" className="text-right">{m.serialNumber || '—'}</td>
-                    <td>{m.customer?.name}</td>
+                    <td>{customerName(m.customer)}</td>
                     <td><Badge tone={ownershipTone[m.ownership]}>{ownershipLabel[m.ownership]}</Badge></td>
                     <td><Badge tone={machineStatusTone[m.status]}>{machineStatusLabel[m.status]}</Badge></td>
                     <td className="text-xs">

@@ -73,8 +73,8 @@ class _TicketDetailScreenState extends State<TicketDetailScreen> {
             if (open) _Actions(status: status, onAction: _act, ticket: t, reload: reload),
             const SizedBox(height: 10),
             SectionCard(title: 'العميل', children: [
-              InfoRow('الاسم', c.str('name')),
-              if (c.str('companyName').isNotEmpty) InfoRow('الشركة', c.str('companyName')),
+              InfoRow('الاسم', customerDisplayName(c)),
+              if (customerContactName(c).isNotEmpty) InfoRow('جهة الاتصال', customerContactName(c)),
               if (c.str('address').isNotEmpty) InfoRow('العنوان', c.str('address')),
               const SizedBox(height: 6),
               OutlinedButton.icon(onPressed: () => callPhone(c.str('phone')), icon: const Icon(Icons.call), label: Text('اتصال ${c.str('phone')}')),
@@ -186,7 +186,7 @@ class _Actions extends StatelessWidget {
             }
             if (!context.mounted) return;
             if (!await confirmDialog(context, 'إنهاء العمل', 'الفاتورة هتتبعت للعميل، والطلب هيتقفل لما يضغط "إتمام وموافقة".')) return;
-            await onAction('complete', success: 'تم إرسال الفاتورة للعميل', customer: ticket.obj('customer')?.str('name') ?? '');
+            await onAction('complete', success: 'تم إرسال الفاتورة للعميل', customer: customerDisplayName(ticket.obj('customer')));
           },
         ),
       ],

@@ -197,7 +197,7 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
         return showMsg(context, invoiceSent ? 'الفاتورة اتحفظت، بس إنهاء العمل اترفض: ${e.message}' : e.message, error: true);
       }
       // مفيش نت: الفاتورة تتحفظ على الموبايل وتتبعت لوحدها أول ما النت يرجع
-      final customer = widget.ticket.obj('customer')?.str('name') ?? '';
+      final customer = customerDisplayName(widget.ticket.obj('customer'));
       if (invoiceSent) {
         await Outbox.instance.addComplete(widget.ticket.intOf('id'), customer);
       } else {

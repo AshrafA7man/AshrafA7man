@@ -16,3 +16,20 @@ String dateTimeFmt(dynamic v) {
   final d = parseDate(v);
   return d == null ? '—' : DateFormat('d MMM yyyy - h:mm a', 'ar').format(d);
 }
+
+/// اسم العميل الأساسي: اسم الجهة/الشركة لو موجود، وإلا اسم الشخص.
+/// بياخد Json بتاع العميل (بـ name و companyName).
+String customerDisplayName(Map<String, dynamic>? c) {
+  if (c == null) return '';
+  final company = (c['companyName']?.toString() ?? '').trim();
+  final name = (c['name']?.toString() ?? '').trim();
+  return company.isNotEmpty ? company : name;
+}
+
+/// اسم الشخص المسؤول: بيترجع تحت اسم الجهة لو فيه جهة، وإلا فاضي.
+String customerContactName(Map<String, dynamic>? c) {
+  if (c == null) return '';
+  final company = (c['companyName']?.toString() ?? '').trim();
+  final name = (c['name']?.toString() ?? '').trim();
+  return company.isNotEmpty ? name : '';
+}

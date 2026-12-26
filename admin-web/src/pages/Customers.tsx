@@ -4,7 +4,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, Modal, PageHeader
 import { normalizePhone, phoneError } from '../lib/phone';
 import { rowClick } from '../lib/rowClick';
 import { api } from '../lib/api';
-import { date } from '../lib/format';
+import { customerName, contactName, date } from '../lib/format';
 import { useAction, useApi, useSameNameCustomers } from '../lib/hooks';
 import type { Paged, User } from '../lib/types';
 
@@ -34,7 +34,7 @@ export default function Customers() {
                   const pending = c.machines.filter((m) => m.status === 'PENDING').length;
                   return (
                     <tr key={c.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/customers/${c.id}`))}>
-                      <td><Link className="font-medium text-primary" to={`/customers/${c.id}`}>{c.name}</Link>{c.companyName && <div className="text-xs text-ink-mute">{c.companyName}</div>}</td>
+                      <td><Link className="font-medium text-primary" to={`/customers/${c.id}`}>{customerName(c)}</Link>{contactName(c) && <div className="text-xs text-ink-mute">{contactName(c)}</div>}</td>
                       <td dir="ltr" className="text-right">{c.phone}</td>
                       <td>{c._count.machines} {pending > 0 && <Badge tone="amber">{pending} قيد المراجعة</Badge>}</td>
                       <td>{c._count.customerTickets}</td>

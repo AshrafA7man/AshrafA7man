@@ -6,7 +6,7 @@ import { MachineLocationCard } from '../components/MachineMap';
 import { Badge, Button, Card, Empty, InfoRow, Loading, PageHeader, ReasonModal, Thumb, useToast } from '../components/ui';
 import { api } from '../lib/api';
 import { PurgeModal } from '../components/PurgeModal';
-import { date, dateTime, money, num } from '../lib/format';
+import { contactName, customerName, date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
   invoiceStatusLabel, invoiceStatusTone, ownershipLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
@@ -157,9 +157,9 @@ export default function TicketDetail() {
             ))}
           </Card>
           <Card title="العميل">
-            <InfoRow label="الاسم"><Link className="text-primary" to={`/customers/${t.customer.id}`}>{t.customer.name}</Link></InfoRow>
+            <InfoRow label="الاسم"><Link className="text-primary" to={`/customers/${t.customer.id}`}>{customerName(t.customer)}</Link></InfoRow>
+            {contactName(t.customer) && <InfoRow label="جهة الاتصال">{contactName(t.customer)}</InfoRow>}
             <InfoRow label="التليفون"><a dir="ltr" href={`tel:${t.customer.phone}`}>{t.customer.phone}</a></InfoRow>
-            {t.customer.companyName && <InfoRow label="الشركة">{t.customer.companyName}</InfoRow>}
             {t.customer.address && <InfoRow label="العنوان">{t.customer.address}</InfoRow>}
           </Card>
           <Card title="الماكينة">

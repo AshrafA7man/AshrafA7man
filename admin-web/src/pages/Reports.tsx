@@ -5,7 +5,7 @@ import { downloadCsv } from '../lib/csv';
 import { isoDate } from '../lib/format';
 import { GroupedBarChart, HBarList, InlineBar } from '../components/charts';
 import { Badge, Button, Card, DateInput, Empty, Loading, PageHeader, StatCard } from '../components/ui';
-import { money, num } from '../lib/format';
+import { customerName, money, num } from '../lib/format';
 import { useApi } from '../lib/hooks';
 import { paymentMethodLabel, ticketStatusLabel } from '../lib/labels';
 import type { TicketStatus } from '../lib/types';
@@ -82,7 +82,7 @@ function TicketsReport({ days }: { days: number }) {
               {data.topMachines.map((m: any) => (
                 <tr key={m.id}>
                   <td><Link className="text-primary" to={`/machines/${m.id}`}>{m.model}</Link> <span className="text-xs text-ink-mute" dir="ltr">{m.serialNumber}</span></td>
-                  <td>{m.customer?.name}</td>
+                  <td>{customerName(m.customer)}</td>
                   <td className="w-56"><div className="flex items-center gap-2"><span className="num w-6 font-semibold">{num(m.tickets)}</span><InlineBar value={m.tickets} max={data.topMachines[0].tickets} /></div></td>
                 </tr>
               ))}

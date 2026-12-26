@@ -70,7 +70,7 @@ class WorkshopCard extends StatelessWidget {
         ),
         title: Text('${m.str('brand')} ${m.str('model')}'.trim(), style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('#${o['id']} · ${o.obj('customer')?.str('name') ?? ''}'),
+          Text('#${o['id']} · ${customerDisplayName(o.obj('customer'))}'),
           Text(o.str('description'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey.shade700)),
           Text('${o.obj('location')?.str('name') ?? ''} · ${dateFmt(o['createdAt'])}', style: const TextStyle(fontSize: 12, color: Colors.grey)),
         ]),

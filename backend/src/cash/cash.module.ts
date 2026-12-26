@@ -58,8 +58,8 @@ export class CashService {
       this.prisma.cashMovement.findMany({
         where,
         include: {
-          invoice: { select: { id: true, number: true, ticketId: true, customer: { select: { id: true, name: true } } } },
-          ticket: { select: { id: true, customer: { select: { name: true } } } },
+          invoice: { select: { id: true, number: true, ticketId: true, customer: { select: { id: true, name: true, companyName: true } } } },
+          ticket: { select: { id: true, customer: { select: { name: true, companyName: true } } } },
           createdBy: { select: { id: true, name: true } },
           peer: { select: { id: true, name: true } },
         },
@@ -86,7 +86,7 @@ export class CashService {
         where,
         include: {
           technician: { select: { id: true, name: true } },
-          ticket: { select: { id: true, customer: { select: { name: true } } } },
+          ticket: { select: { id: true, customer: { select: { name: true, companyName: true } } } },
           createdBy: { select: { id: true, name: true } },
           peer: { select: { id: true, name: true } },
         },

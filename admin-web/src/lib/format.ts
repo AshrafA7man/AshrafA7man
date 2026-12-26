@@ -15,3 +15,11 @@ export const isoDate = (v?: string | Date | null) => {
   const d = new Date(v);
   return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
+
+/** الاسم الأساسي للعميل: اسم الجهة/الشركة لو موجود، وإلا اسم العميل */
+export const customerName = (c?: { name?: string | null; companyName?: string | null } | null) =>
+  (c?.companyName?.trim() || c?.name || '').trim();
+
+/** اسم الشخص المسؤول: بيتعرض تحت اسم الجهة لو فيه جهة، وإلا null */
+export const contactName = (c?: { name?: string | null; companyName?: string | null } | null) =>
+  c?.companyName?.trim() && c?.name?.trim() ? c.name.trim() : null;

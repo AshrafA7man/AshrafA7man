@@ -46,7 +46,7 @@ export class MachinesService {
     const [items, total] = await Promise.all([
       this.prisma.machine.findMany({
         where,
-        include: { customer: { select: briefUserSelect }, catalog: catalogBriefSelect },
+        include: { customer: { select: { ...briefUserSelect, companyName: true } }, catalog: catalogBriefSelect },
         orderBy: { createdAt: 'desc' },
         skip,
         take,

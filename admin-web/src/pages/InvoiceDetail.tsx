@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Badge, Button, DateInput, ErrorBox, Field, Loading, Modal, PageHeader, ReasonModal, ModalActions } from '../components/ui';
 import { api } from '../lib/api';
 import { PurgeModal } from '../components/PurgeModal';
-import { date, dateTime, isoDate, money, num } from '../lib/format';
+import { contactName, customerName, date, dateTime, isoDate, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import { invoiceStatusLabel, invoiceStatusTone, invoiceTypeLabel, ownershipLabel, paymentMethodLabel } from '../lib/labels';
 import type { CustodyBalance, Invoice, User } from '../lib/types';
@@ -43,8 +43,8 @@ export default function InvoiceDetail() {
             {inv.offlineCreatedAt && <div className="mt-1 text-xs text-warning" title="الفني عملها والموبايل من غير نت، واتبعتت أول ما النت رجع">اتعملت من غير نت على موبايل الفني · {dateTime(inv.offlineCreatedAt)}</div>}
           </div>
           <div className="text-sm">
-            <div className="font-semibold">{inv.customer.name}</div>
-            {inv.customer.companyName && <div>{inv.customer.companyName}</div>}
+            <div className="font-semibold">{customerName(inv.customer)}</div>
+            {contactName(inv.customer) && <div className="text-ink-mute">{contactName(inv.customer)}</div>}
             <div dir="ltr" className="text-right">{inv.customer.phone}</div>
             {inv.customer.address && <div className="text-ink-mute">{inv.customer.address}</div>}
           </div>
