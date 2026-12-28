@@ -6,8 +6,11 @@ import { Badge, Button, Card, Empty, Loading, PageHeader, Pagination } from '../
 import { api } from '../lib/api';
 import { customerName, dateTime } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
-import { ownershipLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
+import { ownershipLabel, roleLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel } from '../lib/labels';
 import type { Paged, Ticket, TicketStatus, User } from '../lib/types';
+
+/** لون شارة منشأ البلاغ حسب مين فتحه */
+const sourceTone: Record<string, 'blue' | 'green' | 'amber' | 'violet'> = { CUSTOMER: 'blue', TECHNICIAN: 'green', SUPERVISOR: 'amber', ADMIN: 'violet' };
 
 export default function Tickets() {
   const nav = useNavigate();
@@ -56,7 +59,7 @@ export default function Tickets() {
         {isLoading ? <Loading /> : !data?.items.length ? <Empty>لا توجد بلاغات</Empty> : (
           <div className="overflow-x-auto">
             <table className="table-base">
-              <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>الحالة</th><th>تاريخ البلاغ</th></tr></thead>
+              <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>منشأ البلاغ</th><th>الحالة</th><th>تاريخ البلاغ</th></tr></thead>
               <tbody>
                 {data.items.map((t) => (
                   <tr key={t.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/tickets/${t.id}`))}>
@@ -67,6 +70,9 @@ export default function Tickets() {
                       <div className="text-xs text-ink-mute"><span dir="ltr">{t.machine.serialNumber}</span>{t.machine.serialNumber && t.machine.ownership === 'WARRANTY' ? ' · ' : ''}{t.machine.ownership === 'WARRANTY' ? ownershipLabel.WARRANTY : ''}</div>
                     )}</td>
                     <td>{t.technician?.name ?? (['NEW', 'ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(t.status) ? <QuickAssign ticketId={t.id} techs={techs} /> : <span className="text-ink-mute">—</span>)}</td>
+                    <td>{t.createdBy
+                      ? <><Badge tone={sourceTone[t.createdBy.role] ?? 'gray'}>{roleLabel[t.createdBy.role]}</Badge>{t.createdBy.role !== 'CUSTOMER' && <div className="text-xs text-ink-mute">{t.createdBy.name}</div>}</>
+                      : <span className="text-ink-mute">—</span>}</td>
                     <td><Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></td>
                     <td className="whitespace-nowrap text-xs text-ink-mute">{dateTime(t.createdAt)}</td>
                   </tr>

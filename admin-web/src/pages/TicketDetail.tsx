@@ -9,7 +9,7 @@ import { PurgeModal } from '../components/PurgeModal';
 import { contactName, customerName, date, dateTime, money, num } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import {
-  invoiceStatusLabel, invoiceStatusTone, ownershipLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
+  invoiceStatusLabel, invoiceStatusTone, ownershipLabel, roleLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel,
 } from '../lib/labels';
 import type { Ticket, User } from '../lib/types';
 
@@ -37,7 +37,7 @@ export default function TicketDetail() {
     <>
       <PageHeader
         title={<span className="flex items-center gap-2">بلاغ {ticketTypeLabel[t.type]} #{t.id} <Badge tone={ticketStatusTone[t.status]}>{ticketStatusLabel[t.status]}</Badge></span>}
-        subtitle={`أُنشئ ${dateTime(t.createdAt)} بواسطة ${t.createdBy.name}`}
+        subtitle={`أُنشئ ${dateTime(t.createdAt)} · منشأ البلاغ: ${roleLabel[t.createdBy.role]} (${t.createdBy.name})`}
         actions={
           <>
             <Button variant="secondary" onClick={() => setModal('note')}>إضافة ملاحظة</Button>
