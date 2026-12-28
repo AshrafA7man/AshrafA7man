@@ -22,9 +22,11 @@ export default function Tickets() {
   const scope = params.get('scope') ?? (status ? '' : 'open');
   const type = params.get('type') ?? '';
   const technicianId = params.get('technicianId') ?? '';
+  const supervisor = params.get('supervisor') ?? '';
   const { data: techs } = useApi<User[]>('/technicians');
-  const { data, isLoading } = useApi<Paged<Ticket>>('/tickets', { status, scope, type, technicianId, search, page, sort: 'created' }, { refetchInterval: 30000 });
-  useEffect(() => setPage(1), [status, scope, type, technicianId, search]);
+  const { data: sups } = useApi<User[]>('/technicians', { role: 'SUPERVISOR' });
+  const { data, isLoading } = useApi<Paged<Ticket>>('/tickets', { status, scope, type, technicianId, supervisor, search, page, sort: 'created' }, { refetchInterval: 30000 });
+  useEffect(() => setPage(1), [status, scope, type, technicianId, supervisor, search]);
 
   const set = (k: string, v: string) => {
     const p = new URLSearchParams(params);
@@ -37,7 +39,7 @@ export default function Tickets() {
     <>
       <PageHeader title="البلاغات" subtitle="طلبات الصيانة عند العميل (الفني بيروح للعميل)" actions={<Button onClick={() => setCreating(true)}>+ بلاغ جديد</Button>} />
       <Card>
-        <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
           <input className="input lg:col-span-2" placeholder="بحث: رقم البلاغ، الشاسيه، العميل، التليفون" value={search} onChange={(e) => setSearch(e.target.value)} />
           <select className="input" value={status || (scope ? `scope:${scope}` : '')} onChange={(e) => {
             const v = e.target.value;
@@ -54,6 +56,12 @@ export default function Tickets() {
           <select className="input" value={technicianId} onChange={(e) => set('technicianId', e.target.value)}>
             <option value="">كل الفنيين</option>
             {techs?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+          </select>
+          <select className="input" value={supervisor} onChange={(e) => set('supervisor', e.target.value)}>
+            <option value="">كل المديرين</option>
+            <option value="any">المحوّلة لمدير فنيين</option>
+            <option value="none">غير المحوّلة لمدير</option>
+            {sups?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </div>
         {isLoading ? <Loading /> : !data?.items.length ? <Empty>لا توجد بلاغات</Empty> : (

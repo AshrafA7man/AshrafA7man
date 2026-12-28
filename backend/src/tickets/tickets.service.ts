@@ -85,6 +85,9 @@ export class TicketsService {
     if (user.role === Role.ADMIN || user.role === Role.SUPERVISOR) {
       if (q.technicianId) where.technicianId = q.technicianId;
       if (q.customerId) where.customerId = q.customerId;
+      if (q.supervisor === 'any') where.supervisorId = { not: null };
+      else if (q.supervisor === 'none') where.supervisorId = null;
+      else if (q.supervisor && /^\d+$/.test(q.supervisor)) where.supervisorId = Number(q.supervisor);
     }
     if (q.machineId) where.machineId = q.machineId;
     if (q.search) {

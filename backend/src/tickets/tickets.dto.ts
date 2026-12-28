@@ -69,6 +69,8 @@ export class TicketQuery {
   @IsOptional() @IsString() scope?: 'open' | 'closed';
   @IsOptional() @IsEnum(TicketType) type?: TicketType;
   @IsOptional() @Type(() => Number) @IsInt() technicianId?: number;
+  /** فلتر بمدير الفنيين: رقم مدير معيّن، أو 'any' لكل البلاغات المحوّلة لمديرين، أو 'none' للي مش محوّلة */
+  @IsOptional() @IsString() supervisor?: string;
   @IsOptional() @Type(() => Number) @IsInt() customerId?: number;
   @IsOptional() @Type(() => Number) @IsInt() machineId?: number;
   @IsOptional() @IsString() search?: string;
