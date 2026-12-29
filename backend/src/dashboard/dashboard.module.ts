@@ -380,10 +380,11 @@ class StatsController {
       orderBy: { createdAt: 'desc' },
       take: LIST_CAP,
     });
-    const list = listRows.map((t) => ({
+    const ticketList = listRows.map((t) => ({
+      kind: 'EXTERNAL' as const, // بلاغ = صيانة خارجية (ميدانية عند العميل)
       id: t.id,
-      type: t.type,
-      status: t.status,
+      type: t.type as string,
+      status: t.status as string,
       description: t.description,
       createdAt: t.createdAt,
       createdBy: t.createdBy,
@@ -392,6 +393,42 @@ class StatsController {
       technician: t.technician?.name ?? null,
       meter: t.meterReadings[0]?.counter ?? null,
     }));
+    // أوامر الورشة = صيانة داخلية (الماكينة اتسلمت للورشة). بتتضم في الجدول إلا لما يكون فيه فلتر حالة بلاغ.
+    const wf: Prisma.WorkshopOrderWhereInput = {
+      ...(q.technicianId ? { technicianId: q.technicianId } : {}),
+      ...(q.customerId ? { customerId: q.customerId } : {}),
+      ...(q.machineId ? { machineId: q.machineId } : {}),
+      ...(q.source ? { createdBy: { role: q.source } } : {}),
+      createdAt: { gte: from, lte: to },
+    };
+    const workshopRows = q.status ? [] : await this.prisma.workshopOrder.findMany({
+      where: wf,
+      select: {
+        id: true, status: true, description: true, createdAt: true,
+        createdBy: { select: { name: true, role: true } },
+        customer: { select: { id: true, name: true, companyName: true } },
+        machine: { select: { id: true, model: true, serialNumber: true } },
+        technician: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: LIST_CAP,
+    });
+    const workshopList = workshopRows.map((w) => ({
+      kind: 'INTERNAL' as const, // أمر ورشة = صيانة داخلية
+      id: w.id,
+      type: null as string | null,
+      status: w.status as string,
+      description: w.description,
+      createdAt: w.createdAt,
+      createdBy: w.createdBy,
+      customer: w.customer,
+      machine: w.machine,
+      technician: w.technician?.name ?? null,
+      meter: null as number | null,
+    }));
+    const list = [...ticketList, ...workshopList]
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+      .slice(0, LIST_CAP);
     return {
       days,
       perDay,
@@ -403,7 +440,7 @@ class StatsController {
       byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count])),
       topMachines: machines.map((m) => ({ ...machineInfo.find((x) => x.id === m.machineId), tickets: m._count })),
       list,
-      listCapped: created.length > LIST_CAP,
+      listCapped: ticketList.length + workshopList.length > LIST_CAP,
     };
   }
 
