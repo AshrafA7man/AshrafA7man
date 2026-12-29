@@ -2,7 +2,7 @@ import { Download, Printer, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { downloadCsv } from '../lib/csv';
-import { customerName, date, isoDate, money, num } from '../lib/format';
+import { customerName, date, dateTime, isoDate, money, num } from '../lib/format';
 import { GroupedBarChart, HBarList, InlineBar } from '../components/charts';
 import { Badge, Button, Card, Combo, DateInput, Empty, Loading, PageHeader, StatCard } from '../components/ui';
 import { useApi } from '../lib/hooks';
@@ -185,9 +185,9 @@ function TicketsReport({ st }: { st: ReportState }) {
     const rows: (string | number)[][] = [
       ['الفترة', `${from} إلى ${to}`], [],
       ['تفاصيل البلاغات'],
-      ['البلاغ', 'النوع', 'المنشأ', 'العميل', 'الماكينة', 'رقم الشاسية', 'الفني', 'الحالة', 'العطل', 'رقم العداد'],
+      ['البلاغ', 'النوع', 'التاريخ والوقت', 'المنشأ', 'العميل', 'الماكينة', 'رقم الشاسية', 'الفني', 'الحالة', 'العطل', 'رقم العداد'],
       ...data.list.map((t: any) => [
-        `#${t.id}`, ticketTypeLabel[t.type as keyof typeof ticketTypeLabel] ?? t.type,
+        `#${t.id}`, ticketTypeLabel[t.type as keyof typeof ticketTypeLabel] ?? t.type, dateTime(t.createdAt),
         t.createdBy ? `${roleLabel[t.createdBy.role] ?? t.createdBy.role}${t.createdBy.role !== 'CUSTOMER' ? ` - ${t.createdBy.name}` : ''}` : '',
         t.customer ? customerName(t.customer) : '', t.machine?.model ?? '', t.machine?.serialNumber ?? '',
         t.technician ?? '', ticketStatusLabel[t.status as TicketStatus] ?? t.status, t.description ?? '', t.meter ?? '',
@@ -213,7 +213,7 @@ function TicketsReport({ st }: { st: ReportState }) {
             {!data.list.length ? <Empty>مفيش بلاغات بالفلاتر دي</Empty> : (
               <div className="overflow-x-auto">
                 <table className="table-base">
-                  <thead><tr><th>البلاغ</th><th>المنشأ</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>الحالة</th><th>العطل</th><th>العداد</th></tr></thead>
+                  <thead><tr><th>البلاغ</th><th>التاريخ والوقت</th><th>المنشأ</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>الحالة</th><th>العطل</th><th>العداد</th></tr></thead>
                   <tbody>
                     {data.list.map((t: any) => (
                       <tr key={t.id} className="align-top">
@@ -221,6 +221,7 @@ function TicketsReport({ st }: { st: ReportState }) {
                           <Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link>
                           <div className="text-xs text-ink-mute">{ticketTypeLabel[t.type as keyof typeof ticketTypeLabel] ?? t.type}</div>
                         </td>
+                        <td className="whitespace-nowrap text-xs text-ink-secondary">{dateTime(t.createdAt)}</td>
                         <td>
                           {t.createdBy ? <>{roleLabel[t.createdBy.role] ?? t.createdBy.role}{t.createdBy.role !== 'CUSTOMER' && <div className="text-xs text-ink-mute">{t.createdBy.name}</div>}</> : '—'}
                         </td>
