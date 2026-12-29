@@ -15,6 +15,8 @@ class ReportQuery {
   @IsOptional() @Type(() => Number) @IsInt() machineId?: number;
   @IsOptional() @Type(() => Number) @IsInt() itemId?: number;
   @IsOptional() @IsEnum(TicketStatus) status?: TicketStatus;
+  /** منشأ البلاغ: دور اللي فتحه (عميل/إدارة/فني/مدير) */
+  @IsOptional() @IsEnum(Role) source?: Role;
 }
 
 /** تاريخ اليوم بتوقيت القاهرة بصيغة yyyy-mm-dd */
@@ -334,6 +336,7 @@ class StatsController {
       ...(q.technicianId ? { technicianId: q.technicianId } : {}),
       ...(q.customerId ? { customerId: q.customerId } : {}),
       ...(q.machineId ? { machineId: q.machineId } : {}),
+      ...(q.source ? { createdBy: { role: q.source } } : {}),
     };
     // فلتر حالة البلاغ: يضيّق البلاغات المُنشأة وأكثر الماكينات (من غير ما يغيّر مخطط توزيع الحالات)
     const sf: Prisma.TicketWhereInput = q.status ? { ...tf, status: q.status } : tf;
