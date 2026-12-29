@@ -19,7 +19,7 @@ const TABS: [string, string][] = [
 ];
 
 // ===== حالة الفلاتر المشتركة (مخزّنة في رابط الصفحة) =====
-type FilterKey = 'date' | 'customer' | 'technician' | 'supervisor' | 'machine' | 'item';
+type FilterKey = 'date' | 'customer' | 'technician' | 'supervisor' | 'machine' | 'item' | 'status';
 function useReportState() {
   const [params, setParams] = useSearchParams();
   const now = new Date();
@@ -33,6 +33,7 @@ function useReportState() {
     technicianId: params.get('technicianId') || '',
     machineId: params.get('machineId') || '',
     itemId: params.get('itemId') || '',
+    status: params.get('status') || '',
   };
 }
 type ReportState = ReturnType<typeof useReportState>;
@@ -64,6 +65,12 @@ function ReportBar({ st, show, onExport, canExport = true }: { st: ReportState; 
         </>}
         {has('customer') && <div className="no-print w-56"><span className="label">العميل</span><CustomerFilter value={st.customerId} onChange={(v) => st.set('customerId', v)} /></div>}
         {(has('technician') || has('supervisor')) && <div className="no-print w-48"><span className="label">{has('supervisor') ? 'الفني / المدير' : 'الفني'}</span><TechSelect value={st.technicianId} onChange={(v) => st.set('technicianId', v)} withSupervisors={has('supervisor')} /></div>}
+        {has('status') && <div className="no-print w-44"><span className="label">حالة البلاغ</span>
+          <select className="input" value={st.status} onChange={(e) => st.set('status', e.target.value)}>
+            <option value="">كل الحالات</option>
+            {(Object.keys(ticketStatusLabel) as TicketStatus[]).map((s) => <option key={s} value={s}>{ticketStatusLabel[s]}</option>)}
+          </select>
+        </div>}
         {has('machine') && <div className="no-print w-56"><span className="label">الماكينة</span><MachineFilter value={st.machineId} onChange={(v) => st.set('machineId', v)} /></div>}
         {has('item') && <div className="no-print w-56"><span className="label">الصنف</span><ItemFilter value={st.itemId} onChange={(v) => st.set('itemId', v)} /></div>}
         <div className="no-print mr-auto flex gap-2">
@@ -171,8 +178,8 @@ export default function Reports() {
 
 // ===== البلاغات =====
 function TicketsReport({ st }: { st: ReportState }) {
-  const { from, to, customerId, technicianId, machineId } = st;
-  const { data, isLoading } = useApi<any>('/dashboard/tickets', { from, to, customerId, technicianId, machineId });
+  const { from, to, customerId, technicianId, machineId, status } = st;
+  const { data, isLoading } = useApi<any>('/dashboard/tickets', { from, to, customerId, technicianId, machineId, status });
   const exportCsv = () => {
     if (!data) return;
     const rows: (string | number)[][] = [
@@ -185,7 +192,7 @@ function TicketsReport({ st }: { st: ReportState }) {
   };
   return (
     <div className="space-y-4">
-      <ReportBar st={st} show={['date', 'customer', 'technician', 'machine']} onExport={exportCsv} canExport={!!data} />
+      <ReportBar st={st} show={['date', 'status', 'customer', 'technician', 'machine']} onExport={exportCsv} canExport={!!data} />
       {isLoading || !data ? <Loading /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

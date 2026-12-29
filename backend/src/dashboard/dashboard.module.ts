@@ -2,7 +2,7 @@ import { CASH_SIGN } from '../common/cash';
 import { Controller, Get, Module, Query } from '@nestjs/common';
 import { CashMovementType, CustodyMovementType, DepositStatus, InvoiceStatus, InvoiceType, MachineKind, MachineOwnership, MachineStatus, PaymentMethod, Prisma, Role, TicketStatus, WorkshopStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
 
 /** فلاتر موحّدة لكل التقارير (زي دفترة): فترة من/إلى + فلاتر العميل/الفني/الماكينة/الصنف */
 class ReportQuery {
@@ -14,6 +14,7 @@ class ReportQuery {
   @IsOptional() @Type(() => Number) @IsInt() technicianId?: number;
   @IsOptional() @Type(() => Number) @IsInt() machineId?: number;
   @IsOptional() @Type(() => Number) @IsInt() itemId?: number;
+  @IsOptional() @IsEnum(TicketStatus) status?: TicketStatus;
 }
 
 /** تاريخ اليوم بتوقيت القاهرة بصيغة yyyy-mm-dd */
@@ -334,9 +335,11 @@ class StatsController {
       ...(q.customerId ? { customerId: q.customerId } : {}),
       ...(q.machineId ? { machineId: q.machineId } : {}),
     };
+    // فلتر حالة البلاغ: يضيّق البلاغات المُنشأة وأكثر الماكينات (من غير ما يغيّر مخطط توزيع الحالات)
+    const sf: Prisma.TicketWhereInput = q.status ? { ...tf, status: q.status } : tf;
     const [created, closedTickets, byStatus, openOld, machines] = await Promise.all([
       this.prisma.ticket.findMany({
-        where: { ...tf, createdAt: { gte: from, lte: to } },
+        where: { ...sf, createdAt: { gte: from, lte: to } },
         select: { createdAt: true, type: true },
       }),
       this.prisma.ticket.findMany({
@@ -347,7 +350,7 @@ class StatsController {
       this.prisma.ticket.count({
         where: { ...tf, status: { in: [TicketStatus.NEW, TicketStatus.ASSIGNED, TicketStatus.IN_PROGRESS] }, createdAt: { lt: new Date(Date.now() - 3 * 86400000) } },
       }),
-      this.prisma.ticket.groupBy({ by: ['machineId'], where: { ...tf, createdAt: { gte: from, lte: to } }, _count: true, orderBy: { _count: { machineId: 'desc' } }, take: 5 }),
+      this.prisma.ticket.groupBy({ by: ['machineId'], where: { ...sf, createdAt: { gte: from, lte: to } }, _count: true, orderBy: { _count: { machineId: 'desc' } }, take: 5 }),
     ]);
     const perDay: { date: string; created: number; closed: number }[] = [];
     for (let i = days - 1; i >= 0; i--) perDay.push({ date: dayKey(new Date(to.getTime() - i * 86400000)), created: 0, closed: 0 });
