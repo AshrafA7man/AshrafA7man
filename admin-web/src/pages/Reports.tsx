@@ -6,7 +6,7 @@ import { customerName, date, isoDate, money, num } from '../lib/format';
 import { GroupedBarChart, HBarList, InlineBar } from '../components/charts';
 import { Badge, Button, Card, Combo, DateInput, Empty, Loading, PageHeader, StatCard } from '../components/ui';
 import { useApi } from '../lib/hooks';
-import { machineKindLabel, machineStatusLabel, ownershipLabel, paymentMethodLabel, ticketStatusLabel, workshopStatusLabel } from '../lib/labels';
+import { machineKindLabel, machineStatusLabel, ownershipLabel, paymentMethodLabel, roleLabel, ticketStatusLabel, ticketStatusTone, ticketTypeLabel, workshopStatusLabel } from '../lib/labels';
 import type { Machine, Paged, TicketStatus, User } from '../lib/types';
 
 const shortDay = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('ar-EG-u-nu-latn', { day: 'numeric', month: 'short' });
@@ -184,7 +184,15 @@ function TicketsReport({ st }: { st: ReportState }) {
     if (!data) return;
     const rows: (string | number)[][] = [
       ['الفترة', `${from} إلى ${to}`], [],
-      ['الحالة الحالية'], ...(Object.keys(ticketStatusLabel) as TicketStatus[]).map((s) => [ticketStatusLabel[s], data.byStatus[s] ?? 0]),
+      ['تفاصيل البلاغات'],
+      ['البلاغ', 'النوع', 'المنشأ', 'العميل', 'الماكينة', 'رقم الشاسية', 'الفني', 'الحالة', 'العطل', 'رقم العداد'],
+      ...data.list.map((t: any) => [
+        `#${t.id}`, ticketTypeLabel[t.type as keyof typeof ticketTypeLabel] ?? t.type,
+        t.createdBy ? `${roleLabel[t.createdBy.role] ?? t.createdBy.role}${t.createdBy.role !== 'CUSTOMER' ? ` - ${t.createdBy.name}` : ''}` : '',
+        t.customer ? customerName(t.customer) : '', t.machine?.model ?? '', t.machine?.serialNumber ?? '',
+        t.technician ?? '', ticketStatusLabel[t.status as TicketStatus] ?? t.status, t.description ?? '', t.meter ?? '',
+      ]),
+      [], ['الحالة الحالية'], ...(Object.keys(ticketStatusLabel) as TicketStatus[]).map((s) => [ticketStatusLabel[s], data.byStatus[s] ?? 0]),
       [], ['أكتر الماكينات أعطالاً'], ['الماكينة', 'العميل', 'عدد البلاغات'],
       ...data.topMachines.map((m: any) => [`${m.model ?? ''} ${m.serialNumber ?? ''}`.trim(), m.customer ? customerName(m.customer) : '', m.tickets]),
     ];
@@ -201,6 +209,37 @@ function TicketsReport({ st }: { st: ReportState }) {
             <StatCard label="متوسط وقت الإغلاق" value={hours(data.avgResolutionHours)} tone="violet" hint="من فتح البلاغ لحد إغلاقه" />
             <StatCard label="مفتوحة من أكتر من 3 أيام" value={num(data.openOlderThan3Days)} tone={data.openOlderThan3Days ? 'red' : 'gray'} />
           </div>
+          <Card title={`تفاصيل البلاغات${data.listCapped ? ' (أول 500)' : ` (${num(data.list.length)})`}`}>
+            {!data.list.length ? <Empty>مفيش بلاغات بالفلاتر دي</Empty> : (
+              <div className="overflow-x-auto">
+                <table className="table-base">
+                  <thead><tr><th>البلاغ</th><th>المنشأ</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>الحالة</th><th>العطل</th><th>العداد</th></tr></thead>
+                  <tbody>
+                    {data.list.map((t: any) => (
+                      <tr key={t.id} className="align-top">
+                        <td>
+                          <Link className="font-semibold text-primary" to={`/tickets/${t.id}`}>#{t.id}</Link>
+                          <div className="text-xs text-ink-mute">{ticketTypeLabel[t.type as keyof typeof ticketTypeLabel] ?? t.type}</div>
+                        </td>
+                        <td>
+                          {t.createdBy ? <>{roleLabel[t.createdBy.role] ?? t.createdBy.role}{t.createdBy.role !== 'CUSTOMER' && <div className="text-xs text-ink-mute">{t.createdBy.name}</div>}</> : '—'}
+                        </td>
+                        <td>{t.customer ? <CustomerCell c={t.customer} /> : '—'}</td>
+                        <td>
+                          {t.machine ? <Link className="hover:text-primary" to={`/machines/${t.machine.id}`}>{t.machine.model}</Link> : '—'}
+                          {t.machine?.serialNumber && <div className="text-xs text-ink-mute" dir="ltr">{t.machine.serialNumber}</div>}
+                        </td>
+                        <td className="whitespace-nowrap">{t.technician ?? <span className="text-ink-mute">—</span>}</td>
+                        <td><Badge tone={ticketStatusTone[t.status as TicketStatus]}>{ticketStatusLabel[t.status as TicketStatus] ?? t.status}</Badge></td>
+                        <td className="max-w-xs whitespace-pre-wrap text-sm text-ink-secondary">{t.description}</td>
+                        <td className="num">{t.meter != null ? num(t.meter) : <span className="text-ink-mute">—</span>}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
           <Card title="البلاغات يوم بيوم">
             <GroupedBarChart
               data={data.perDay.map((d: any) => ({ label: d.date, values: [d.created, d.closed] }))}

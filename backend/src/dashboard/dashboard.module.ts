@@ -362,6 +362,33 @@ class StatsController {
       where: { id: { in: machines.map((m) => m.machineId) } },
       select: { id: true, model: true, serialNumber: true, customer: { select: { name: true, companyName: true } } },
     });
+    // قائمة تفصيلية بالبلاغات نفسها (صفوف زي دفترة)
+    const LIST_CAP = 500;
+    const listRows = await this.prisma.ticket.findMany({
+      where: { ...sf, createdAt: { gte: from, lte: to } },
+      select: {
+        id: true, type: true, status: true, description: true, createdAt: true,
+        createdBy: { select: { name: true, role: true } },
+        customer: { select: { id: true, name: true, companyName: true } },
+        machine: { select: { id: true, model: true, serialNumber: true } },
+        technician: { select: { name: true } },
+        meterReadings: { select: { counter: true }, orderBy: { createdAt: 'desc' }, take: 1 },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: LIST_CAP,
+    });
+    const list = listRows.map((t) => ({
+      id: t.id,
+      type: t.type,
+      status: t.status,
+      description: t.description,
+      createdAt: t.createdAt,
+      createdBy: t.createdBy,
+      customer: t.customer,
+      machine: t.machine,
+      technician: t.technician?.name ?? null,
+      meter: t.meterReadings[0]?.counter ?? null,
+    }));
     return {
       days,
       perDay,
@@ -372,6 +399,8 @@ class StatsController {
       byType: count(created.map((t) => t.type)),
       byStatus: Object.fromEntries(byStatus.map((s) => [s.status, s._count])),
       topMachines: machines.map((m) => ({ ...machineInfo.find((x) => x.id === m.machineId), tickets: m._count })),
+      list,
+      listCapped: created.length > LIST_CAP,
     };
   }
 
