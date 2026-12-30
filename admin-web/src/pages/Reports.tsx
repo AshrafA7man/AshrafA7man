@@ -19,7 +19,7 @@ const TABS: [string, string][] = [
 ];
 
 // ===== حالة الفلاتر المشتركة (مخزّنة في رابط الصفحة) =====
-type FilterKey = 'date' | 'customer' | 'technician' | 'supervisor' | 'machine' | 'item' | 'status' | 'source';
+type FilterKey = 'date' | 'customer' | 'technician' | 'supervisor' | 'tsupervisor' | 'machine' | 'item' | 'status' | 'source';
 function useReportState() {
   const [params, setParams] = useSearchParams();
   const now = new Date();
@@ -35,6 +35,7 @@ function useReportState() {
     itemId: params.get('itemId') || '',
     status: params.get('status') || '',
     source: params.get('source') || '',
+    supervisor: params.get('supervisor') || '',
   };
 }
 type ReportState = ReturnType<typeof useReportState>;
@@ -72,6 +73,7 @@ function ReportBar({ st, show, onExport, canExport = true }: { st: ReportState; 
             {['CUSTOMER', 'ADMIN', 'TECHNICIAN', 'SUPERVISOR'].map((r) => <option key={r} value={r}>{roleLabel[r]}</option>)}
           </select>
         </div>}
+        {has('tsupervisor') && <div className="no-print w-48"><span className="label">مدير الفنيين</span><SupervisorSelect value={st.supervisor} onChange={(v) => st.set('supervisor', v)} /></div>}
         {has('status') && <div className="no-print w-44"><span className="label">حالة البلاغ</span>
           <select className="input" value={st.status} onChange={(e) => st.set('status', e.target.value)}>
             <option value="">كل الحالات</option>
@@ -107,6 +109,19 @@ function TechSelect({ value, onChange, withSupervisors }: { value: string; onCha
     <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
       <option value="">الكل</option>
       {list.map((t) => <option key={t.id} value={t.id}>{t.name}{withSupervisors && (t as any).role === 'SUPERVISOR' ? ' (مدير)' : ''}</option>)}
+    </select>
+  );
+}
+
+// فلتر مدير الفنيين المسؤول عن البلاغ
+function SupervisorSelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const { data: sups } = useApi<User[]>('/technicians', { role: 'SUPERVISOR' });
+  return (
+    <select className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+      <option value="">كل المديرين</option>
+      <option value="any">أي مدير (بلاغات المديرين)</option>
+      <option value="none">من غير مدير</option>
+      {(sups ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
     </select>
   );
 }
@@ -185,8 +200,8 @@ export default function Reports() {
 
 // ===== البلاغات =====
 function TicketsReport({ st }: { st: ReportState }) {
-  const { from, to, customerId, technicianId, machineId, status, source } = st;
-  const { data, isLoading } = useApi<any>('/dashboard/tickets', { from, to, customerId, technicianId, machineId, status, source });
+  const { from, to, customerId, technicianId, machineId, status, source, supervisor } = st;
+  const { data, isLoading } = useApi<any>('/dashboard/tickets', { from, to, customerId, technicianId, machineId, status, source, supervisor });
   const exportCsv = () => {
     if (!data) return;
     const rows: (string | number)[][] = [
@@ -207,7 +222,7 @@ function TicketsReport({ st }: { st: ReportState }) {
   };
   return (
     <div className="space-y-4">
-      <ReportBar st={st} show={['date', 'source', 'status', 'customer', 'technician', 'machine']} onExport={exportCsv} canExport={!!data} />
+      <ReportBar st={st} show={['date', 'source', 'tsupervisor', 'status', 'customer', 'technician', 'machine']} onExport={exportCsv} canExport={!!data} />
       {isLoading || !data ? <Loading /> : (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

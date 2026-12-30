@@ -2,7 +2,7 @@ import { CASH_SIGN } from '../common/cash';
 import { Controller, Get, Module, Query } from '@nestjs/common';
 import { CashMovementType, CustodyMovementType, DepositStatus, InvoiceStatus, InvoiceType, MachineKind, MachineOwnership, MachineStatus, PaymentMethod, Prisma, Role, TicketStatus, WorkshopStatus } from '@prisma/client';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsInt, IsOptional, IsString, Max, Min } from 'class-validator';
 
 /** فلاتر موحّدة لكل التقارير (زي دفترة): فترة من/إلى + فلاتر العميل/الفني/الماكينة/الصنف */
 class ReportQuery {
@@ -17,6 +17,8 @@ class ReportQuery {
   @IsOptional() @IsEnum(TicketStatus) status?: TicketStatus;
   /** منشأ البلاغ: دور اللي فتحه (عميل/إدارة/فني/مدير) */
   @IsOptional() @IsEnum(Role) source?: Role;
+  /** مدير الفنيين المسؤول عن البلاغ: id، أو any (أي مدير)، أو none (من غير مدير) */
+  @IsOptional() @IsString() supervisor?: string;
 }
 
 /** تاريخ اليوم بتوقيت القاهرة بصيغة yyyy-mm-dd */
@@ -337,6 +339,10 @@ class StatsController {
       ...(q.customerId ? { customerId: q.customerId } : {}),
       ...(q.machineId ? { machineId: q.machineId } : {}),
       ...(q.source ? { createdBy: { role: q.source } } : {}),
+      ...(q.supervisor === 'any' ? { supervisorId: { not: null } }
+        : q.supervisor === 'none' ? { supervisorId: null }
+        : q.supervisor && !Number.isNaN(Number(q.supervisor)) ? { supervisorId: Number(q.supervisor) }
+        : {}),
     };
     // فلتر حالة البلاغ: يضيّق البلاغات المُنشأة وأكثر الماكينات (من غير ما يغيّر مخطط توزيع الحالات)
     const sf: Prisma.TicketWhereInput = q.status ? { ...tf, status: q.status } : tf;
@@ -401,7 +407,8 @@ class StatsController {
       ...(q.source ? { createdBy: { role: q.source } } : {}),
       createdAt: { gte: from, lte: to },
     };
-    const workshopRows = q.status ? [] : await this.prisma.workshopOrder.findMany({
+    // الورشة ملهاش مدير فنيين ولا حالة بلاغ، فتتستبعد لما يتفعّل أي من الفلترين دول
+    const workshopRows = (q.status || q.supervisor) ? [] : await this.prisma.workshopOrder.findMany({
       where: wf,
       select: {
         id: true, status: true, description: true, createdAt: true,
