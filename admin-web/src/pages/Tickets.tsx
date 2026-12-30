@@ -67,7 +67,7 @@ export default function Tickets() {
         {isLoading ? <Loading /> : !data?.items.length ? <Empty>لا توجد بلاغات</Empty> : (
           <div className="overflow-x-auto">
             <table className="table-base">
-              <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>الفني</th><th>منشأ البلاغ</th><th>الحالة</th><th>تاريخ البلاغ</th></tr></thead>
+              <thead><tr><th>#</th><th>النوع</th><th>العميل</th><th>الماكينة</th><th>العطل</th><th>الفني</th><th>منشأ البلاغ</th><th>الحالة</th><th>تاريخ البلاغ</th></tr></thead>
               <tbody>
                 {data.items.map((t) => (
                   <tr key={t.id} className="cursor-pointer" onClick={(e) => rowClick(e, () => nav(`/tickets/${t.id}`))}>
@@ -77,6 +77,7 @@ export default function Tickets() {
                     <td><div>{t.machine.model}</div>{(t.machine.serialNumber || t.machine.ownership === 'WARRANTY') && (
                       <div className="text-xs text-ink-mute"><span dir="ltr">{t.machine.serialNumber}</span>{t.machine.serialNumber && t.machine.ownership === 'WARRANTY' ? ' · ' : ''}{t.machine.ownership === 'WARRANTY' ? ownershipLabel.WARRANTY : ''}</div>
                     )}</td>
+                    <td className="max-w-xs whitespace-pre-wrap text-sm text-ink-secondary">{t.description || <span className="text-ink-mute">—</span>}</td>
                     <td>{t.technician?.name ?? (['NEW', 'ASSIGNED', 'IN_PROGRESS', 'DONE'].includes(t.status) ? <QuickAssign ticketId={t.id} techs={techs} /> : <span className="text-ink-mute">—</span>)}</td>
                     <td>{t.createdBy
                       ? <><Badge tone={sourceTone[t.createdBy.role] ?? 'gray'}>{roleLabel[t.createdBy.role]}</Badge>{t.createdBy.role !== 'CUSTOMER' && <div className="text-xs text-ink-mute">{t.createdBy.name}</div>}</>
