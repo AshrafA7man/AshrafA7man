@@ -101,7 +101,7 @@ function Orders() {
       {isLoading ? <Loading /> : !data?.items.length ? <Empty>لا توجد طلبات</Empty> : (
         <div className="overflow-x-auto">
           <table className="table-base">
-            <thead><tr><th>#</th><th>العميل</th><th>الماكينة</th><th>المكان</th><th>العربون</th><th>الحالة</th><th>آخر تحديث</th></tr></thead>
+            <thead><tr><th>#</th><th>العميل</th><th>الماكينة</th><th>العطل</th><th>المكان</th><th>العربون</th><th>الحالة</th><th>آخر تحديث</th></tr></thead>
             <tbody>
               {data.items.map((o) => {
                 const paid = (o.deposits ?? []).filter((d) => d.status === 'APPROVED').reduce((s, d) => s + Number(d.amount), 0);
@@ -111,6 +111,7 @@ function Orders() {
                     <td><Link className="font-semibold text-primary" to={`/workshop/${o.id}`}>#{o.id}</Link></td>
                     <td><div>{customerName(o.customer)}</div><div className="text-xs text-ink-mute" dir="ltr">{o.customer.phone}</div></td>
                     <td><div>{o.machine.brand} {o.machine.model}</div><div className="text-xs text-ink-mute" dir="ltr">{o.machine.serialNumber ?? ''}</div></td>
+                    <td className="max-w-xs whitespace-pre-wrap text-sm text-ink-secondary">{o.description || <span className="text-ink-mute">—</span>}</td>
                     <td>{o.location.name}{o.status === 'ACCEPTED' && o.dropOffAt && <div className="text-xs text-ink-mute">هيسلّم {date(o.dropOffAt)}</div>}</td>
                     <td className="text-sm">{paid ? money(paid) : <span className="text-ink-mute">—</span>} {waiting > 0 && <Badge tone="amber">{waiting} للمراجعة</Badge>}</td>
                     <td><Badge tone={workshopStatusTone[o.status]}>{workshopStatusLabel[o.status]}</Badge></td>
