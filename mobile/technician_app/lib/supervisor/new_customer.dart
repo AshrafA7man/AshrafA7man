@@ -21,9 +21,10 @@ class NewCustomerForm {
   }
 
   /// بيرجع رسالة خطأ لو فيه بيانات ناقصة
-  String? validate() {
+  String? validate({bool requireAddress = false}) {
     if (name.text.trim().length < 2) return 'اكتب اسم العميل';
     if (phone.text.trim().length < 11) return 'اكتب تليفون العميل (11 رقم)';
+    if (requireAddress && address.text.trim().length < 2) return 'اكتب عنوان العميل';
     if (catalog == null && model.text.trim().isEmpty) return 'اختار موديل الماكينة أو اكتبه';
     return null;
   }
@@ -44,9 +45,10 @@ class NewCustomerForm {
 
 /// بيعرض بيانات العميل الجديد بس لو newCustomer، وبيانات الماكينة دايماً
 class NewCustomerFields extends StatefulWidget {
-  const NewCustomerFields({super.key, required this.form, this.newCustomer = true});
+  const NewCustomerFields({super.key, required this.form, this.newCustomer = true, this.requireAddress = false});
   final NewCustomerForm form;
   final bool newCustomer;
+  final bool requireAddress;
   @override
   State<NewCustomerFields> createState() => _NewCustomerFieldsState();
 }
@@ -107,7 +109,7 @@ class _NewCustomerFieldsState extends State<NewCustomerFields> {
           const SizedBox(height: 10),
           TextField(controller: f.phone, keyboardType: TextInputType.phone, textDirection: TextDirection.ltr, decoration: const InputDecoration(labelText: 'تليفون العميل *', hintText: '01xxxxxxxxx')),
           const SizedBox(height: 10),
-          TextField(controller: f.address, decoration: const InputDecoration(labelText: 'العنوان (اختياري)')),
+          TextField(controller: f.address, decoration: InputDecoration(labelText: widget.requireAddress ? 'العنوان *' : 'العنوان (اختياري)')),
           const SizedBox(height: 16),
         ],
         const Text('الماكينة', style: TextStyle(fontWeight: FontWeight.bold)),

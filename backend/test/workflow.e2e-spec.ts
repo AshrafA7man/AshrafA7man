@@ -431,17 +431,25 @@ describe('دورة العمل الكاملة', () => {
     expect(fin.body.byMethod.VODAFONE_CASH).toBe(200);
   });
 
+  it('العنوان مطلوب لعمل البلاغ: عميل جديد من غير عنوان مرفوض', async () => {
+    await http.post('/api/tickets/quick').set(auth(adminToken)).send({
+      type: 'MAINTENANCE', description: 'عطل من غير عنوان',
+      newCustomer: { name: 'عميل بلا عنوان', phone: '01099991234' },
+      newMachine: { model: 'NoAddr' },
+    }).expect(400);
+  });
+
   it('بلاغ بعميل جديد ورقم شاسيه مكرر: مفيش عميل يتيم', async () => {
     const before = await prisma.user.count();
     await http.post('/api/tickets/quick').set(auth(adminToken)).send({
       type: 'MAINTENANCE', description: 'عطل',
-      newCustomer: { name: 'عميل يتيم', phone: '01099990001' },
+      newCustomer: { name: 'عميل يتيم', phone: '01099990001', address: 'ش 1' },
       newMachine: { model: 'X', serialNumber: 'hp-001' },
     }).expect(409);
     expect(await prisma.user.count()).toBe(before);
     const ok = await http.post('/api/tickets/quick').set(auth(adminToken)).send({
       type: 'MAINTENANCE', description: 'عطل',
-      newCustomer: { name: 'عميل جديد', phone: '01099990001' },
+      newCustomer: { name: 'عميل جديد', phone: '01099990001', address: 'ش 1' },
       newMachine: { model: 'X' },
     }).expect(201);
     expect(ok.body.ticketId).toBeTruthy();
@@ -453,7 +461,7 @@ describe('دورة العمل الكاملة', () => {
   it('الفني يفتح بلاغ بعميل جديد وبيتعيّن له تلقائياً', async () => {
     const r = await http.post('/api/tickets/quick').set(auth(techToken)).send({
       description: 'ماكينة عميل جديد مش بتطبع',
-      newCustomer: { name: 'عميل الفني', phone: '01555550001' },
+      newCustomer: { name: 'عميل الفني', phone: '01555550001', address: 'ش 2' },
       newMachine: { model: 'MP 301', kind: 'PRINTER' },
     }).expect(201);
     expect(r.body.ticketId).toBeTruthy();
@@ -465,7 +473,7 @@ describe('دورة العمل الكاملة', () => {
     const other = await prisma.user.findFirst({ where: { role: 'TECHNICIAN', id: { not: techId } } });
     const r2 = await http.post('/api/tickets/quick').set(auth(techToken)).send({
       description: 'تاني', technicianId: other?.id ?? 999999,
-      newCustomer: { name: 'عميل تاني', phone: '01555550002' },
+      newCustomer: { name: 'عميل تاني', phone: '01555550002', address: 'ش 3' },
       newMachine: { model: 'MP 302', kind: 'PRINTER' },
     }).expect(201);
     const t2 = await prisma.ticket.findUnique({ where: { id: r2.body.ticketId } });
@@ -880,7 +888,7 @@ describe('دورة العمل الكاملة', () => {
 
   it('الحذف النهائي: بكلمة سر المدير، والعهدة والنقدية بترجع مكانها', async () => {
     const reg = (await http.post('/api/auth/register').send({
-      name: 'عميل للمسح', phone: '01255556666', password: '123456',
+      name: 'عميل للمسح', phone: '01255556666', password: '123456', address: 'ش المسح',
       machines: [{ model: 'Kyocera', serialNumber: 'purge-1', ownership: 'OWNED', kind: 'COPIER' }],
     }).expect(201)).body;
     const custId = reg.user.id;
@@ -1018,7 +1026,7 @@ describe('دورة العمل الكاملة', () => {
 
     // ---- البلاغات ----
     const quick = (await http.post('/api/tickets/quick').set(auth(supTok)).send({
-      newCustomer: { name: 'عميل الأقصر', phone: '01233333301' }, newMachine: { model: 'MP 2014', kind: 'PRINTER' }, description: 'الورق بيتزنق',
+      newCustomer: { name: 'عميل الأقصر', phone: '01233333301', address: 'الأقصر' }, newMachine: { model: 'MP 2014', kind: 'PRINTER' }, description: 'الورق بيتزنق',
     }).expect(201)).body;
     const tid = quick.ticketId;
     // المدير التاني ميشوفش البلاغ اللي فتحه
@@ -1178,7 +1186,7 @@ describe('دورة العمل الكاملة', () => {
     const model = (await prisma.machineModel.findFirst())!;
     const wo = (await http.post('/api/workshop/admin').set(auth(supTok)).send({
       locationId: sup.locationId, status: 'RECEIVED', description: 'مش بتطبع',
-      newCustomer: { name: 'عميل الورشة', phone: '01233333399' }, newMachine: { model: model.model, brand: model.brand, catalogId: model.id, kind: model.kind },
+      newCustomer: { name: 'عميل الورشة', phone: '01233333399', address: 'الأقصر - ش المحطة' }, newMachine: { model: model.model, brand: model.brand, catalogId: model.id, kind: model.kind },
     }).expect(201)).body;
     expect(wo.status).toBe('RECEIVED');
     expect(wo.newCustomer.password).toMatch(/^\d{8}$/);

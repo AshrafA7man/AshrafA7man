@@ -19,6 +19,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
   int? _locationId;
   DateTime? _dropOff;
   final _desc = TextEditingController();
+  final _address = TextEditingController(text: Session.instance.user?.str('address') ?? '');
   final _counter = TextEditingController();
   String? _testSheet;
   String? _image;
@@ -42,6 +43,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
 
   Future<void> _submit() async {
     if (_desc.text.trim().length < 2) return showMsg(context, 'اكتب وصف المشكلة', error: true);
+    if (_mode == 'ONSITE' && _address.text.trim().length < 2) return showMsg(context, 'اكتب العنوان عشان الفني يوصلك', error: true);
     if (_mode == 'WORKSHOP' && _locationId == null) return showMsg(context, 'اختار المكان اللي هتسلّم فيه الماكينة', error: true);
     setState(() => _busy = true);
     try {
@@ -62,6 +64,7 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
           'machineId': widget.machine['id'],
           'type': 'MAINTENANCE',
           'description': _desc.text.trim(),
+          'address': _address.text.trim(),
           if (_image != null) 'images': [_image],
           'testSheetUrl': ?_testSheet,
           'counter': ?counter,
@@ -120,6 +123,11 @@ class _NewRequestScreenState extends State<NewRequestScreen> {
                 child: Text(_pos == null ? 'حدد' : 'تعديل'),
               ),
             ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _address,
+            decoration: const InputDecoration(labelText: 'العنوان *', hintText: 'العنوان اللي الفني هيروحله', border: OutlineInputBorder()),
           ),
         ] else ...[
           const SizedBox(height: 12),

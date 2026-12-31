@@ -184,6 +184,11 @@ export class TicketsService {
 
     if (dto.counter !== undefined) await assertCounterNotBack(this.prisma, machine.id, dto.counter);
 
+    // العنوان مطلوب لعمل البلاغ: لو العميل ملوش عنوان لازم يتبعت في الطلب
+    const cust = await this.prisma.user.findUnique({ where: { id: machine.customerId }, select: { address: true } });
+    const newAddress = dto.address?.trim();
+    if (!cust?.address?.trim() && !newAddress) throw new BadRequestException('العنوان مطلوب لعمل البلاغ');
+
     let technicianId: number | null = null;
     if (user.role === Role.TECHNICIAN) technicianId = user.id;
     else if (user.role === Role.ADMIN && dto.technicianId) technicianId = (await this.assertTechnician(dto.technicianId)).id;
@@ -194,6 +199,9 @@ export class TicketsService {
     const status = technicianId ? TicketStatus.ASSIGNED : TicketStatus.NEW;
 
     const ticket = await this.prisma.$transaction(async (tx) => {
+      if (newAddress && newAddress !== cust?.address) {
+        await tx.user.update({ where: { id: machine.customerId }, data: { address: newAddress } });
+      }
       const t = await tx.ticket.create({
         data: {
           type: TicketType.MAINTENANCE,
@@ -257,6 +265,15 @@ export class TicketsService {
    * في transaction واحدة: لو أي جزء فشل (رقم شاسيه مكرر مثلاً) مفيش حاجة بتتسجل.
    */
   async quickCreate(user: AuthUser, dto: QuickTicketDto) {
+    // العنوان مطلوب لعمل البلاغ
+    const quickAddr = dto.address?.trim() || dto.newCustomer?.address?.trim();
+    if (dto.newCustomer) {
+      if (!quickAddr) throw new BadRequestException('العنوان مطلوب لعمل البلاغ');
+      dto.newCustomer.address = quickAddr; // يتسجّل مع العميل الجديد
+    } else {
+      const c = await this.prisma.user.findUnique({ where: { id: dto.customerId }, select: { address: true } });
+      if (!c?.address?.trim() && !quickAddr) throw new BadRequestException('العنوان مطلوب لعمل البلاغ');
+    }
     const prep = await prepareQuick(this.prisma, dto);
     // الفني بيفتح البلاغ على نفسه، زي البلاغ العادي
     let technicianId: number | null = null;

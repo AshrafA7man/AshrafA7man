@@ -14,6 +14,7 @@ class NewTicketScreen extends StatefulWidget {
 class _NewTicketScreenState extends State<NewTicketScreen> {
   final _serial = TextEditingController();
   final _desc = TextEditingController();
+  final _address = TextEditingController(); // عنوان العميل للماكينة المسجّلة
   final _form = NewCustomerForm();
   bool _newCustomer = false;
   Json? _machine;
@@ -23,6 +24,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
 
   @override
   void dispose() {
+    _address.dispose();
     _form.dispose();
     super.dispose();
   }
@@ -36,7 +38,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
       final items = (r['items'] as List).cast<Json>();
       setState(() {
         _results = items;
-        if (items.length == 1) _machine = items.first;
+        if (items.length == 1) { _machine = items.first; _address.text = _machine!.obj('customer').str('address'); }
       });
       if (items.isEmpty && mounted) showMsg(context, 'مفيش ماكينة بالبيانات دي. لو عميل جديد اختار "عميل جديد"', error: true);
     } catch (e) {
@@ -53,7 +55,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
     try {
       int id;
       if (_newCustomer) {
-        final err = _form.validate();
+        final err = _form.validate(requireAddress: true);
         if (err != null) throw ApiException(400, err);
         // الفني بيفتحه على نفسه، فالسيرفر بيعيّنه له تلقائياً من غير ما نبعت technicianId
         final r = await Api.instance.post('/tickets/quick', {
@@ -65,10 +67,12 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
         if (mounted) await showNewCustomerLogin(context, r);
       } else {
         if (_machine == null) throw ApiException(400, 'اختار الماكينة الأول');
+        if (_address.text.trim().length < 2) throw ApiException(400, 'اكتب عنوان العميل');
         final t = await Api.instance.post('/tickets', {
           'machineId': _machine!['id'],
           'type': 'MAINTENANCE',
           'description': _desc.text.trim(),
+          'address': _address.text.trim(),
           if (_image != null) 'images': [_image],
         }) as Json;
         id = t.intOf('id');
@@ -102,7 +106,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
         ),
         const SizedBox(height: 16),
         if (_newCustomer) ...[
-          NewCustomerFields(form: _form),
+          NewCustomerFields(form: _form, requireAddress: true),
           const SizedBox(height: 16),
           TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'وصف المشكلة *')),
           const SizedBox(height: 20),
@@ -130,7 +134,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
                   leading: MachineKindIcon(r['kind'] as String?, size: 26),
                   title: Text('${r.str('brand')} ${r.str('model')}'.trim()),
                   subtitle: Text([customerDisplayName(r.obj('customer')), if (r.str('serialNumber').isNotEmpty) r.str('serialNumber')].join(' · ')),
-                  onTap: () => setState(() => _machine = r),
+                  onTap: () => setState(() { _machine = r; _address.text = r.obj('customer').str('address'); }),
                 ),
               ),
           ],
@@ -141,10 +145,11 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
               if (m.str('serialNumber').isNotEmpty) InfoRow('رقم الشاسيه', m.str('serialNumber')),
               if ((_results?.length ?? 0) > 1) TextButton(onPressed: () => setState(() => _machine = null), child: const Text('اختار ماكينة تانية')),
               InfoRow('العميل', customerDisplayName(m.obj('customer'))),
-              InfoRow('العنوان', m.obj('customer')?.str('address') ?? '—'),
               InfoRow('النوع', ownershipLabel[m['ownership']] ?? ''),
               InfoRow('الحالة', machineStatusLabel[m['status']] ?? ''),
             ]),
+            const SizedBox(height: 12),
+            TextField(controller: _address, decoration: const InputDecoration(labelText: 'العنوان *', hintText: 'العنوان اللي هتروحله')),
             const SizedBox(height: 16),
             TextField(controller: _desc, maxLines: 3, decoration: const InputDecoration(labelText: 'الوصف')),
             const SizedBox(height: 12),

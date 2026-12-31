@@ -31,6 +31,10 @@ export class CreateTicketDto {
   /** للمدير: تعيين فني مباشرة */
   @IsOptional() @Type(() => Number) @IsInt()
   technicianId?: number;
+
+  /** عنوان العميل (مطلوب لو العميل لسه ملوش عنوان) */
+  @IsOptional() @IsString()
+  address?: string;
 }
 
 export class RouteDto {
@@ -103,4 +107,6 @@ export class QuickTicketDto {
   @IsOptional() @Type(() => Number) @IsInt() customerId?: number;
   @IsOptional() @ValidateNested() @Type(() => QuickCustomerDto) newCustomer?: QuickCustomerDto;
   @ValidateNested() @Type(() => QuickMachineDto) newMachine!: QuickMachineDto;
+  /** عنوان العميل (مطلوب لو العميل لسه ملوش عنوان) */
+  @IsOptional() @IsString() address?: string;
 }
