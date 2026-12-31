@@ -38,7 +38,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
       final items = (r['items'] as List).cast<Json>();
       setState(() {
         _results = items;
-        if (items.length == 1) { _machine = items.first; _address.text = _machine!.obj('customer').str('address'); }
+        if (items.length == 1) { _machine = items.first; _address.text = _machine!.obj('customer')?.str('address') ?? ''; }
       });
       if (items.isEmpty && mounted) showMsg(context, 'مفيش ماكينة بالبيانات دي. لو عميل جديد اختار "عميل جديد"', error: true);
     } catch (e) {
@@ -134,7 +134,7 @@ class _NewTicketScreenState extends State<NewTicketScreen> {
                   leading: MachineKindIcon(r['kind'] as String?, size: 26),
                   title: Text('${r.str('brand')} ${r.str('model')}'.trim()),
                   subtitle: Text([customerDisplayName(r.obj('customer')), if (r.str('serialNumber').isNotEmpty) r.str('serialNumber')].join(' · ')),
-                  onTap: () => setState(() { _machine = r; _address.text = r.obj('customer').str('address'); }),
+                  onTap: () => setState(() { _machine = r; _address.text = r.obj('customer')?.str('address') ?? ''; }),
                 ),
               ),
           ],
