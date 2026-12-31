@@ -9,7 +9,7 @@ import { AuthUser } from '../common/auth.decorators';
 import { pageArgs, paged } from '../common/pagination';
 import { briefUserSelect } from '../common/user-select';
 import { decrementCustody, incrementCustody, recordMovement } from '../custody/custody.ops';
-import { isCovered, machineName } from '../machines/machine.helpers';
+import { assertCounterNotBack, isCovered, machineName } from '../machines/machine.helpers';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { invoiceTotals } from './billing';
@@ -158,6 +158,20 @@ export class InvoicesService {
     const technicianId = ticket.technicianId;
     const machineCovered = isCovered(ticket.machine);
 
+    // لازم يكون في رقم عداد وصورة تست قبل الفاتورة: موجودين على البلاغ أو بيتبعتوا دلوقتي
+    const existingReading = await this.prisma.meterReading.findFirst({
+      where: { ticketId: ticket.id }, orderBy: { createdAt: 'desc' },
+    });
+    const newCounter = dto.counter;
+    const newTest = dto.testSheetUrl?.trim();
+    if (!existingReading && newCounter === undefined) {
+      throw new BadRequestException('رقم العداد مطلوب لعمل الفاتورة');
+    }
+    if (!ticket.testSheetUrl && !newTest) {
+      throw new BadRequestException('صورة التست مطلوبة لعمل الفاتورة');
+    }
+    if (newCounter !== undefined) await assertCounterNotBack(this.prisma, ticket.machineId, newCounter);
+
     const itemIds = dto.lines.filter((l) => l.itemId).map((l) => l.itemId!);
     if (itemIds.length && !technicianId) throw new BadRequestException('لازم يكون في فني متعيّن عشان تتخصم الأصناف من عهدته');
     const items = new Map(
@@ -246,6 +260,15 @@ export class InvoicesService {
             data: { technicianId: collectorId, type: CashMovementType.COLLECT, amount: totals.total, invoiceId: inv.id, createdById: user.id, note: `تحصيل فاتورة #${inv.number}` },
           });
         }
+      }
+      // تسجيل العداد / صورة التست اللي اتبعتوا مع الفاتورة لو البلاغ كان ناقصهم
+      if (newTest && !ticket.testSheetUrl) {
+        await tx.ticket.update({ where: { id: ticket.id }, data: { testSheetUrl: newTest } });
+      }
+      if (newCounter !== undefined) {
+        await tx.meterReading.create({
+          data: { machineId: ticket.machineId, counter: newCounter, imageUrl: newTest ?? ticket.testSheetUrl ?? null, uploadedById: user.id, ticketId: ticket.id },
+        });
       }
       await tx.ticketEvent.create({
         data: { ticketId: ticket.id, actorId: user.id, fromStatus: ticket.status, toStatus: ticket.status, note: `فاتورة #${inv.number} بإجمالي ${money(totals.total)}${offlineAt ? ` (اتعملت من غير نت ${offlineAt.toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'short', timeStyle: 'short' })})` : ''}` },

@@ -3,7 +3,7 @@ import { api } from '../lib/api';
 import { money } from '../lib/format';
 import { useAction, useApi } from '../lib/hooks';
 import type { CustodyBalance, Ticket } from '../lib/types';
-import { Button, ErrorBox, Field, Modal, ModalActions } from './ui';
+import { Button, ErrorBox, Field, ImageUpload, Modal, ModalActions } from './ui';
 
 interface Line { itemId?: number; description: string; qty: number; unitPrice: number; covered: boolean }
 
@@ -12,12 +12,19 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
   const techId = ticket.technician?.id;
   const { data: custody } = useApi<CustodyBalance[]>(open && techId ? `/custody/technicians/${techId}` : null);
   const covered = !!ticket.underWarranty;
+  // لازم يكون في رقم عداد وصورة تست قبل الفاتورة؛ موجودين على البلاغ أو بيتحطوا دلوقتي
+  const hasMeter = (ticket.meterReadings?.length ?? 0) > 0;
+  const hasTest = !!ticket.testSheetUrl;
   const [lines, setLines] = useState<Line[]>([]);
   const [discount, setDiscount] = useState(0);
   const [notes, setNotes] = useState('');
   const [collected, setCollected] = useState<'' | 'tech' | 'office'>('');
+  const [counter, setCounter] = useState('');
+  const [testSheet, setTestSheet] = useState('');
   const [tried, setTried] = useState(false);
-  useEffect(() => { if (open) { setLines([]); setDiscount(0); setNotes(''); setCollected(''); setTried(false); } }, [open]);
+  useEffect(() => { if (open) { setLines([]); setDiscount(0); setNotes(''); setCollected(''); setCounter(''); setTestSheet(''); setTried(false); } }, [open]);
+  const needCounter = !hasMeter && !counter.trim();
+  const needTest = !hasTest && !testSheet;
   const create = useAction((body: object) => api('/invoices/service', { body }), 'تم إنشاء الفاتورة');
 
   const total = useMemo(() => lines.reduce((s, l) => s + (l.covered ? 0 : l.qty * l.unitPrice), 0) - discount, [lines, discount]);
@@ -65,6 +72,16 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
           <Field label="خصم"><input className="input" type="number" min={0} value={discount} onChange={(e) => setDiscount(Number(e.target.value))} /></Field>
           <Field label="ملاحظات"><input className="input" value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
         </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label={hasMeter ? 'رقم العداد (اتسجّل قبل كده)' : 'رقم العداد *'} hint={hasMeter ? 'موجود على البلاغ. تقدر تسجّل قراءة جديدة لو حابب' : 'إجباري لعمل الفاتورة'}>
+            <input className="input" type="number" min={0} placeholder={hasMeter ? 'قراءة جديدة (اختياري)' : 'قراءة العداد'} value={counter} onChange={(e) => setCounter(e.target.value)} />
+            {tried && needCounter && <div className="mt-1 text-sm font-medium text-danger">رقم العداد مطلوب</div>}
+          </Field>
+          <Field label={hasTest ? 'صورة التست (موجودة)' : 'صورة التست *'} hint={hasTest ? 'موجودة على البلاغ' : 'إجبارية لعمل الفاتورة'}>
+            <ImageUpload value={testSheet || ticket.testSheetUrl || undefined} onChange={setTestSheet} label="رفع صورة التست" />
+            {tried && needTest && <div className="mt-1 text-sm font-medium text-danger">صورة التست مطلوبة</div>}
+          </Field>
+        </div>
         <Field label="الدفع" hint={collected ? 'العميل لسه موافقش على الفاتورة من التطبيق: اختار ده بس لو الفلوس اتدفعت فعلاً' : 'الطبيعي: العميل يوافق على الفاتورة من التطبيق وبعدين يدفع'}>
           <select className="input" value={collected} onChange={(e) => setCollected(e.target.value as '' | 'tech' | 'office')}>
             <option value="">لسه متدفعتش</option>
@@ -86,7 +103,7 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
             loading={create.isPending}
             onClick={() => {
               setTried(true);
-              if (!lines.length || lines.some((l) => !l.description.trim()) || total < 0) return;
+              if (!lines.length || lines.some((l) => !l.description.trim()) || total < 0 || needCounter || needTest) return;
               create.mutate(
               {
                 ticketId: ticket.id,
@@ -96,6 +113,8 @@ export default function ServiceInvoiceModal({ open, onClose, ticket }: { open: b
                 collectNow: !!collected,
                 confirmUnapproved: !!collected,
                 paidToOffice: collected === 'office',
+                counter: counter.trim() ? Number(counter) : undefined,
+                testSheetUrl: testSheet || undefined,
               },
               { onSuccess: onClose },
             );

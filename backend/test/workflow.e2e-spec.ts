@@ -190,7 +190,7 @@ describe('دورة العمل الكاملة', () => {
 
   it('العميل يفتح بلاغ والمدير يعيّن الفني', async () => {
     const t = await http.post('/api/tickets').set(auth(customerToken))
-      .send({ type: 'MAINTENANCE', machineId: ownedMachineId, description: 'الورق بيقف جوه' }).expect(201);
+      .send({ type: 'MAINTENANCE', machineId: ownedMachineId, description: 'الورق بيقف جوه', counter: 1000, testSheetUrl: 'test.jpg' }).expect(201);
     ticketId = t.body.id;
     expect(t.body.status).toBe('NEW');
     // بلاغ مكرر من نفس النوع على نفس الماكينة مرفوض
@@ -275,7 +275,7 @@ describe('دورة العمل الكاملة', () => {
   it('المدير يعدّل فاتورة غير مدفوعة: الأصناف ترجع للعهدة وتتخصم من جديد', async () => {
     const before = (await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty;
     const t = await http.post('/api/tickets').set(auth(adminToken))
-      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'تعديل فاتورة', technicianId: techId }).expect(201);
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'تعديل فاتورة', technicianId: techId, counter: 1000, testSheetUrl: 'test.jpg' }).expect(201);
     const inv = await http.post('/api/invoices/service').set(auth(adminToken))
       .send({ ticketId: t.body.id, lines: [{ itemId, qty: 1, unitPrice: 100 }] }).expect(201);
     expect((await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))!.qty).toBe(before - 1);
@@ -304,7 +304,7 @@ describe('دورة العمل الكاملة', () => {
 
   it('تسليم النقدية مينفعش يكون أكبر من الرصيد', async () => {
     const t = await http.post('/api/tickets').set(auth(techToken))
-      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'طلب حبر' }).expect(201);
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'طلب حبر', counter: 1000, testSheetUrl: 'test.jpg' }).expect(201);
     expect(t.body.status).toBe('ASSIGNED');
     expect(t.body.technician.id).toBe(techId);
     const inv = await http.post('/api/invoices/service').set(auth(techToken))
@@ -392,8 +392,28 @@ describe('دورة العمل الكاملة', () => {
     expect(Number(cash.body.balance)).toBe(0);
   });
 
+  it('الفاتورة لازم رقم عداد وصورة تست: البلاغ اللي ناقصهم مترفوض لحد ما يتبعتوا', async () => {
+    const t = await http.post('/api/tickets').set(auth(techToken))
+      .send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'من غير عداد ولا تست' }).expect(201);
+    // من غير عداد ولا تست: مرفوضة
+    const noMeter = await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(400);
+    expect(noMeter.body.message).toContain('العداد');
+    // عداد بس من غير تست: مرفوضة
+    await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId: t.body.id, counter: 1000, lines: [{ itemId, qty: 1 }] }).expect(400);
+    expect(await prisma.invoice.count({ where: { ticketId: t.body.id } })).toBe(0);
+    // الاتنين مع الفاتورة: بتعدي وبتتسجل على البلاغ (بند مصنعية عشان ما نخصمش من العهدة)
+    const ok = await http.post('/api/invoices/service').set(auth(techToken))
+      .send({ ticketId: t.body.id, counter: 1000, testSheetUrl: 'sheet.jpg', lines: [{ description: 'مصنعية', qty: 1, unitPrice: 50 }] }).expect(201);
+    expect(ok.body).toBeTruthy();
+    const after = await prisma.ticket.findUnique({ where: { id: t.body.id }, include: { meterReadings: true } });
+    expect(after!.testSheetUrl).toBe('sheet.jpg');
+    expect(after!.meterReadings.some((r) => r.counter === 1000)).toBe(true);
+  });
+
   it('إلغاء فاتورة الفني لسه شايل فلوسها: بيترد من رصيده', async () => {
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر تاني' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر تاني', counter: 1000, testSheetUrl: 'test.jpg' }).expect(201);
     const inv = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
     await http.post(`/api/tickets/${t.body.id}/complete`).set(auth(techToken)).send({}).expect(201);
     await http.post(`/api/tickets/${t.body.id}/confirm`).set(auth(customerToken)).send({}).expect(201);
@@ -404,7 +424,7 @@ describe('دورة العمل الكاملة', () => {
   });
 
   it('أرقام الفواتير متسلسلة من غير فجوات حتى لو حفظ فشل', async () => {
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر', counter: 1000, testSheetUrl: 'test.jpg' }).expect(201);
     // محاولة فاشلة (كمية أكبر من العهدة) مبتاخدش رقم
     await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 999 }] }).expect(400);
     await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
@@ -483,7 +503,7 @@ describe('دورة العمل الكاملة', () => {
   it('سعر التكلفة بيتسجل على بند الفاتورة والربح بيتحسب', async () => {
     await http.patch(`/api/items/${itemId}`).set(auth(adminToken)).send({ cost: 300 }).expect(200);
     await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 1 }] }).expect(201);
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر', counter: 1000, testSheetUrl: 'test.jpg' }).expect(201);
     const inv = await http.post('/api/invoices/service').set(auth(techToken)).send({ ticketId: t.body.id, lines: [{ itemId, qty: 1 }] }).expect(201);
     const line = await prisma.invoiceLine.findFirst({ where: { invoiceId: inv.body.id } });
     expect(Number(line!.unitCost)).toBe(300);
@@ -494,7 +514,7 @@ describe('دورة العمل الكاملة', () => {
 
   it('فاتورة من غير نت: المزامنة المتكررة متعملش فاتورة تانية ولا تخصم العهدة مرتين', async () => {
     await http.post('/api/custody/issue').set(auth(adminToken)).send({ technicianId: techId, lines: [{ itemId, qty: 1 }] }).expect(201);
-    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر أوفلاين' }).expect(201);
+    const t = await http.post('/api/tickets').set(auth(techToken)).send({ type: 'MAINTENANCE', serialNumber: 'hp-001', description: 'حبر أوفلاين', counter: 1000, testSheetUrl: 'test.jpg' }).expect(201);
     const qty = async () => (await prisma.custodyBalance.findFirst({ where: { technicianId: techId, itemId } }))?.qty ?? 0;
     const before = await qty();
     const body = { ticketId: t.body.id, lines: [{ itemId, qty: 1 }], clientRef: 'off_abc123XYZ789', offlineCreatedAt: new Date(Date.now() - 3600_000).toISOString() };
@@ -900,7 +920,7 @@ describe('دورة العمل الكاملة', () => {
 
     const mkTicket = async (desc: string) => {
       const t = (await http.post('/api/tickets').set(auth(adminToken))
-        .send({ type: 'MAINTENANCE', serialNumber: 'purge-1', description: desc, technicianId: techId }).expect(201)).body;
+        .send({ type: 'MAINTENANCE', serialNumber: 'purge-1', description: desc, technicianId: techId, counter: 1000, testSheetUrl: 'test.jpg' }).expect(201)).body;
       await http.post(`/api/tickets/${t.id}/start`).set(auth(techToken)).send({}).expect(201);
       const inv = (await http.post('/api/invoices/service').set(auth(techToken))
         .send({ ticketId: t.id, lines: [{ itemId, qty: 1 }, { description: 'مصنعية', qty: 1, unitPrice: 100 }] }).expect(201)).body;
@@ -1210,7 +1230,7 @@ describe('دورة العمل الكاملة', () => {
     const tk = (await http.post('/api/tickets/quick').set(auth(supTok)).send({
       customerId: cust.id, newMachine: { model: 'MP 2014' }, description: 'رول السخان', technicianId: t2.id,
     }).expect(201)).body;
-    const line = (unitPrice?: number) => ({ ticketId: tk.ticketId, lines: [{ itemId: free.id, qty: 1, ...(unitPrice !== undefined ? { unitPrice } : {}) }] });
+    const line = (unitPrice?: number) => ({ ticketId: tk.ticketId, counter: 1000, testSheetUrl: 'test.jpg', lines: [{ itemId: free.id, qty: 1, ...(unitPrice !== undefined ? { unitPrice } : {}) }] });
     // ملوش سعر بيع: الفني لازم يكتب السعر
     await http.post('/api/invoices/service').set(auth(t2Tok)).send(line()).expect(400);
     // الإدارة حطت سعر بيع: الفني ميقدرش يكتب أقل منه، ويقدر يزوّد

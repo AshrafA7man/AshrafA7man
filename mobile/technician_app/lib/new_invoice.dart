@@ -31,14 +31,20 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
   final _lines = <_Line>[];
   final _discount = TextEditingController(text: '0');
   final _notes = TextEditingController();
+  final _counter = TextEditingController();
+  String? _testSheet;
   bool _busy = false;
   late final bool _covered;
+  late final bool _hasMeter;
+  late final bool _hasTest;
   late Future<List<Json>> _custody;
 
   @override
   void initState() {
     super.initState();
     _covered = widget.ticket['underWarranty'] == true;
+    _hasMeter = (widget.ticket['meterReadings'] as List?)?.isNotEmpty ?? false;
+    _hasTest = widget.ticket.str('testSheetUrl').isNotEmpty;
     // العهدة المحفوظة (لو مفيش نت) ناقص الأصناف اللي في فواتير لسه متبعتتش
     _custody = Api.instance.getCached('/custody/me').then((v) {
       final reserved = Outbox.instance.reservedQty();
@@ -153,6 +159,8 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
 
   Future<void> _save() async {
     if (_lines.isEmpty) return showMsg(context, 'ضيف بند واحد على الأقل', error: true);
+    if (!_hasMeter && _counter.text.trim().isEmpty) return showMsg(context, 'اكتب رقم العداد عشان تعمل الفاتورة', error: true);
+    if (!_hasTest && _testSheet == null) return showMsg(context, 'صوّر ورقة التست عشان تعمل الفاتورة', error: true);
     final send = widget.completeAfter;
     if (!await confirmDialog(
       context,
@@ -180,6 +188,8 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
       ],
       'discount': double.tryParse(_discount.text) ?? 0,
       if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
+      if (_counter.text.trim().isNotEmpty) 'counter': int.tryParse(_counter.text.trim()),
+      if (_testSheet != null) 'testSheetUrl': _testSheet,
     };
     var invoiceSent = false;
     try {
@@ -288,6 +298,21 @@ class _NewInvoiceScreenState extends State<NewInvoiceScreen> {
               const SizedBox(height: 8),
             ],
             const SizedBox(height: 8),
+            TextField(
+              controller: _counter,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: _hasMeter ? 'رقم العداد (قراءة جديدة - اختياري)' : 'رقم العداد *',
+                helperText: _hasMeter ? 'متسجّل قبل كده على البلاغ' : 'إجباري لعمل الفاتورة',
+              ),
+            ),
+            const SizedBox(height: 10),
+            ImagePickField(
+              label: _hasTest ? 'صورة التست (موجودة على البلاغ)' : 'صورة التست *',
+              value: _testSheet,
+              onChanged: (v) => setState(() => _testSheet = v),
+            ),
+            const SizedBox(height: 10),
             TextField(controller: _discount, keyboardType: TextInputType.number, onChanged: (_) => setState(() {}), decoration: const InputDecoration(labelText: 'خصم')),
             const SizedBox(height: 10),
             TextField(controller: _notes, decoration: const InputDecoration(labelText: 'ملاحظات')),

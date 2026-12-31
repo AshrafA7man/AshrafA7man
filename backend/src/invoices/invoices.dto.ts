@@ -60,6 +60,14 @@ export class CreateServiceInvoiceDto {
   /** وقت عمل الفاتورة على الموبايل وهو من غير نت */
   @IsOptional() @IsDateString({}, { message: 'وقت الفاتورة غير صحيح' })
   offlineCreatedAt?: string;
+
+  /** قراءة العداد وقت عمل الفاتورة (مطلوبة لو البلاغ لسه ملوش قراءة) */
+  @IsOptional() @Type(() => Number) @IsInt({ message: 'رقم العداد غير صحيح' }) @Min(0)
+  counter?: number;
+
+  /** رابط صورة التست (مطلوب لو البلاغ لسه ملوش صورة تست) */
+  @IsOptional() @IsString()
+  testSheetUrl?: string;
 }
 
 /** فاتورة صيانة داخلية: الأصناف بتتخصم من المخزن الرئيسي (مش من عهدة فني) */
