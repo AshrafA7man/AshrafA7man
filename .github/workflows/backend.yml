@@ -79,12 +79,12 @@ jobs:
           path: webapps/
           retention-days: 7
 
-  # بعد نجاح الاختبارات: بناء نسخة Docker جاهزة ورفعها على مخزن GitHub
+  # بعد نجاح الاختبارات وبناء التطبيقات: بناء نسخة Docker جاهزة ورفعها على مخزن GitHub
   # الأجهزة اللي شغّالة بـ deploy/docker-compose.yml بتتحدّث منها تلقائياً
+  # مهم: لازم بناء نسخة المتصفح (webapps) ينجح، وإلا السيرفر هيقدّم لوحة الإدارة للعملاء بدل تطبيقهم
   image:
     needs: [test, admin-web, webapps]
-    # لو بناء نسخة المتصفح فشل، السيرفر بيتحدث برضه (من غيرها)
-    if: always() && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.test.result == 'success' && needs.admin-web.result == 'success'
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && needs.test.result == 'success' && needs.admin-web.result == 'success' && needs.webapps.result == 'success'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -92,7 +92,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
-        continue-on-error: true
         with:
           name: webapps
           path: webapps/
@@ -149,7 +148,10 @@ jobs:
           curl -sf http://localhost:3000/tickets | grep -q '<div id="root">'
           curl -sf http://localhost:3000/customer/ | grep -q 'manifest.json'
           curl -sf http://localhost:3000/technician/manifest.json | grep -q '/technician/app/'
-          if curl -sf http://localhost:3000/customer/app/ | grep -q flutter_bootstrap; then echo "web apps OK"; else echo "::warning::نسخة المتصفح من التطبيقات مش موجودة في الصورة"; fi
+          # لازم تطبيقات Flutter تكون موجودة فعلاً، مش fallback بيرجّع لوحة الإدارة
+          curl -sf http://localhost:3000/customer/app/ | grep -q flutter_bootstrap || { echo "::error::تطبيق العميل (Flutter) مش موجود في الصورة"; exit 1; }
+          curl -sf http://localhost:3000/technician/app/ | grep -q flutter_bootstrap || { echo "::error::تطبيق الفني (Flutter) مش موجود في الصورة"; exit 1; }
+          echo "web apps OK"
           echo "image OK"
       - name: Logs on failure
         if: failure()
