@@ -163,8 +163,11 @@ function ItemFilter({ value, onChange }: { value: string; onChange: (v: string) 
   );
 }
 
-const CustomerCell = ({ c }: { c: { id: number; name: string; companyName?: string | null } }) => (
-  <Link className="text-primary" to={`/customers/${c.id}`}>{customerName(c)}</Link>
+const CustomerCell = ({ c }: { c: { id: number; name: string; companyName?: string | null; address?: string | null } }) => (
+  <>
+    <Link className="text-primary" to={`/customers/${c.id}`}>{customerName(c)}</Link>
+    {c.address && <div className="text-xs text-ink-mute">{c.address}</div>}
+  </>
 );
 
 // ===== الصفحة =====
@@ -207,11 +210,11 @@ function TicketsReport({ st }: { st: ReportState }) {
     const rows: (string | number)[][] = [
       ['الفترة', `${from} إلى ${to}`], [],
       ['تفاصيل الصيانة'],
-      ['البلاغ', 'نوع الصيانة', 'التاريخ والوقت', 'المنشأ', 'العميل', 'الماكينة', 'رقم الشاسية', 'الفني', 'الحالة', 'العطل', 'رقم العداد'],
+      ['البلاغ', 'نوع الصيانة', 'التاريخ والوقت', 'المنشأ', 'العميل', 'العنوان', 'الماكينة', 'رقم الشاسية', 'الفني', 'الحالة', 'العطل', 'رقم العداد'],
       ...data.list.map((t: any) => [
         `#${t.id}`, t.kind === 'INTERNAL' ? 'داخلية' : 'خارجية', dateTime(t.createdAt),
-        t.createdBy ? `${roleLabel[t.createdBy.role] ?? t.createdBy.role}${t.createdBy.role !== 'CUSTOMER' ? ` - ${t.createdBy.name}` : ''}` : '',
-        t.customer ? customerName(t.customer) : '', t.machine?.model ?? '', t.machine?.serialNumber ?? '',
+        t.createdBy ? (t.createdBy.role === 'SUPERVISOR' ? t.createdBy.name : `${roleLabel[t.createdBy.role] ?? t.createdBy.role}${t.createdBy.role !== 'CUSTOMER' ? ` - ${t.createdBy.name}` : ''}`) : '',
+        t.customer ? customerName(t.customer) : '', t.customer?.address ?? '', t.machine?.model ?? '', t.machine?.serialNumber ?? '',
         t.technician ?? '', (t.kind === 'INTERNAL' ? workshopStatusLabel[t.status as WorkshopStatus] : ticketStatusLabel[t.status as TicketStatus]) ?? t.status, t.description ?? '', t.meter ?? '',
       ]),
       [], ['الحالة الحالية'], ...(Object.keys(ticketStatusLabel) as TicketStatus[]).map((s) => [ticketStatusLabel[s], data.byStatus[s] ?? 0]),
@@ -248,7 +251,9 @@ function TicketsReport({ st }: { st: ReportState }) {
                         <td><Badge tone={internal ? 'violet' : 'blue'}>{internal ? 'داخلية' : 'خارجية'}</Badge></td>
                         <td className="whitespace-nowrap text-xs text-ink-secondary">{dateTime(t.createdAt)}</td>
                         <td>
-                          {t.createdBy ? <>{roleLabel[t.createdBy.role] ?? t.createdBy.role}{t.createdBy.role !== 'CUSTOMER' && <div className="text-xs text-ink-mute">{t.createdBy.name}</div>}</> : '—'}
+                          {!t.createdBy ? '—'
+                            : t.createdBy.role === 'SUPERVISOR' ? t.createdBy.name
+                            : <>{roleLabel[t.createdBy.role] ?? t.createdBy.role}{t.createdBy.role !== 'CUSTOMER' && <div className="text-xs text-ink-mute">{t.createdBy.name}</div>}</>}
                         </td>
                         <td>{t.customer ? <CustomerCell c={t.customer} /> : '—'}</td>
                         <td>

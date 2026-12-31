@@ -378,7 +378,7 @@ class StatsController {
       select: {
         id: true, type: true, status: true, description: true, createdAt: true,
         createdBy: { select: { name: true, role: true } },
-        customer: { select: { id: true, name: true, companyName: true } },
+        customer: { select: { id: true, name: true, companyName: true, address: true } },
         machine: { select: { id: true, model: true, serialNumber: true } },
         technician: { select: { name: true } },
         meterReadings: { select: { counter: true }, orderBy: { createdAt: 'desc' }, take: 1 },
@@ -413,7 +413,7 @@ class StatsController {
       select: {
         id: true, status: true, description: true, createdAt: true,
         createdBy: { select: { name: true, role: true } },
-        customer: { select: { id: true, name: true, companyName: true } },
+        customer: { select: { id: true, name: true, companyName: true, address: true } },
         machine: { select: { id: true, model: true, serialNumber: true } },
         technician: { select: { name: true } },
       },
